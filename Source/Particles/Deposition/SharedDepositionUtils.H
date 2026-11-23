@@ -30,15 +30,21 @@
 
 #include <cstddef>
 
-/*
- * \brief atomically add value into an element of the per-block temporary
+/**
+ * \brief Atomically add a value into an element of the per-block temporary
  * deposition buffer that lives in GPU shared/local memory (j_buff, backed by
- * amrex::Gpu::Handler::sharedMemory() on SYCL). AMReX's Gpu::Atomic::AddNoRet
- * defaults its SYCL address_space template parameter to global_space; against
- * an address that actually lives in SYCL local memory (a sycl::local_accessor
- * allocation), that mismatch corrupts the address on PVC and crashes with a
- * GPU-side atomic page fault. Target local_space explicitly here instead.
+ * amrex::Gpu::Handler::sharedMemory() on SYCL).
+ *
+ * AMReX's Gpu::Atomic::AddNoRet defaults its SYCL address_space template
+ * parameter to global_space; against an address that actually lives in SYCL
+ * local memory (a sycl::local_accessor allocation), that mismatch corrupts
+ * the address on PVC and crashes with a GPU-side atomic page fault. Target
+ * local_space explicitly here instead.
+ *
+ * \param[in,out] address pointer to the shared/local-memory buffer element
+ * \param[in] value value to add atomically
  */
+
 #if defined(AMREX_USE_SYCL)
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
 void addToSharedBuffer (amrex::Real* const address, amrex::Real const value) noexcept
@@ -96,6 +102,10 @@ void addLocalToGlobal (const amrex::Box& bx,
     }
 }
 #elif defined(AMREX_USE_SYCL)
+/**
+ * \brief SYCL overload of addLocalToGlobal: takes a Gpu::Handler for the
+ * shared-memory buffer and block-wide barriers (syncThreads).
+ */
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
 void addLocalToGlobal (const amrex::Box& bx,
                        const amrex::Array4<amrex::Real>& global,
