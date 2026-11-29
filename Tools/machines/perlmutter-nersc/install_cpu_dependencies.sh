@@ -158,5 +158,208 @@ python3 -m pip install --upgrade torch --index-url https://download.pytorch.org/
 python3 -m pip install --upgrade optimas[all]
 
 
+# Ascent (in situ visualization) ##############################################
+#
+#   Conduit, Viskores and Ascent: development branches
+#   Camp, RAJA and Umpire: same 2026.07 releases as on the GPU nodes,
+#                          which require C++20
+#   Python modules of Conduit and Ascent are installed into the venv above.
+python_site_packages=$(python3 -c 'import sysconfig; print(sysconfig.get_path("platlib"))')
+
+# Caliper (performance annotations in Conduit and Ascent)
+if [ -d $HOME/src/caliper ]
+then
+  git -C $HOME/src/caliper fetch --prune --tags
+else
+  git clone https://github.com/LLNL/Caliper.git $HOME/src/caliper
+fi
+git -C $HOME/src/caliper checkout v2.11.0
+cmake -S $HOME/src/caliper -B ${build_dir}/caliper-pm-cpu-build \
+  -DCMAKE_BUILD_TYPE=Release           \
+  -DCMAKE_INSTALL_LIBDIR=lib           \
+  -DBUILD_TESTING=OFF                  \
+  -DWITH_MPI=ON                        \
+  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/caliper-2.11.0
+cmake --build ${build_dir}/caliper-pm-cpu-build --target install --parallel ${PARALLEL}
+rm -rf ${build_dir}/caliper-pm-cpu-build
+
+# Conduit (mesh data model, used by AMReX, Catalyst and Ascent)
+if [ -d $HOME/src/conduit ]
+then
+  git -C $HOME/src/conduit fetch --prune --tags
+else
+  git clone https://github.com/LLNL/conduit.git $HOME/src/conduit
+fi
+git -C $HOME/src/conduit checkout aeefa9d85ebf92e2d048fe28a3c0bce6fb4898ec  # develop, 2026-11-19
+git -C $HOME/src/conduit submodule update --init --recursive
+cmake -S $HOME/src/conduit/src -B ${build_dir}/conduit-pm-cpu-build \
+  -DCMAKE_BUILD_TYPE=Release           \
+  -DBUILD_SHARED_LIBS=ON               \
+  -DENABLE_TESTS=OFF                   \
+  -DENABLE_EXAMPLES=OFF                \
+  -DENABLE_DOCS=OFF                    \
+  -DENABLE_FORTRAN=OFF                 \
+  -DENABLE_MPI=ON                      \
+  -DENABLE_FIND_MPI=OFF                \
+  -DENABLE_PYTHON=ON                   \
+  -DPYTHON_EXECUTABLE=$(which python3) \
+  -DPYTHON_MODULE_INSTALL_PREFIX=${python_site_packages} \
+  -DHDF5_DIR=${HDF5_DIR}               \
+  -DCALIPER_DIR=${SW_DIR}/caliper-2.11.0 \
+  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/conduit-develop-aeefa9d
+cmake --build ${build_dir}/conduit-pm-cpu-build --target install --parallel ${PARALLEL}
+rm -rf ${build_dir}/conduit-pm-cpu-build
+
+# Catalyst 2 (in situ API; Ascent builds an implementation for it)
+if [ -d $HOME/src/catalyst ]
+then
+  git -C $HOME/src/catalyst fetch --prune --tags
+else
+  git clone https://gitlab.kitware.com/paraview/catalyst.git $HOME/src/catalyst
+fi
+git -C $HOME/src/catalyst checkout v2.1.0
+cmake -S $HOME/src/catalyst -B ${build_dir}/catalyst-pm-cpu-build \
+  -DCMAKE_BUILD_TYPE=Release           \
+  -DCMAKE_INSTALL_LIBDIR=lib           \
+  -DCATALYST_BUILD_TESTING=OFF         \
+  -DCATALYST_USE_MPI=ON                \
+  -DCATALYST_WITH_EXTERNAL_CONDUIT=ON  \
+  -DConduit_DIR=${SW_DIR}/conduit-develop-aeefa9d/lib/cmake/conduit \
+  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/catalyst-2.1.0
+cmake --build ${build_dir}/catalyst-pm-cpu-build --target install --parallel ${PARALLEL}
+rm -rf ${build_dir}/catalyst-pm-cpu-build
+
+# Viskores (formerly VTK-m, rendering for Ascent)
+#   main branch with https://github.com/Viskores/viskores/pull/480 applied,
+#   which adds the ScalarRenderer::Render(rays) that Ascent uses
+if [ -d $HOME/src/viskores ]
+then
+  git -C $HOME/src/viskores fetch --prune --tags
+else
+  git clone https://github.com/Viskores/viskores.git $HOME/src/viskores
+fi
+git -C $HOME/src/viskores fetch https://github.com/Viskores/viskores.git pull/480/head
+#   --force: discards local changes, i.e., PR #480 applied by an earlier run
+git -C $HOME/src/viskores checkout --detach --force a42fc8f0cae1c79ba8f70179623e3062cc6ab027  # main, 2026-11-26
+git -C $HOME/src/viskores cherry-pick --no-commit a970d48e0e57bb592dd75ab34935cec240584558 d185e29c145e7f335d2faf115d4d3763d5334198
+cmake -S $HOME/src/viskores -B ${build_dir}/viskores-pm-cpu-build \
+  -DCMAKE_BUILD_TYPE=Release           \
+  -DBUILD_SHARED_LIBS=ON               \
+  -DBUILD_TESTING=OFF                  \
+  -DViskores_ENABLE_TESTING=OFF        \
+  -DViskores_ENABLE_EXAMPLES=OFF       \
+  -DViskores_ENABLE_BENCHMARKS=OFF     \
+  -DViskores_ENABLE_CUDA=OFF           \
+  -DViskores_ENABLE_OPENMP=ON          \
+  -DViskores_ENABLE_MPI=ON             \
+  -DViskores_ENABLE_RENDERING=ON       \
+  -DViskores_USE_64BIT_IDS=OFF         \
+  -DViskores_USE_DOUBLE_PRECISION=ON   \
+  -DViskores_USE_DEFAULT_TYPES_FOR_ASCENT=OFF \
+  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/viskores-main-a42fc8f
+cmake --build ${build_dir}/viskores-pm-cpu-build --target install --parallel ${PARALLEL}
+rm -rf ${build_dir}/viskores-pm-cpu-build
+
+# Camp (portability metaprogramming for RAJA and Umpire)
+if [ -d $HOME/src/camp ]
+then
+  git -C $HOME/src/camp fetch --prune --tags
+else
+  git clone https://github.com/LLNL/camp.git $HOME/src/camp
+fi
+git -C $HOME/src/camp checkout v2026.07.2
+git -C $HOME/src/camp submodule update --init --recursive
+cmake -S $HOME/src/camp -B ${build_dir}/camp-pm-cpu-build \
+  -DCMAKE_BUILD_TYPE=Release           \
+  -DBUILD_SHARED_LIBS=ON               \
+  -DENABLE_TESTS=OFF                   \
+  -DENABLE_EXAMPLES=OFF                \
+  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/camp-2026.07.2
+cmake --build ${build_dir}/camp-pm-cpu-build --target install --parallel ${PARALLEL}
+rm -rf ${build_dir}/camp-pm-cpu-build
+
+# RAJA (parallel loops for Ascent expressions and Devil Ray)
+if [ -d $HOME/src/raja ]
+then
+  git -C $HOME/src/raja fetch --prune --tags
+else
+  git clone https://github.com/LLNL/RAJA.git $HOME/src/raja
+fi
+git -C $HOME/src/raja checkout v2026.07.1
+git -C $HOME/src/raja submodule update --init --recursive
+cmake -S $HOME/src/raja -B ${build_dir}/raja-pm-cpu-build \
+  -DCMAKE_BUILD_TYPE=Release           \
+  -DBUILD_SHARED_LIBS=ON               \
+  -DENABLE_TESTS=OFF                   \
+  -DENABLE_EXAMPLES=OFF                \
+  -DENABLE_BENCHMARKS=OFF              \
+  -DRAJA_ENABLE_EXERCISES=OFF          \
+  -DRAJA_ENABLE_VECTORIZATION=ON       \
+  -DENABLE_OPENMP=ON                   \
+  -Dcamp_DIR=${SW_DIR}/camp-2026.07.2  \
+  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/raja-2026.07.1
+cmake --build ${build_dir}/raja-pm-cpu-build --target install --parallel ${PARALLEL}
+rm -rf ${build_dir}/raja-pm-cpu-build
+
+# Umpire (memory pools for Ascent and Devil Ray)
+if [ -d $HOME/src/umpire ]
+then
+  git -C $HOME/src/umpire fetch --prune --tags
+else
+  git clone https://github.com/LLNL/Umpire.git $HOME/src/umpire
+fi
+git -C $HOME/src/umpire checkout v2026.07.2
+git -C $HOME/src/umpire submodule update --init --recursive
+cmake -S $HOME/src/umpire -B ${build_dir}/umpire-pm-cpu-build \
+  -DCMAKE_BUILD_TYPE=Release           \
+  -DBUILD_SHARED_LIBS=ON               \
+  -DENABLE_TESTS=OFF                   \
+  -DENABLE_EXAMPLES=OFF                \
+  -DENABLE_BENCHMARKS=OFF              \
+  -DUMPIRE_ENABLE_TOOLS=OFF            \
+  -DENABLE_OPENMP=ON                   \
+  -Dcamp_DIR=${SW_DIR}/camp-2026.07.2  \
+  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/umpire-2026.07.2
+cmake --build ${build_dir}/umpire-pm-cpu-build --target install --parallel ${PARALLEL}
+rm -rf ${build_dir}/umpire-pm-cpu-build
+
+# Ascent (with VTK-h, Devil Ray and its APComp compositor)
+if [ -d $HOME/src/ascent ]
+then
+  git -C $HOME/src/ascent fetch --prune --tags
+else
+  git clone https://github.com/Alpine-DAV/ascent.git $HOME/src/ascent
+fi
+git -C $HOME/src/ascent checkout 766d8abc58845583f866b0dbeeb7d1f75c2d2dfd  # develop, 2026-11-23
+git -C $HOME/src/ascent submodule update --init --recursive
+cmake -S $HOME/src/ascent/src -B ${build_dir}/ascent-pm-cpu-build \
+  -DCMAKE_BUILD_TYPE=Release           \
+  -DBUILD_SHARED_LIBS=ON               \
+  -DBLT_CXX_STD=c++20                  \
+  -DENABLE_TESTS=OFF                   \
+  -DENABLE_EXAMPLES=OFF                \
+  -DENABLE_DOCS=OFF                    \
+  -DENABLE_FORTRAN=OFF                 \
+  -DENABLE_MPI=ON                      \
+  -DENABLE_FIND_MPI=OFF                \
+  -DENABLE_OPENMP=ON                   \
+  -DENABLE_PYTHON=ON                   \
+  -DPYTHON_EXECUTABLE=$(which python3) \
+  -DPYTHON_MODULE_INSTALL_PREFIX=${python_site_packages} \
+  -DENABLE_VTKH=ON                     \
+  -DENABLE_APCOMP=ON                   \
+  -DENABLE_DRAY=ON                     \
+  -DCALIPER_DIR=${SW_DIR}/caliper-2.11.0 \
+  -DCONDUIT_DIR=${SW_DIR}/conduit-develop-aeefa9d \
+  -DCATALYST_DIR=${SW_DIR}/catalyst-2.1.0/lib/cmake/catalyst-2.1 \
+  -DVISKORES_DIR=${SW_DIR}/viskores-main-a42fc8f \
+  -DCAMP_DIR=${SW_DIR}/camp-2026.07.2  \
+  -DRAJA_DIR=${SW_DIR}/raja-2026.07.1  \
+  -DUMPIRE_DIR=${SW_DIR}/umpire-2026.07.2 \
+  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/ascent-develop-766d8ab
+cmake --build ${build_dir}/ascent-pm-cpu-build --target install --parallel ${PARALLEL}
+rm -rf ${build_dir}/ascent-pm-cpu-build
+
+
 # remove build temporary directory
 rm -rf ${build_dir}

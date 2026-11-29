@@ -36,6 +36,32 @@ export LD_LIBRARY_PATH=${SW_DIR}/lapackpp-2024.05.31/lib64:${LD_LIBRARY_PATH}
 
 export PATH=${SW_DIR}/adios2-2.12.1/bin:${PATH}
 
+# optional: for Ascent in situ visualization (WarpX_ASCENT=ON) and Catalyst (WarpX_CATALYST=ON)
+export CMAKE_PREFIX_PATH=${SW_DIR}/caliper-2.11.0:${CMAKE_PREFIX_PATH}
+export CMAKE_PREFIX_PATH=${SW_DIR}/conduit-develop-aeefa9d:${CMAKE_PREFIX_PATH}
+export CMAKE_PREFIX_PATH=${SW_DIR}/catalyst-2.1.0:${CMAKE_PREFIX_PATH}
+export CMAKE_PREFIX_PATH=${SW_DIR}/viskores-main-a42fc8f:${CMAKE_PREFIX_PATH}
+export CMAKE_PREFIX_PATH=${SW_DIR}/camp-2026.07.2:${CMAKE_PREFIX_PATH}
+export CMAKE_PREFIX_PATH=${SW_DIR}/raja-2026.07.1:${CMAKE_PREFIX_PATH}
+export CMAKE_PREFIX_PATH=${SW_DIR}/umpire-2026.07.2:${CMAKE_PREFIX_PATH}
+export CMAKE_PREFIX_PATH=${SW_DIR}/ascent-develop-766d8ab:${CMAKE_PREFIX_PATH}
+
+export LD_LIBRARY_PATH=${SW_DIR}/caliper-2.11.0/lib:${LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH=${SW_DIR}/conduit-develop-aeefa9d/lib:${LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH=${SW_DIR}/catalyst-2.1.0/lib:${LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH=${SW_DIR}/viskores-main-a42fc8f/lib:${LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH=${SW_DIR}/camp-2026.07.2/lib:${LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH=${SW_DIR}/raja-2026.07.1/lib:${LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH=${SW_DIR}/umpire-2026.07.2/lib64:${LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH=${SW_DIR}/ascent-develop-766d8ab/lib:${LD_LIBRARY_PATH}
+
+export PATH=${SW_DIR}/conduit-develop-aeefa9d/bin:${PATH}
+export PATH=${SW_DIR}/catalyst-2.1.0/bin:${PATH}
+export PATH=${SW_DIR}/ascent-develop-766d8ab/bin:${PATH}
+
+# Ascent as Catalyst implementation: catalyst.implementation = ascent
+export CATALYST_IMPLEMENTATION_PATHS=${SW_DIR}/ascent-develop-766d8ab/lib
+
 # optional: CCache
 export PATH=${SW_DIR}/ccache-4.10.2:$PATH
 
