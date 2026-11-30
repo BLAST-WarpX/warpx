@@ -34,11 +34,17 @@ amrex::ParticleReal hard_edged_fraction(const amrex::ParticleReal z,
     amrex::ParticleReal const zl = std::min(z, zpvdt);
     amrex::ParticleReal const zr = std::max(z, zpvdt);
 
+    // A particle that does not move in z during the step (e.g., at rest in the lab frame)
+    // stays either inside or outside of the element for the whole step.
+    // Both edges count as inside, which also includes an element of zero length.
+    if (zr == zl) {
+        return (zs <= z && z <= ze) ? 1._prt : 0._prt;
+    }
+
     // Calculate the residence correction
     // frac will be 1 if the step is completely inside the lens, between 0 and 1
     // when entering or leaving the lens, and otherwise 0.
     // This accounts for the case when particles step over the element without landing in it.
-    // This assumes that vzp != 0.
     amrex::ParticleReal const zl_bounded = std::min(std::max(zl, zs), ze);
     amrex::ParticleReal const zr_bounded = std::min(std::max(zr, zs), ze);
     const amrex::ParticleReal frac = (zr_bounded - zl_bounded)/(zr - zl);
