@@ -273,7 +273,7 @@ WarpX::Evolve (int numsteps)
         bool const galilean_shift = std::ranges::any_of(m_v_galilean, [](amrex::Real v) { return v != 0; });
         if (num_moved != 0 || galilean_shift || gamma_boost > 1) {
             for (int lev = 0; lev <= finest_level; ++lev) {
-                m_accelerator_lattice[lev]->UpdateElementFinder(lev, gett_new());
+                m_accelerator_lattice->UpdateElementFinder(lev, gett_new());
             }
         }
 
