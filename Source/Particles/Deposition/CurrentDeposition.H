@@ -2836,7 +2836,7 @@ void doVillasenorDepositionShapeNImplicit ([[maybe_unused]]const amrex::Particle
  *        arrays t0 to t3 (in 3D, all four; in 2D, t0 and t1) and, in 2D, Dy.
  *
  * As for JComponents, the shared memory deposition uses this to deposit into one array at
- * a time when the buffers for all the arrays do not fit in shared memory.
+ * a time when the shared memory arrays for all of them do not fit in shared memory.
  */
 namespace VayArrays {
     enum : int { t0 = 1, t1 = 2, t2 = 4, t3 = 8, Dy = 16, all = t0 | t1 | t2 | t3 | Dy };
@@ -3349,7 +3349,7 @@ struct VayParticleDeposit
 };
 
 /**
- * \brief Vay current deposition using shared memory buffers: deposit \c D in real space and
+ * \brief Vay current deposition using shared memory arrays: deposit \c D in real space and
  *        store the result in \c Dx_fab, \c Dy_fab, \c Dz_fab. Particles are binned into
  *        tiles of bin_size cells, and each tile is processed by one GPU thread block, which
  *        accumulates the temporary arrays of the Vay deposition in shared memory before
@@ -3405,11 +3405,11 @@ void doVayDepositionSharedShapeN (
     (defined(WARPX_DIM_3D) || defined(WARPX_DIM_XZ))
     using namespace amrex::literals;
 
-    // Vay deposits on the nodes touched by the particle at its old and new positions, which
-    // are the current position (used for binning) pushed by relative_time -/+ dt/2. A
-    // particle in a given cell touches nodes from depos_order cells below to depos_order+1
-    // cells above that cell, plus the number of cells that it can move in that time, so the
-    // buffers cover the tile grown by that many cells and made nodal.
+    // Vay deposits at the old and new positions of the particle, which are the current
+    // position (used for binning) pushed by relative_time -/+ dt/2. A particle in a given
+    // cell touches points from depos_order cells below to depos_order+1 cells above that
+    // cell, plus the number of cells that it can move in that time, so the shared memory
+    // arrays cover the tile grown by that many cells.
     const auto dxiarr = geom.InvCellSizeArray();
     const amrex::Real shift_time = std::abs(relative_time) + 0.5_rt*dt;
     int ngrow = depos_order;
@@ -3421,9 +3421,15 @@ void doVayDepositionSharedShapeN (
     const VayParticleDeposit<depos_order> deposit_particle{
         GetPosition, wp, uxp, uyp, uzp, ion_lev, dt, relative_time, dinv, xyzmin, lo, q};
     constexpr int narrays = VayParticleDeposit<depos_order>::narrays;
-    const amrex::IntVect nodal = amrex::IntVect::TheNodeVector();
-    amrex::GpuArray<amrex::IntVect, narrays> types;
-    for (int n = 0; n < narrays; ++n) { types[n] = nodal; }
+    // The temporary arrays have the staggering of Dx (see doVayDepositionWithTempArrays)
+    const amrex::IntVect temp_type = Dx_fab.box().type();
+#if defined(WARPX_DIM_3D)
+    const amrex::GpuArray<amrex::IntVect, narrays> types{
+        temp_type, temp_type, temp_type, temp_type};
+#else
+    const amrex::GpuArray<amrex::IntVect, narrays> types{
+        temp_type, temp_type, Dy_fab.box().type()};
+#endif
 
     doVayDepositionWithTempArrays(Dx_fab, Dy_fab, Dz_fab,
         [&] (amrex::Array4<amrex::Real> const& t0_arr, amrex::Array4<amrex::Real> const& t1_arr,
