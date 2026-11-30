@@ -2863,7 +2863,7 @@ void vayAddNoRet (amrex::Array4<amrex::Real> const& arr, int i, int j, int k, am
 }
 
 /**
- * \brief Vay current deposition (<a href="https://doi.org/10.1016/j.jcp.2013.03.010"> Vay et al, 2013</a>
+ * \brief Vay current deposition (<a href="https://doi.org/10.1016/j.jcp.2013.03.010"> Vay et al, 2013</a>)
  *  of a single particle.
  *
  * Kernel of doVayDepositionShapeN and doVayDepositionSharedShapeN. Deposits into the
@@ -3220,9 +3220,8 @@ void doVayDepositionWithTempArrays ([[maybe_unused]] amrex::FArrayBox& Dx_fab,
 
 /**
  * \brief Vay current deposition
- * (<a href="https://doi.org/10.1016/j.jcp.2013.03.010"> Vay et al, 2013</a>)
- * for thread \c thread_num: deposit \c D in real space and store the result in
- * \c Dx_fab, \c Dy_fab, \c Dz_fab
+ * (<a href="https://doi.org/10.1016/j.jcp.2013.03.010"> Vay et al, 2013</a>):
+ * deposit \c D in real space and store the result in \c Dx_fab, \c Dy_fab, \c Dz_fab
  *
  * \tparam depos_order  deposition order
  * \param[in] GetPosition  Functor that returns the particle position
@@ -3287,13 +3286,13 @@ void doVayDepositionShapeN (const GetParticlePosition<PIdx>& GetPosition,
              amrex::Array4<amrex::Real> const& t2_arr, amrex::Array4<amrex::Real> const& t3_arr,
              amrex::Array4<amrex::Real> const& Dy_arr)
     {
-    // amrex::For: iterations scatter-add into shared nodes (no SIMD pragma, see issue #7097)
-    amrex::For(np_to_deposit, [=] AMREX_GPU_DEVICE (long ip)
-    {
-        doVayDepositionShapeNKernel<depos_order>(
-            ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, t0_arr, t1_arr, t2_arr, t3_arr,
-            Dy_arr, dt, relative_time, dinv, xyzmin, lo, q);
-    } );
+        // amrex::For: iterations scatter-add into shared nodes (no SIMD pragma, see issue #7097)
+        amrex::For(np_to_deposit, [=] AMREX_GPU_DEVICE (long ip)
+        {
+            doVayDepositionShapeNKernel<depos_order>(
+                ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, t0_arr, t1_arr, t2_arr, t3_arr,
+                Dy_arr, dt, relative_time, dinv, xyzmin, lo, q);
+        } );
     });
 
 #endif // #if !(defined WARPX_DIM_RZ || defined WARPX_DIM_1D_Z)
@@ -3333,12 +3332,17 @@ struct VayParticleDeposit
     void deposit (const long ip,
                   amrex::GpuArray<amrex::Array4<amrex::Real>, narrays> const& A) const
     {
+        // The bit n of `arrays` (for array n of A) is mapped to the VayArrays bits below,
+        // which relies on t0 to t3 being bits 0 to 3
+        static_assert(VayArrays::t0 == 1 && VayArrays::t1 == 2 &&
+                      VayArrays::t2 == 4 && VayArrays::t3 == 8);
         // The arrays not in the bitmask are not accessed: pass A[0] for them
 #if defined(WARPX_DIM_3D)
         doVayDepositionShapeNKernel<depos_order, arrays>(
             ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, A[0], A[1], A[2], A[3], A[0],
             dt, relative_time, dinv, xyzmin, lo, q);
 #else
+        // In 2D, A[2] is Dy: map bit 2 of `arrays` to VayArrays::Dy
         constexpr int components = (arrays & (VayArrays::t0 | VayArrays::t1)) |
                                    ((arrays & 4) ? VayArrays::Dy : 0);
         doVayDepositionShapeNKernel<depos_order, components>(
