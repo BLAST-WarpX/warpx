@@ -31,6 +31,13 @@ AcceleratorLattice::AcceleratorLattice ()
     h_quad.WriteToDevice();
     h_plasmalens.WriteToDevice();
 
+#else
+
+    // The lattice elements are laid out along z, which these geometries do not have
+    amrex::ParmParse const pp_lattice("lattice");
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!pp_lattice.contains("elements"),
+        "The accelerator lattice (lattice.elements) is not supported in the RCYLINDER and RSPHERE geometries.");
+
 #endif
 
 }
