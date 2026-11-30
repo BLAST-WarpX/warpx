@@ -7,6 +7,7 @@
 #include "Utils/WarpXConst.H"
 
 #include "AcceleratorLattice/LatticeElementFinder.H"
+#include "AcceleratorLattice/LatticeElements/HardEdged_K.H"
 
 #include <AMReX.H>
 #include <AMReX_Array.H>
@@ -149,14 +150,9 @@ struct GetExternalEBField
                     amrex::ParticleReal const lens_start = m_repeated_plasma_lens_starts[i_lens] + i_lens*m_repeated_plasma_lens_period;
                     amrex::ParticleReal const lens_end = lens_start + m_repeated_plasma_lens_lengths[i_lens];
 
-                    // Calculate the residence correction
-                    // frac will be 1 if the step is completely inside the lens, between 0 and 1
-                    // when entering or leaving the lens, and otherwise 0.
-                    // This accounts for the case when particles step over the element without landing in it.
-                    // This assumes that vzp > 0.
-                    amrex::ParticleReal const zl_bounded = std::min(std::max(zl, lens_start), lens_end);
-                    amrex::ParticleReal const zr_bounded = std::min(std::max(zr, lens_start), lens_end);
-                    amrex::ParticleReal const frac = ((zr - zl) == 0._rt ? 1._rt : (zr_bounded - zl_bounded)/(zr - zl));
+                    // Calculate the residence correction, the fraction of the time step
+                    // the particle spends inside the lens
+                    amrex::ParticleReal const frac = hard_edged_fraction(zl, zr, lens_start, lens_end);
 
                     // Note that "+=" is used since the fields may have been set above
                     // if a different E or Btype was specified.
