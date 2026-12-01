@@ -233,6 +233,14 @@ jobs:
         export OMP_NUM_THREADS=2
 
         echo "=================================================================================================== "
+        echo "========= Examples/Tests/implicit/inputs_test_1d_theta_implicit_planar_pinch_substeps ============= "
+        echo "=================================================================================================== "
+        cd Examples/Tests/implicit
+        mpirun -n 2 ../../../build/bin/warpx.1d inputs_test_1d_theta_implicit_planar_pinch_substeps warpx.serialize_initial_conditions = 0
+        rm -rf ./diags
+        cd -
+
+        echo "=================================================================================================== "
         echo "=======================  Examples/Physics_applications/free_electron_laser ======================== "
         echo "=================================================================================================== "
         mpirun -n 2 ./build/bin/warpx.1d Examples/Physics_applications/free_electron_laser/inputs_test_1d_fel warpx.serialize_initial_conditions = 0
@@ -315,6 +323,14 @@ jobs:
 
         # data required by some tests
         git clone https://github.com/BLAST-WarpX/warpx-data ../warpx-data
+
+        echo "=================================================================================================== "
+        echo "============== Examples/Tests/implicit/inputs_test_2d_theta_implicit_planar_pinch ================= "
+        echo "=================================================================================================== "
+        cd Examples/Tests/implicit
+        mpirun -n 2 ../../../build/bin/warpx.2d inputs_test_2d_theta_implicit_planar_pinch warpx.serialize_initial_conditions = 0
+        rm -rf ./diags
+        cd -
 
         echo "=================================================================================================== "
         echo "================ Examples/Tests/implicit/inputs_test_2d_theta_implicit_symmetry =================== "
@@ -429,6 +445,14 @@ jobs:
         # This option is required to avoid false positive reports from the OpenMP runtime
         export TSAN_OPTIONS='ignore_noninstrumented_modules=1'
         export OMP_NUM_THREADS=2
+
+        echo "=================================================================================================== "
+        echo "============== Examples/Tests/implicit/inputs_test_3d_theta_implicit_jfnk_pcwidth ================= "
+        echo "=================================================================================================== "
+        cd Examples/Tests/implicit
+        mpirun -n 2 ../../../build/bin/warpx.3d inputs_test_3d_theta_implicit_jfnk_pcwidth warpx.serialize_initial_conditions = 0
+        rm -rf ./diags
+        cd -
 
         echo "=================================================================================================== "
         echo "=======================  Examples/Physics_applications/beam_beam_collision ======================== "
