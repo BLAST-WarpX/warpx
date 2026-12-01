@@ -2426,7 +2426,9 @@ WarpX::AllocLevelData (int lev, const BoxArray& ba, const DistributionMapping& d
 #ifdef AMREX_USE_EB
     bool const eb_enabled = EB::enabled();
     if (eb_enabled) {
-        int const max_guard = guard_cells.ng_FieldSolver.max();
+        // The reduced-shape mask (MarkReducedShapeCells) reads the EB flags up to
+        // particle_shape/2 cells beyond each valid cell
+        int const max_guard = std::max(guard_cells.ng_FieldSolver.max(), WarpX::nox/2);
         auto const* eb_index_space = GetEBIndexSpace(lev);
         m_field_factory[lev] = amrex::makeEBFabFactory(eb_index_space, Geom(lev), ba, dm,
                                                        {max_guard, max_guard, max_guard},

@@ -30,6 +30,8 @@
 #include <AMReX_MFIter.H>
 #include <AMReX_MultiCutFab.H>
 
+#include <algorithm>
+
 namespace web = warpx::embedded_boundary;
 
 void
@@ -54,8 +56,10 @@ web::MarkReducedShapeCells (
         const amrex::Box& box = mfi.tilebox();
         amrex::Array4<int> const & eb_reduce_particle_shape_arr = eb_reduce_particle_shape->array(mfi);
 
-        // Check if the box (including one layer of guard cells) contains a mix of covered and regular cells
-        const amrex::Box eb_info_box = mfi.tilebox(amrex::IntVect::TheCellVector()).grow(1);
+        // Check if the box, grown by the cells that the shape check below reads, contains
+        // a mix of covered and regular cells
+        const amrex::Box eb_info_box = mfi.tilebox(amrex::IntVect::TheCellVector()).grow(
+            std::max(1, particle_shape_order/2));
         amrex::FabType const fab_type = eb_flag[mfi].getType( eb_info_box );
 
         if (fab_type == amrex::FabType::regular) { // All cells in the box are regular
