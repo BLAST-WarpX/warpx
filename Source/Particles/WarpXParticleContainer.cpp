@@ -2338,7 +2338,7 @@ WarpXParticleContainer::CalculateNuei(amrex::MultiFab & species_nuei,
         "The nuei can not be calculated for a massless or neutral species.");
 
     // This assumes that all of these quantities have already been calculated
-    // from the call to MultiParticleContainer::GenerateGlobalDebyeLength at the start of the collisions
+    // from the call to GenerateGlobalDebyeLength at the start of the collisions
     WarpX & warpx = WarpX::GetInstance();
     amrex::MultiFab const & uxi_mf = *warpx.m_fields.get("u_" + species_name, Direction{0}, lev);
     amrex::MultiFab const & uyi_mf = *warpx.m_fields.get("u_" + species_name, Direction{1}, lev);
