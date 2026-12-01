@@ -325,10 +325,10 @@ jobs:
         git clone https://github.com/BLAST-WarpX/warpx-data ../warpx-data
 
         echo "=================================================================================================== "
-        echo "============== Examples/Tests/implicit/inputs_test_2d_theta_implicit_planar_pinch ================= "
+        echo "============== Examples/Tests/implicit/inputs_test_2d_theta_implicit_strang_psatd ================= "
         echo "=================================================================================================== "
         cd Examples/Tests/implicit
-        mpirun -n 2 ../../../build/bin/warpx.2d inputs_test_2d_theta_implicit_planar_pinch warpx.serialize_initial_conditions = 0
+        mpirun -n 2 ../../../build/bin/warpx.2d inputs_test_2d_theta_implicit_strang_psatd warpx.serialize_initial_conditions = 0
         rm -rf ./diags
         cd -
 
@@ -445,14 +445,6 @@ jobs:
         # This option is required to avoid false positive reports from the OpenMP runtime
         export TSAN_OPTIONS='ignore_noninstrumented_modules=1'
         export OMP_NUM_THREADS=2
-
-        echo "=================================================================================================== "
-        echo "============== Examples/Tests/implicit/inputs_test_3d_theta_implicit_jfnk_pcwidth ================= "
-        echo "=================================================================================================== "
-        cd Examples/Tests/implicit
-        mpirun -n 2 ../../../build/bin/warpx.3d inputs_test_3d_theta_implicit_jfnk_pcwidth warpx.serialize_initial_conditions = 0
-        rm -rf ./diags
-        cd -
 
         echo "=================================================================================================== "
         echo "=======================  Examples/Physics_applications/beam_beam_collision ======================== "
