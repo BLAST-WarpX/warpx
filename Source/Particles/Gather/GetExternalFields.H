@@ -7,6 +7,7 @@
 #include "Utils/WarpXConst.H"
 
 #include "AcceleratorLattice/LatticeElementFinder.H"
+#include "AcceleratorLattice/LatticeElements/HardEdged_K.H"
 
 #include <AMReX.H>
 #include <AMReX_Array.H>
@@ -14,6 +15,8 @@
 #include <AMReX_GpuQualifiers.H>
 #include <AMReX_Parser.H>
 #include <AMReX_REAL.H>
+
+#include <optional>
 
 
 /** \brief Functor class that assigns external
@@ -25,7 +28,9 @@ struct GetExternalEBField
 
     GetExternalEBField () = default;
 
-    explicit GetExternalEBField (const WarpXParIter& a_pti, long a_offset = 0) noexcept;
+    // Override the evaluation time of parsed fields for implicit stages.
+    explicit GetExternalEBField (const WarpXParIter& a_pti, long a_offset = 0,
+                                 std::optional<amrex::Real> a_field_time = std::nullopt) noexcept;
 
     ExternalFieldInitType m_Etype;
     ExternalFieldInitType m_Btype;
@@ -42,6 +47,7 @@ struct GetExternalEBField
 
     GetParticlePosition<PIdx> m_get_position;
     amrex::Real m_time;
+    amrex::Real m_parser_time;
 
     amrex::ParticleReal m_repeated_plasma_lens_period;
     const amrex::ParticleReal* AMREX_RESTRICT m_repeated_plasma_lens_starts = nullptr;
@@ -90,10 +96,10 @@ struct GetExternalEBField
         {
             amrex::ParticleReal x, y, z;
             m_get_position(i, x, y, z);
-            amrex::Real lab_time = m_time;
+            amrex::Real lab_time = m_parser_time;
             if (m_gamma_boost > 1._prt) {
-                lab_time = m_gamma_boost*m_time + m_uz_boost*z*inv_c2;
-                z = m_gamma_boost*z + m_uz_boost*m_time;
+                lab_time = m_gamma_boost*m_parser_time + m_uz_boost*z*inv_c2;
+                z = m_gamma_boost*z + m_uz_boost*m_parser_time;
             }
             Ex = m_Exfield_partparser((amrex::ParticleReal) x, (amrex::ParticleReal) y, (amrex::ParticleReal) z, lab_time);
             Ey = m_Eyfield_partparser((amrex::ParticleReal) x, (amrex::ParticleReal) y, (amrex::ParticleReal) z, lab_time);
@@ -104,10 +110,10 @@ struct GetExternalEBField
         {
             amrex::ParticleReal x, y, z;
             m_get_position(i, x, y, z);
-            amrex::Real lab_time = m_time;
+            amrex::Real lab_time = m_parser_time;
             if (m_gamma_boost > 1._prt) {
-                lab_time = m_gamma_boost*m_time + m_uz_boost*z*inv_c2;
-                z = m_gamma_boost*z + m_uz_boost*m_time;
+                lab_time = m_gamma_boost*m_parser_time + m_uz_boost*z*inv_c2;
+                z = m_gamma_boost*z + m_uz_boost*m_parser_time;
             }
             Bx = m_Bxfield_partparser((amrex::ParticleReal) x, (amrex::ParticleReal) y, (amrex::ParticleReal) z, lab_time);
             By = m_Byfield_partparser((amrex::ParticleReal) x, (amrex::ParticleReal) y, (amrex::ParticleReal) z, lab_time);
@@ -144,14 +150,9 @@ struct GetExternalEBField
                     amrex::ParticleReal const lens_start = m_repeated_plasma_lens_starts[i_lens] + i_lens*m_repeated_plasma_lens_period;
                     amrex::ParticleReal const lens_end = lens_start + m_repeated_plasma_lens_lengths[i_lens];
 
-                    // Calculate the residence correction
-                    // frac will be 1 if the step is completely inside the lens, between 0 and 1
-                    // when entering or leaving the lens, and otherwise 0.
-                    // This accounts for the case when particles step over the element without landing in it.
-                    // This assumes that vzp > 0.
-                    amrex::ParticleReal const zl_bounded = std::min(std::max(zl, lens_start), lens_end);
-                    amrex::ParticleReal const zr_bounded = std::min(std::max(zr, lens_start), lens_end);
-                    amrex::ParticleReal const frac = ((zr - zl) == 0._rt ? 1._rt : (zr_bounded - zl_bounded)/(zr - zl));
+                    // Calculate the residence correction, the fraction of the time step
+                    // the particle spends inside the lens
+                    amrex::ParticleReal const frac = hard_edged_fraction(zl, zr, lens_start, lens_end);
 
                     // Note that "+=" is used since the fields may have been set above
                     // if a different E or Btype was specified.

@@ -14,6 +14,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 /* \brief AcceleratorLattice contains the lattice elements
  */
@@ -82,6 +83,20 @@ public:
     Drift h_drift;
     HardEdgedQuadrupole h_quad;
     HardEdgedPlasmaLens h_plasmalens;
+
+private:
+
+    /**
+     * \brief Read in the MAD like lattice description of a line
+     *
+     * @param[in] root_name base name for the input variables of the line
+     * @param[in,out] z_location starting z location for the line, updated to its end
+     * @param[in,out] open_lines names of the lines that are currently being read,
+     *                to detect a line that contains itself
+     */
+    void
+    ReadLattice (std::string const & root_name, amrex::ParticleReal & z_location,
+                 std::vector<std::string> & open_lines);
 
 };
 

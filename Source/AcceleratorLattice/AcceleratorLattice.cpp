@@ -31,6 +31,13 @@ AcceleratorLattice::AcceleratorLattice ()
     h_quad.WriteToDevice();
     h_plasmalens.WriteToDevice();
 
+#else
+
+    // The lattice elements are laid out along z, which these geometries do not have
+    amrex::ParmParse const pp_lattice("lattice");
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!pp_lattice.contains("elements"),
+        "The accelerator lattice (lattice.elements) is not supported in the RCYLINDER and RSPHERE geometries.");
+
 #endif
 
 }
@@ -38,6 +45,23 @@ AcceleratorLattice::AcceleratorLattice ()
 void
 AcceleratorLattice::ReadLattice (std::string const & root_name, amrex::ParticleReal & z_location)
 {
+    std::vector<std::string> open_lines;
+    ReadLattice(root_name, z_location, open_lines);
+}
+
+void
+AcceleratorLattice::ReadLattice (std::string const & root_name, amrex::ParticleReal & z_location,
+                                 std::vector<std::string> & open_lines)
+{
+    // A line that contains itself, directly or through other lines, would be read forever.
+    // Using the same line several times one after the other is fine.
+    if (std::ranges::find(open_lines, root_name) != open_lines.end()) {
+        std::string chain;
+        for (std::string const & line : open_lines) { chain += line + " -> "; }
+        WARPX_ABORT_WITH_MESSAGE("The accelerator lattice line " + root_name + " contains itself: " + chain + root_name);
+    }
+    open_lines.push_back(root_name);
+
     amrex::ParmParse pp_lattice(root_name);
     std::vector<std::string> lattice_elements;
     pp_lattice.queryarr("elements", lattice_elements);
@@ -50,7 +74,7 @@ AcceleratorLattice::ReadLattice (std::string const & root_name, amrex::ParticleR
     pp_lattice.queryAdd("reverse", reverse);
 
     if (reverse) {
-        std::reverse(lattice_elements.begin(), lattice_elements.end());
+        std::ranges::reverse(lattice_elements);
     }
 
     // Loop through lattice elements
@@ -71,13 +95,15 @@ AcceleratorLattice::ReadLattice (std::string const & root_name, amrex::ParticleR
             h_plasmalens.AddElement(pp_element, z_location);
         }
         else if (element_type == "line") {
-            ReadLattice(element_name, z_location);
+            ReadLattice(element_name, z_location, open_lines);
         }
         else {
             WARPX_ALWAYS_ASSERT_WITH_MESSAGE(false,
                 "ERROR: Unknown accelerator lattice element type " + element_type);
         }
     }
+
+    open_lines.pop_back();
 }
 
 void
