@@ -55,7 +55,7 @@ SC members can resign or be removed by majority vote, e.g., due to inactivity, b
 - Revathi Jambunathan ([@RevathiJambunathan](https://github.com/RevathiJambunathan))
 - Remi Lehe ([@RemiLehe](https://github.com/RemiLehe))
 - Andrew Myers ([@atmyers](https://github.com/atmyers))
-- Maxence Thévenet ([@MaxThevenet](https://github.com/MaxThevenet))
+- Alexander Sinn ([@AlexanderSinn](https://github.com/AlexanderSinn))
 - Jean-Luc Vay ([@jlvay](https://github.com/jlvay))
 - Weiqun Zhang ([@WeiqunZhang](https://github.com/WeiqunZhang))
 - Edoardo Zoni ([@EZoni](https://github.com/EZoni))
