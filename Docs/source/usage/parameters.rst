@@ -469,6 +469,7 @@ Overall simulation parameters
           **not** disable the electromagnetic solver, since the magnetic field is still evolved.
         - The electromagnetic solver must be the Yee solver, i.e. :pp:param:`algo.maxwell_solver` = ``yee``
           (the default). No other Maxwell solver is compatible with the Darwin scheme.
+        - Mesh refinement is not supported, i.e. ``amr.max_level`` must be 0.
 
       - **Particle shapes:**
         The electrostatic and magnetostatic parts of the Darwin solve can use different particle shapes.
@@ -479,6 +480,15 @@ Overall simulation parameters
           magnetostatic part: the current and mass matrices deposition, the field gather in the
           inductive (corrector) velocity push, and the magnetic-field gather in both pushes.
           It must not be larger than :pp:param:`algo.particle_shape`.
+
+      - **Grad-div stabilization:**
+        ``implicit_evolve.graddiv_factor`` (``float``, default: ``0``) adds the grad-div (Coulomb-gauge penalty)
+        term :math:`-\nabla(\alpha \nabla\cdot Z)` to the field operator of the magnetoinductive solve, where :math:`Z`
+        is the auxiliary field solved for (with :math:`\delta A = \nabla\times Z`) and :math:`\alpha` is this factor
+        times the domain-mean plasma susceptibility. This lifts the otherwise nearly singular curl-free modes of :math:`Z`
+        to the eigenvalue scale of the solenoidal modes, which can speed up the convergence of the linear solve,
+        without changing the exact solution of the linear system beyond the solver tolerance (Cartesian geometries
+        only; ``0`` disables the term).
 
       - **Linear (GMRES) solver options:**
         The magnetoinductive solve uses the AMReX GMRES linear solver, whose parameters are set with the
@@ -3074,6 +3084,7 @@ Several accelerator lattice elements can be defined as described below.
 The elements are defined relative to the ``z`` axis and in the lab frame, starting at ``z = 0``.
 They are described using a simplified MAD like syntax.
 Note that elements of the same type cannot overlap each other.
+The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries.
 
 .. pp:param:: lattice.elements
     :type: ``list of strings``
@@ -4715,11 +4726,6 @@ Additional parameters
 Diagnostics and output
 ----------------------
 
-.. _running-cpp-parameters-diagnostics-insitu:
-
-In-situ visualization
-^^^^^^^^^^^^^^^^^^^^^
-
 WarpX has five types of diagnostics:
 ``Full`` diagnostics consist in dumps of fields and particles at given iterations,
 ``TimeAveraged`` diagnostics only allow field data, which they output after averaging over a period of time,
@@ -4739,6 +4745,14 @@ This currently applies to standard diagnostics, but should be extended to back-t
     When this option is turned on, whenever any diagnostics will be calculated, the velocities will be advanced a half step to
     synchronize with the position before the diagnostics are generated.
 
+.. _running-cpp-parameters-diagnostics-insitu:
+
+In-situ visualization
+^^^^^^^^^^^^^^^^^^^^^
+
+In-situ capabilities, i.e., visualizing/analyzing data directly from the simulation without writing files to disk, are available through Ascent, Catalyst, or Sensei.
+See :ref:`In Situ Capabilities <dataanalysis-insitu>` for setup and usage.
+
 .. _running-cpp-parameters-diagnostics-full:
 
 Full Diagnostics
@@ -4749,7 +4763,7 @@ Similar to what is done for physical species, WarpX has a class Diagnostics that
 The user specifies the number of diagnostics and the name of each of them, and then specifies options for each of them separately.
 Note that some parameter (those that do not start with a ``<diag_name>.`` prefix) apply to all diagnostics.
 This should be changed in the future.
-In-situ capabilities can be used by turning on Sensei or Ascent (provided they are installed) through the output format, see below.
+In-situ capabilities can be used by turning on Sensei or Ascent (provided they are installed) through the output format, see below, or using Catalyst (see :ref:`In Situ Capabilities <dataanalysis-insitu>`).
 
 .. pp:param:: diagnostics.enable
     :type: ``0`` or ``1``
@@ -4802,9 +4816,9 @@ In-situ capabilities can be used by turning on Sensei or Ascent (provided they a
     * ``openpmd`` for OpenPMD format `openPMD <https://www.openPMD.org>`_.
       Requires to build WarpX with ``USE_OPENPMD=TRUE`` (see :ref:`instructions <building-openpmd>`).
 
-    * ``ascent`` for in-situ visualization using Ascent.
+    * ``ascent`` for in-situ visualization using :ref:`Ascent <visualization-ascent>`.
 
-    * ``sensei`` for in-situ visualization using Sensei.
+    * ``sensei`` for in-situ visualization using Sensei (see :ref:`In Situ Capabilities <dataanalysis-insitu>`).
 
     example: ``diag1.format = openpmd``.
 

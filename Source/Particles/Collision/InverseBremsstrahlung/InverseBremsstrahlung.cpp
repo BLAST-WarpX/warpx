@@ -74,6 +74,12 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
 
     WarpX & warpx = WarpX::GetInstance();
 
+    // Enable tiling
+    amrex::MFItInfo info;
+    if (WarpXParticleContainer::do_tiling && amrex::Gpu::notInLaunchRegion()) {
+        info.EnableTiling(WarpXParticleContainer::tile_size);
+    }
+
     for (std::string & photons_name : m_photon_names) {
         auto& photons = mypc->GetParticleContainerFromName(photons_name);
 
@@ -110,7 +116,7 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
-                    for (amrex::MFIter mfi(nuei_mf, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi){
+                    for (amrex::MFIter mfi(nuei_mf, info); mfi.isValid(); ++mfi){
                         if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers)
                         {
                             amrex::Gpu::synchronize();
