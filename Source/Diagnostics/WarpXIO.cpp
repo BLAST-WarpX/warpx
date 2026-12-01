@@ -10,7 +10,7 @@
 
 #include "WarpX.H"
 
-
+#include "AcceleratorLattice/AcceleratorLattice.H"
 #include "BoundaryConditions/PML.H"
 #if (defined WARPX_DIM_RZ) && (defined WARPX_USE_FFT)
 #    include "BoundaryConditions/PML_RZ.H"
@@ -241,6 +241,12 @@ WarpX::InitFromCheckpoint ()
 
         is >> time_of_last_gal_shift;
         ablastr::utils::text::goto_next_line(is);
+
+        // The accelerator lattice element finder was set up in AllocLevelData above, before the
+        // time of the last Galilean shift was read, and thus with the wrong grid location
+        for (int lev = 0; lev < nlevs; ++lev) {
+            m_accelerator_lattice[lev]->UpdateElementFinder(lev, gett_new());
+        }
 
         for (int idiag = 0; idiag < multi_diags->GetTotalDiags(); ++idiag)
         {

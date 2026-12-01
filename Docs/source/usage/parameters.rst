@@ -3084,6 +3084,7 @@ Several accelerator lattice elements can be defined as described below.
 The elements are defined relative to the ``z`` axis and in the lab frame, starting at ``z = 0``.
 They are described using a simplified MAD like syntax.
 Note that elements of the same type cannot overlap each other.
+The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries.
 
 .. pp:param:: lattice.elements
     :type: ``list of strings``
