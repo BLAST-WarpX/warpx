@@ -103,8 +103,12 @@ void addLocalToGlobal (const amrex::Box& bx,
 }
 #elif defined(AMREX_USE_SYCL)
 /**
- * \brief SYCL overload of addLocalToGlobal: takes a Gpu::Handler for the
- * shared-memory buffer and block-wide barriers (syncThreads).
+ * \brief SYCL overload of addLocalToGlobal. SYCL has no built-in thread indices,
+ * so they are obtained from the Gpu::Handler passed to the kernel by amrex::launch.
+ * \param bx : Box defining the index space of the local buffer
+ * \param global : The global array
+ * \param local : The local array
+ * \param handler : The Gpu::Handler of the calling kernel
  */
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
 void addLocalToGlobal (const amrex::Box& bx,
@@ -114,12 +118,14 @@ void addLocalToGlobal (const amrex::Box& bx,
 {
     using namespace amrex::literals;
 
-    const int thread_idx = int(handler.threadIdx());
-    const int block_dim = int(handler.blockDim());
+    // Local stand-ins for the CUDA/HIP built-in thread indices, so that the
+    // body below is identical to the CUDA/HIP overload
+    const amrex::dim3 threadIdx{unsigned(handler.threadIdx())};
+    const amrex::dim3 blockDim {unsigned(handler.blockDim())};
 
     const auto lo  = amrex::lbound(bx);
     const auto len = amrex::length(bx);
-    for (int icell = thread_idx; icell < bx.numPts(); icell += block_dim)
+    for (int icell = threadIdx.x; icell < bx.numPts(); icell += blockDim.x)
     {
         int k =  icell / (len.x*len.y);
         int j = (icell - k*(len.x*len.y)) /   len.x;

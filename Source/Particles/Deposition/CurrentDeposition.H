@@ -594,20 +594,19 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
 
     amrex::ignore_unused(np_to_deposit);
     // Launch one thread-block per bin
-#if defined(AMREX_USE_SYCL)
-    auto shared_dep_lambda =
-            [=] AMREX_GPU_DEVICE (amrex::Gpu::Handler const& handler) noexcept {
-        const int bin_id = int(handler.blockIdx());
-        const int thread_idx = int(handler.threadIdx());
-        const int block_dim = int(handler.blockDim());
-#else
     amrex::launch(
             nblocks, threads_per_block, shared_mem_bytes, amrex::Gpu::gpuStream(),
+#if defined(AMREX_USE_SYCL)
+            [=] AMREX_GPU_DEVICE (amrex::Gpu::Handler const& handler) noexcept {
+        // Local stand-ins for the CUDA/HIP built-in thread indices, so that the
+        // kernel body below is shared between the GPU backends
+        const amrex::dim3 blockIdx {unsigned(handler.blockIdx())};
+        const amrex::dim3 threadIdx{unsigned(handler.threadIdx())};
+        const amrex::dim3 blockDim {unsigned(handler.blockDim())};
+#else
             [=] AMREX_GPU_DEVICE () noexcept {
-        const int bin_id = blockIdx.x;
-        const int thread_idx = threadIdx.x;
-        const int block_dim = blockDim.x;
 #endif
+        const int bin_id = blockIdx.x;
         const unsigned int bin_start = offsets_ptr[bin_id];
         const unsigned int bin_stop = offsets_ptr[bin_id+1];
 
@@ -638,7 +637,7 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
 
         // Zero-initialize the temporary array in shared memory
         volatile amrex::Real* vs = shared;
-        for (int i = thread_idx; i < npts; i += block_dim){
+        for (int i = threadIdx.x; i < npts; i += blockDim.x){
             vs[i] = 0.0;
         }
 #if defined(AMREX_USE_SYCL)
@@ -646,7 +645,7 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
 #else
         __syncthreads();
 #endif
-        for (unsigned int ip_orig = bin_start+thread_idx; ip_orig<bin_stop; ip_orig += block_dim)
+        for (unsigned int ip_orig = bin_start+threadIdx.x; ip_orig<bin_stop; ip_orig += blockDim.x)
         {
             const unsigned int ip = permutation[ip_orig];
             depositComponent<depos_order>(GetPosition, wp, uxp, uyp, uzp, ion_lev, jx_buff, jx_type,
@@ -661,7 +660,7 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
         __syncthreads();
         addLocalToGlobal(tbox_x, jx_arr, jx_buff);
 #endif
-        for (int i = thread_idx; i < npts; i += block_dim){
+        for (int i = threadIdx.x; i < npts; i += blockDim.x){
             vs[i] = 0.0;
         }
 
@@ -670,7 +669,7 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
 #else
         __syncthreads();
 #endif
-        for (unsigned int ip_orig = bin_start+thread_idx; ip_orig<bin_stop; ip_orig += block_dim)
+        for (unsigned int ip_orig = bin_start+threadIdx.x; ip_orig<bin_stop; ip_orig += blockDim.x)
         {
             const unsigned int ip = permutation[ip_orig];
             depositComponent<depos_order>(GetPosition, wp, uxp, uyp, uzp, ion_lev, jy_buff, jy_type,
@@ -685,7 +684,7 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
         __syncthreads();
         addLocalToGlobal(tbox_y, jy_arr, jy_buff);
 #endif
-        for (int i = thread_idx; i < npts; i += block_dim){
+        for (int i = threadIdx.x; i < npts; i += blockDim.x){
             vs[i] = 0.0;
         }
 
@@ -694,7 +693,7 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
 #else
         __syncthreads();
 #endif
-        for (unsigned int ip_orig = bin_start+thread_idx; ip_orig<bin_stop; ip_orig += block_dim)
+        for (unsigned int ip_orig = bin_start+threadIdx.x; ip_orig<bin_stop; ip_orig += blockDim.x)
         {
             const unsigned int ip = permutation[ip_orig];
             depositComponent<depos_order>(GetPosition, wp, uxp, uyp, uzp, ion_lev, jz_buff, jz_type,
@@ -709,14 +708,7 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
         __syncthreads();
         addLocalToGlobal(tbox_z, jz_arr, jz_buff);
 #endif
-#if defined(AMREX_USE_SYCL)
-    };
-    amrex::launch(
-            nblocks, threads_per_block, shared_mem_bytes, amrex::Gpu::gpuStream(),
-            shared_dep_lambda);
-#else
     });
-#endif
 #else // not using hip/cuda/sycl
     // Note, you should never reach this part of the code. This funcion cannot be called unless
     // using HIP/CUDA, and those things are checked prior

@@ -62,7 +62,7 @@ add_warpx_test(
 )
 
 # The shared-memory current deposition is only available on GPU
-if(WarpX_COMPUTE STREQUAL CUDA OR WarpX_COMPUTE STREQUAL HIP)
+if(WarpX_COMPUTE STREQUAL CUDA OR WarpX_COMPUTE STREQUAL HIP OR WarpX_COMPUTE STREQUAL SYCL)
     add_warpx_test(
         test_2d_langmuir_multi_mr_direct_shared_mem  # name
         2  # dims
