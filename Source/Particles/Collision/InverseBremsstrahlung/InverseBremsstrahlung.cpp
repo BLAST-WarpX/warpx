@@ -22,18 +22,34 @@
 
 #include <string>
 
-InverseBremsstrahlung::InverseBremsstrahlung (std::string const& collision_name, MultiParticleContainer const* mypc)
+InverseBremsstrahlung::InverseBremsstrahlung (std::string const& collision_name, MultiParticleContainer const * mypc)
     : CollisionBase(collision_name)
 {
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(m_species_names.size() == 2,
-                                     "Inverse Bremsstrahlung must have exactly two species.");
-
-    auto& species_1 = mypc->GetParticleContainerFromName(m_species_names[0]);
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(species_1.AmIA<PhysicalSpecies::photon>(),
-                                     "InverseBremsstrahlung: The first species must be photons");
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(m_species_names.size() == 0,
+                                     "Inverse Bremsstrahlung does not use the species input parameter.");
 
     const amrex::ParmParse pp_collisions("collisions");
     const amrex::ParmParse pp_collision_name(collision_name);
+
+    bool const photons_specified = pp_collision_name.queryarr("species", m_photon_names);
+    bool const electrons_specified = pp_collision_name.queryarr("species", m_electron_names);
+    bool const ions_specified = pp_collision_name.queryarr("species", m_ion_names);
+
+    for (auto const & species : *mypc) {
+        if (species->AmIA<PhysicalSpecies::photon>()) {
+            if (!photons_specified) {
+                m_photon_names.push_back(species->getName());
+            }
+        } else if (species->AmIA<PhysicalSpecies::electron>() or species->getMass() == PhysConst::m_e) {
+            if (!electrons_specified) {
+                m_electron_names.push_back(species->getName());
+            }
+        } else if (species->getCharge() != 0.) {
+            if (!ions_specified) {
+                m_ion_names.push_back(species->getName());
+            }
+        }
+    }
 
     pp_collisions.query("energy_fraction", m_energy_fraction);
     pp_collision_name.query("energy_fraction", m_energy_fraction);
@@ -56,75 +72,102 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
     ABLASTR_PROFILE("InverseBremsstrahlung::doCollisions()");
     using namespace amrex::literals;
 
-    auto& photons = mypc->GetParticleContainerFromName(m_species_names[0]);
-    auto& electrons = mypc->GetParticleContainerFromName(m_species_names[1]);
+    WarpX & warpx = WarpX::GetInstance();
 
-    mypc->CalculateNuei(m_species_names[1]);
+    for (std::string & photons_name : m_photon_names) {
+        auto& photons = mypc->GetParticleContainerFromName(photons_name);
 
-    // Enable tiling
-    amrex::MFItInfo info;
-    if (amrex::Gpu::notInLaunchRegion()) { info.EnableTiling(WarpXParticleContainer::tile_size); }
+        for (std::string & electron_name : m_electron_names) {
+            auto& electrons = mypc->GetParticleContainerFromName(electron_name);
 
-    // Loop over refinement levels
-    auto const flvl = photons.finestLevel();
-    for (int lev = 0; lev <= flvl; ++lev) {
+            for (std::string & ion_name : m_ion_names) {
+                auto& ions = mypc->GetParticleContainerFromName(ion_name);
 
-        auto *cost = WarpX::getCosts(lev);
+                // Loop over refinement levels
+                auto const flvl = photons.finestLevel();
+                for (int lev = 0; lev <= flvl; ++lev) {
 
-        // Loop over all grids/tiles at this level
+                    auto *cost = WarpX::getCosts(lev);
+
+                    std::string const field_name = "nuei";
+                    if (!warpx.m_fields.has(field_name, lev)) {
+                        amrex::BoxArray const & ba = warpx.boxArray(lev);
+                        amrex::DistributionMapping const & dmap = warpx.DistributionMap(lev);
+                        const int ncomps = 1;
+                        const amrex::IntVect ng = amrex::IntVect::TheZeroVector();
+                        const bool remake = true;
+                        const bool redistribute_on_remake = false;
+                        warpx.m_fields.alloc_init(field_name, lev, ba, dmap, ncomps, ng, 0.,
+                                                  remake, redistribute_on_remake);
+                    }
+
+                    amrex::MultiFab & nuei_mf = *warpx.m_fields.get(field_name, lev);
+                    nuei_mf.setVal(amrex::Real(0.0));
+
+                    ions.CalculateNuei(nuei_mf, electrons, lev);
+
+                    // Loop over all grids/tiles at this level
 #ifdef AMREX_USE_OMP
-        info.SetDynamic(true);
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
-        for (amrex::MFIter mfi = photons.MakeMFIter(lev, info); mfi.isValid(); ++mfi){
-            if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers)
-            {
-                amrex::Gpu::synchronize();
-            }
-            auto wt = static_cast<amrex::Real>(amrex::second());
+                    for (amrex::MFIter mfi(nuei_mf, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi){
+                        if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers)
+                        {
+                            amrex::Gpu::synchronize();
+                        }
+                        auto wt = static_cast<amrex::Real>(amrex::second());
 
-            doInverseBremsstrahlungWithinTile(dt, lev, mfi, photons, electrons);
+                        doInverseBremsstrahlungWithinTile(dt, lev, mfi, photons, electrons, ions);
 
-            if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers)
-            {
-                amrex::Gpu::synchronize();
-                wt = static_cast<amrex::Real>(amrex::second()) - wt;
-                amrex::HostDevice::Atomic::Add(&(*cost)[mfi.index()], wt);
+                        if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers)
+                        {
+                            amrex::Gpu::synchronize();
+                            wt = static_cast<amrex::Real>(amrex::second()) - wt;
+                            amrex::HostDevice::Atomic::Add(&(*cost)[mfi.index()], wt);
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-
 void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
         amrex::Real dt, int lev, amrex::MFIter const& mfi,
         WarpXParticleContainer& photons,
-        WarpXParticleContainer& electrons) const
+        WarpXParticleContainer& electrons,
+        WarpXParticleContainer& ions) const
 {
     using namespace amrex::literals;
 
     ParticleTileType& ptile_photons = photons.ParticlesAt(lev, mfi);
     ParticleTileType& ptile_electrons = electrons.ParticlesAt(lev, mfi);
+    ParticleTileType& ptile_ions = ions.ParticlesAt(lev, mfi);
     auto np_photons = ptile_photons.numParticles();
     auto np_electrons = ptile_electrons.numParticles();
+    auto np_ions = ptile_ions.numParticles();
 
     // Find the particles that are in each cell of this tile
     ParticleBins bins_photons = ParticleUtils::findParticlesInEachCell(photons.Geom(lev), mfi, ptile_photons);
     ParticleBins bins_electrons = ParticleUtils::findParticlesInEachCell(electrons.Geom(lev), mfi, ptile_electrons);
+    ParticleBins bins_ions = ParticleUtils::findParticlesInEachCell(ions.Geom(lev), mfi, ptile_ions);
 
     auto const n_cells = static_cast<int>(bins_photons.numBins());
 
     const auto soa_photons = ptile_photons.getParticleTileData();
     const auto soa_electrons = ptile_electrons.getParticleTileData();
+    const auto soa_ions = ptile_ions.getParticleTileData();
     index_type const* AMREX_RESTRICT bins_photons_ptr = bins_photons.binsPtr();
     index_type const* AMREX_RESTRICT bins_electrons_ptr = bins_electrons.binsPtr();
+    index_type const* AMREX_RESTRICT bins_ions_ptr = bins_ions.binsPtr();
     index_type const* AMREX_RESTRICT cell_offsets_electrons = bins_electrons.offsetsPtr();
     index_type* AMREX_RESTRICT indices_electrons = bins_electrons.permutationPtr();
 
-    const amrex::ParticleReal m_electrons = electrons.getMass();
+    const amrex::ParticleReal mass_electrons = electrons.getMass();
+    const amrex::ParticleReal mass_ions = ions.getMass();
 
     WarpX & warpx = WarpX::GetInstance();
-    amrex::MultiFab const & nuei = *warpx.m_fields.get("nuei_" + electrons.getName(), lev);
+    amrex::MultiFab const & nuei = *warpx.m_fields.get("nuei", lev);
     amrex::FArrayBox const & nuei_fab = nuei[mfi];
     amrex::Real const * nuei_data = nuei_fab.dataPtr();
 
@@ -176,12 +219,14 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
     amrex::Gpu::DeviceVector<amrex::ParticleReal> py_vec(n_cells, 0._prt);
     amrex::Gpu::DeviceVector<amrex::ParticleReal> pz_vec(n_cells, 0._prt);
     amrex::Gpu::DeviceVector<amrex::ParticleReal> w_sum_electrons_vec(n_cells, 0._prt);
+    amrex::Gpu::DeviceVector<amrex::ParticleReal> w_sum_ions_vec(n_cells, 0._prt);
 
     amrex::ParticleReal* AMREX_RESTRICT KE_in_each_cell = KE_vec.dataPtr();
     amrex::ParticleReal* AMREX_RESTRICT px_in_each_cell = px_vec.dataPtr();
     amrex::ParticleReal* AMREX_RESTRICT py_in_each_cell = py_vec.dataPtr();
     amrex::ParticleReal* AMREX_RESTRICT pz_in_each_cell = pz_vec.dataPtr();
     amrex::ParticleReal* AMREX_RESTRICT w_sum_electrons_in_each_cell = w_sum_electrons_vec.dataPtr();
+    amrex::ParticleReal* AMREX_RESTRICT w_sum_ions_in_each_cell = w_sum_ions_vec.dataPtr();
 
     amrex::ParticleReal * const AMREX_RESTRICT w_photons = soa_photons.m_rdata[PIdx::w];
     amrex::ParticleReal * const AMREX_RESTRICT ux_photons = soa_photons.m_rdata[PIdx::ux];
@@ -193,6 +238,11 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
     amrex::ParticleReal * const AMREX_RESTRICT ux_electrons = soa_electrons.m_rdata[PIdx::ux];
     amrex::ParticleReal * const AMREX_RESTRICT uy_electrons = soa_electrons.m_rdata[PIdx::uy];
     amrex::ParticleReal * const AMREX_RESTRICT uz_electrons = soa_electrons.m_rdata[PIdx::uz];
+
+    amrex::ParticleReal * const AMREX_RESTRICT w_ions = soa_ions.m_rdata[PIdx::w];
+    amrex::ParticleReal * const AMREX_RESTRICT ux_ions = soa_ions.m_rdata[PIdx::ux];
+    amrex::ParticleReal * const AMREX_RESTRICT uy_ions = soa_ions.m_rdata[PIdx::uy];
+    amrex::ParticleReal * const AMREX_RESTRICT uz_ions = soa_ions.m_rdata[PIdx::uz];
 
     // Loop over photons.
     // amrex::For: iterations scatter-add into shared per-cell sums (no SIMD pragma, see issue #7097)
@@ -249,39 +299,46 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
 
         });
 
-    // Need total electron weight to determine how much momentum is given to each electron.
+    // Need total weights to determine how much momentum is given to each particle.
     // amrex::For: iterations scatter-add into shared per-cell sums (no SIMD pragma, see issue #7097)
-    amrex::For(np_electrons,
-        [=] AMREX_GPU_DEVICE (int ie) noexcept
+    amrex::For(np_electrons + np_ions,
+        [=] AMREX_GPU_DEVICE (int i) noexcept
         {
-            const int i_cell = bins_electrons_ptr[ie];
-            amrex::Gpu::Atomic::AddNoRet(&w_sum_electrons_in_each_cell[i_cell], w_electrons[ie]);
+            if (i < np_electrons) {
+                const int ie = i;
+                const int i_cell = bins_electrons_ptr[ie];
+                amrex::Gpu::Atomic::AddNoRet(&w_sum_electrons_in_each_cell[i_cell], w_electrons[ie]);
+            } else {
+                const int ii = i - np_electrons;
+                const int i_cell = bins_ions_ptr[ii];
+                amrex::Gpu::Atomic::AddNoRet(&w_sum_ions_in_each_cell[i_cell], w_ions[ii]);
+            }
         });
 
-    // Distribute momentum absorbed from photons to electrons.
+    // Distribute momentum absorbed from photons to ions.
     // amrex::For: iterations scatter-add into shared per-cell sums (no SIMD pragma, see issue #7097)
-    amrex::For(np_electrons,
-        [=] AMREX_GPU_DEVICE (int ie) noexcept
+    amrex::For(np_ions,
+        [=] AMREX_GPU_DEVICE (int ii) noexcept
         {
-            const int i_cell = bins_electrons_ptr[ie];
+            const int i_cell = bins_ions_ptr[ii];
 
-            amrex::ParticleReal const KE_before = Algorithms::KineticEnergy(ux_electrons[ie],
-                                                                            uy_electrons[ie],
-                                                                            uz_electrons[ie],
-                                                                            m_electrons);
+            amrex::ParticleReal const KE_before = Algorithms::KineticEnergy(ux_ions[ii],
+                                                                            uy_ions[ii],
+                                                                            uz_ions[ii],
+                                                                            mass_ions);
 
-            ux_electrons[ie] += px_in_each_cell[i_cell]/(w_sum_electrons_in_each_cell[i_cell]*m_electrons);
-            uy_electrons[ie] += py_in_each_cell[i_cell]/(w_sum_electrons_in_each_cell[i_cell]*m_electrons);
-            uz_electrons[ie] += pz_in_each_cell[i_cell]/(w_sum_electrons_in_each_cell[i_cell]*m_electrons);
+            ux_ions[ii] += px_in_each_cell[i_cell]/(w_sum_ions_in_each_cell[i_cell]*mass_ions);
+            uy_ions[ii] += py_in_each_cell[i_cell]/(w_sum_ions_in_each_cell[i_cell]*mass_ions);
+            uz_ions[ii] += pz_in_each_cell[i_cell]/(w_sum_ions_in_each_cell[i_cell]*mass_ions);
 
-            amrex::ParticleReal const KE_after = Algorithms::KineticEnergy(ux_electrons[ie],
-                                                                           uy_electrons[ie],
-                                                                           uz_electrons[ie],
-                                                                           m_electrons);
+            amrex::ParticleReal const KE_after = Algorithms::KineticEnergy(ux_ions[ii],
+                                                                           uy_ions[ii],
+                                                                           uz_ions[ii],
+                                                                           mass_ions);
 
-            // Update the energy in the cell by subracting off the energy added to the electron
+            // Update the energy in the cell by subracting off the energy added to the electrons
             amrex::ParticleReal const KE_change = KE_after - KE_before;
-            amrex::Gpu::Atomic::AddNoRet(&KE_in_each_cell[i_cell], -w_electrons[ie]*KE_change);
+            amrex::Gpu::Atomic::AddNoRet(&KE_in_each_cell[i_cell], -w_ions[ii]*KE_change);
 
         });
 
@@ -314,7 +371,7 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
                 const bool correction_failed =
                      ParticleUtils::ModifyEnergyPairwise(ux_electrons, uy_electrons, uz_electrons, w_electrons,
                                                          indices_electrons,
-                                                         cell_start_electrons, cell_stop_electrons, m_electrons,
+                                                         cell_start_electrons, cell_stop_electrons, mass_electrons,
                                                          energy_fraction, deltaEp_subtract);
                 KE_in_each_cell[i_cell] = -deltaEp_subtract;
                 if (correction_failed) {
@@ -342,7 +399,7 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
 
                 amrex::ParticleReal constexpr c2 = PhysConst::c2;
 
-                amrex::ParticleReal const dgamma = dKE/(m_electrons*c2);
+                amrex::ParticleReal const dgamma = dKE/(mass_electrons*c2);
 
                 amrex::ParticleReal const u2 = ux_electrons[ie]*ux_electrons[ie]
                                              + uy_electrons[ie]*uy_electrons[ie]

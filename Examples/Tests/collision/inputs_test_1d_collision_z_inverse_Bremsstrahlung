@@ -93,7 +93,7 @@ bremsstrahlung.product_species = photons
 bremsstrahlung.multiplier = 100.
 
 inverse_bremsstrahlung.type = inverse_bremsstrahlung
-inverse_bremsstrahlung.species = photons electrons
+#inverse_bremsstrahlung.species = photons electrons
 inverse_bremsstrahlung.energy_fraction = 0.05
 
 # Diagnostics

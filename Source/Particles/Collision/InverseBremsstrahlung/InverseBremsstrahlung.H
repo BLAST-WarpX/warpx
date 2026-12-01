@@ -29,7 +29,7 @@ class InverseBremsstrahlung final
     using index_type = ParticleBins::index_type;
 
 public:
-    InverseBremsstrahlung (std::string const& collision_name, MultiParticleContainer const* mypc);
+    InverseBremsstrahlung (std::string const& collision_name, MultiParticleContainer const * mypc);
 
     ~InverseBremsstrahlung () override = default;
 
@@ -58,9 +58,14 @@ public:
      */
     void doInverseBremsstrahlungWithinTile (amrex::Real dt, int lev, amrex::MFIter const& mfi,
                                             WarpXParticleContainer& photons,
-                                            WarpXParticleContainer& electrons) const;
+                                            WarpXParticleContainer& electrons,
+                                            WarpXParticleContainer& ions) const;
 
 private:
+
+    amrex::Vector<std::string> m_photon_names;
+    amrex::Vector<std::string> m_electron_names;
+    amrex::Vector<std::string> m_ion_names;
 
     amrex::ParticleReal m_energy_fraction = 0.05;
 

@@ -412,6 +412,9 @@ public:
     amrex::Vector<std::unique_ptr<WarpXParticleContainer>>::iterator begin() {return allcontainers.begin();}
     amrex::Vector<std::unique_ptr<WarpXParticleContainer>>::iterator end() {return allcontainers.end();}
 
+    auto begin() const { return allcontainers.begin(); }
+    auto end() const { return allcontainers.end(); }
+
 protected:
 
 #ifdef WARPX_QED
