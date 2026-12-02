@@ -2381,6 +2381,16 @@ WarpX::ClearLevel (int lev)
     load_balance_efficiency[lev] = -1;
 }
 
+amrex::Vector<int>
+WarpX::EBFactoryGuardCells () const
+{
+    int const ng_solver = guard_cells.ng_FieldSolver.max();
+    // The reduced-shape mask (MarkReducedShapeCells) reads the EB cell flags up to
+    // particle_shape/2 cells beyond each valid cell. Only the flags need that width.
+    int const ng_flags = std::max(ng_solver, WarpX::nox/2);
+    return {ng_flags, ng_solver, ng_solver};
+}
+
 void
 WarpX::AllocLevelData (int lev, const BoxArray& ba, const DistributionMapping& dm)
 {
@@ -2426,13 +2436,9 @@ WarpX::AllocLevelData (int lev, const BoxArray& ba, const DistributionMapping& d
 #ifdef AMREX_USE_EB
     bool const eb_enabled = EB::enabled();
     if (eb_enabled) {
-        // The reduced-shape mask (MarkReducedShapeCells) reads the EB flags up to
-        // particle_shape/2 cells beyond each valid cell
-        int const max_guard = guard_cells.ng_FieldSolver.max();
-        int const flag_guard = std::max(max_guard, WarpX::nox/2);
         auto const* eb_index_space = GetEBIndexSpace(lev);
         m_field_factory[lev] = amrex::makeEBFabFactory(eb_index_space, Geom(lev), ba, dm,
-                                                       {flag_guard, max_guard, max_guard},
+                                                       EBFactoryGuardCells(),
                                                        amrex::EBSupport::full);
     } else
 #endif
