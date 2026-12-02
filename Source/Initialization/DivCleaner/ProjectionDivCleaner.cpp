@@ -498,12 +498,16 @@ WarpX::ProjectionCleanDivB() {
                 if (has_pec || has_pmc) {
                     // Clamping a non-zero boundary normal component introduces an O(1/dx)
                     // boundary jump in div(B); scale rtol so MLMG's relative-to-bnorm stopping
-                    // criterion still converges interior div(B) to the requested tolerance.
+                    // criterion still converges interior div(B) to the requested tolerance,
+                    // without relaxing a stricter user-requested rtol (including rtol = 0).
                     const amrex::Real bnorm_after = dc.sourceNormInf();
                     if (bnorm_before > 0.0_rt && bnorm_after > bnorm_before) {
                         const amrex::Real min_rtol = std::is_same_v<amrex::Real, float>
                             ? amrex::Real(1e-6) : amrex::Real(1e-14);
-                        dc.setRtol(std::max(dc.getRtol() * (bnorm_before / bnorm_after), min_rtol));
+                        const amrex::Real requested_rtol = dc.getRtol();
+                        dc.setRtol(std::min(
+                            requested_rtol,
+                            std::max(requested_rtol * (bnorm_before / bnorm_after), min_rtol)));
                     }
                 }
             } else {
