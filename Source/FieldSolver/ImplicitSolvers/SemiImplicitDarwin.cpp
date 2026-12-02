@@ -359,6 +359,12 @@ int SemiImplicitDarwin::OneStep ( amrex::Real  start_time,
     m_WarpX->EvolveB(m_dt, SubcyclingHalf::None, a_step*m_dt);
     m_WarpX->FillBoundaryB(m_WarpX->getngEB(), true);
 
+    // EvolveB applies the PEC boundary condition before the guard-cell
+    // exchange above, so guard cells that are beyond both a wall and a box
+    // edge still mirror values from the previous step. Apply it again from
+    // the updated guard cells.
+    m_WarpX->ApplyBfieldBoundary(0, PatchType::fine, SubcyclingHalf::None, a_step*m_dt);
+
     return exit_status;
 }
 
@@ -647,10 +653,13 @@ void SemiImplicitDarwin::ComputeInductiveEfromdA ( int astep )
     const auto prefac = -1.0_rt / m_dt;
     for (int ii = 0; ii < 3; ii++)
     {
-        // Copy dA values to E-field then scale by -1/dt
-        amrex::MultiFab::Copy( *Efield[lev][ii], *dAfield[lev][ii], 0, 0, 1,
-                                dAfield[lev][ii]->nGrowVect() );
-        Efield[lev][ii]->mult(prefac, 0); // use zero ghost cells since FillBoundary is called below
+        // Set E = -dA/dt, including the guard cells: at PEC walls, the
+        // boundary condition applied below fills the guard cells beyond the
+        // wall from the guard cells along it, and FillBoundaryE does not
+        // overwrite the result afterwards.
+        Efield[lev][ii]->setVal(0.0_rt);
+        amrex::MultiFab::Saxpy(*Efield[lev][ii], prefac, *dAfield[lev][ii], 0, 0, 1,
+                               dAfield[lev][ii]->nGrowVect());
     }
 
     // Apply E-field boundary
