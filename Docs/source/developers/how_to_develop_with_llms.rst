@@ -82,19 +82,20 @@ The skill will:
 #. Format the entry in the RST style used in the file.
 #. Create a branch, commit the change, and optionally open a pull request.
 
-``/warpx-self-review-pr``
-^^^^^^^^^^^^^^^^^^^^^^^^^
+``/warpx-review-pr``
+^^^^^^^^^^^^^^^^^^^^
 
-Reviews the changes on your current branch relative to ``development``, as a WarpX maintainer would review a pull request.
-This is a first pass that helps you catch issues before requesting a review from other WarpX developers; it does not replace your own critical review.
+Reviews the changes on the current branch relative to ``development``, as a WarpX maintainer would review a pull request.
+Use it on your own branch to catch issues before requesting a review from other WarpX developers, or check out someone else's pull request (e.g., ``gh pr checkout <number>``) to prepare your review of it.
+In either case, it is a first pass and does not replace your own critical review.
 
 Usage (in Claude Code):
 
 .. code-block:: text
 
-   /warpx-self-review-pr
+   /warpx-review-pr
 
-For the full review procedure and checklist, or to adapt it as a prompt for other assistants, see the `skill definition <https://github.com/BLAST-WarpX/warpx/blob/development/.claude/skills/warpx-self-review-pr/SKILL.md>`__.
+For the full review procedure and checklist, or to adapt it as a prompt for other assistants, see the `skill definition <https://github.com/BLAST-WarpX/warpx/blob/development/.claude/skills/warpx-review-pr/SKILL.md>`__.
 
 To add new skills, create a directory under ``.claude/skills/<skill-name>/`` containing a ``SKILL.md`` file that describes the step-by-step procedure.
 
