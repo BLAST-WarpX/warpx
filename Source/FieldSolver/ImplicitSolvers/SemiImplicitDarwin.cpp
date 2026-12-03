@@ -51,31 +51,9 @@ void SemiImplicitDarwin::Define ( WarpX*  a_WarpX, bool from_restart)
 
     // The Darwin step gathers fields from Efield_fp/Bfield_fp in the particle pushes
     // and from Bfield_aux in the mass matrices, and never calls UpdateAuxiliaryData.
-    // This is only correct when the aux fields alias the fp fields, which is not
-    // the case for external particle fields read from file (the file map is only
-    // added to aux) or for momentum-conserving gathering (aux is a separate nodal
-    // copy). Reject both until this is fixed, rather than silently giving wrong
-    // results. See https://github.com/BLAST-WarpX/warpx/issues/7543
-    {
-        auto const& mypc = m_WarpX->GetPartContainer();
-        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-            mypc.m_E_ext_particle_s != "read_from_file" &&
-            mypc.m_B_ext_particle_s != "read_from_file",
-            "The semi-implicit Darwin solver does not yet support external particle "
-            "fields read from file (particles.E_ext_particle_init_style or "
-            "particles.B_ext_particle_init_style = read_from_file): the particle push "
-            "would ignore them. See WarpX issue #7543 "
-            "(https://github.com/BLAST-WarpX/warpx/issues/7543).");
-    }
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        WarpX::field_gathering_algo != GatheringAlgo::MomentumConserving,
-        "The semi-implicit Darwin solver does not yet support "
-        "algo.field_gathering = momentum-conserving: the mass matrices would "
-        "gather a magnetic field that is not updated during the Darwin step. "
-        "See WarpX issue #7543 (https://github.com/BLAST-WarpX/warpx/issues/7543).");
-
-    // Catch any other configuration (beyond the ones rejected above) where the aux fields
-    // are not aliases of the fp fields, by comparing the underlying data directly.
+    // This is only correct when the aux fields alias the fp fields, so check that
+    // the underlying data is shared rather than listing the input options that break
+    // it. See https://github.com/BLAST-WarpX/warpx/issues/7543
     using ablastr::fields::Direction;
     {
         auto const shares_data = [] (amrex::MultiFab const* aux, amrex::MultiFab const* fp)
@@ -99,13 +77,14 @@ void SemiImplicitDarwin::Define ( WarpX*  a_WarpX, bool from_restart)
                                 m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{dir}, lev)),
                     "The semi-implicit Darwin solver requires the aux fields to alias the fp "
                     "fields, since it gathers from the fp fields and never calls "
-                    "UpdateAuxiliaryData. See WarpX issue #7543 "
+                    "UpdateAuxiliaryData. Known causes: "
+                    "particles.E_ext_particle_init_style or "
+                    "particles.B_ext_particle_init_style = read_from_file, and "
+                    "algo.field_gathering = momentum-conserving. See WarpX issue #7543 "
                     "(https://github.com/BLAST-WarpX/warpx/issues/7543).");
             }
         }
     }
-
-    // Define dA MultiFabs
     for (int lev = 0; lev < m_num_amr_levels; ++lev) {
         const auto& ba_Ex = m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{0}, lev)->boxArray();
         const auto& ba_Ey = m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{1}, lev)->boxArray();
