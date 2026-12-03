@@ -88,6 +88,7 @@ The skill will:
 Reviews the changes on the current branch relative to ``development``, as a WarpX maintainer would review a pull request.
 Use it on your own branch to catch issues before requesting a review from other WarpX developers, or check out someone else's pull request (e.g., ``gh pr checkout <number>``) to prepare your review of it.
 In either case, it is a first pass and does not replace your own critical review.
+For best results, run it in a fresh session, not the one that wrote the code.
 
 Usage (in Claude Code):
 
