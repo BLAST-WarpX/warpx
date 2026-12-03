@@ -2386,7 +2386,8 @@ void HybridPICModel::BfieldEvolve (
 
         // The attempt limit only applies to the adaptive (RKF45) integrator;
         // fixed-step RK4 takes exactly m_substeps/2 steps.
-        if (++n_attempts > m_max_substep_attempts && use_rkf45) { break; }
+        ++n_attempts;
+        if (use_rkf45 && n_attempts > m_max_substep_attempts) { break; }
     }
 
     // After an RKF45 half-step, adjust the number of substeps used for the
