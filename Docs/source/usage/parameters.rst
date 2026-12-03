@@ -3322,17 +3322,7 @@ Details about the collision models can be found in the :ref:`theory section <mul
     :math:`A` is the mass number.
     If this is not provided, or if a non-positive value is provided,
     a Coulomb logarithm will be computed automatically according to the algorithm in
-    :cite:t:`param-PerezPOP2012`.
-
-.. pp:param:: <collision_name>.use_global_debye_length
-    :type: ``bool``
-    :optional:
-
-    Only for ``pairwisecoulomb``. When set, the Debye length used in the Coulomb log
-    is calculated including all species in the simulation. The lengths are combined
-    using the square root of one over the sum of one over the squares of the Debye lengths
-    of each species. By default, this is turned off. Note that if :pp:param:`<collision_name>.CoulombLog`
-    is specified, this Debye length is not used.
+    :cite:t:`param-PerezPOP2012`, including all species.
 
 .. pp:param:: <collision_name>.event_multiplier
     :type: ``float``
@@ -4365,6 +4355,8 @@ Maxwell solver: kinetic-fluid hybrid
 
     If :pp:param:`hybrid_pic_model.use_rkf45` is active, this sets the maximum number of substep attempts
     (accepted and rejected combined) per half-step before the simulation aborts.
+    It also caps the substep count learned by the adaptive solver.
+    It does not apply to fixed-step RK4 half-steps.
 
 .. pp:param:: hybrid_pic_model.holmstrom_vacuum_region
     :type: ``bool``
