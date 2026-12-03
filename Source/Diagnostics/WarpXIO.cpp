@@ -10,7 +10,7 @@
 
 #include "WarpX.H"
 
-
+#include "AcceleratorLattice/AcceleratorLattice.H"
 #include "BoundaryConditions/PML.H"
 #if (defined WARPX_DIM_RZ) && (defined WARPX_USE_FFT)
 #    include "BoundaryConditions/PML_RZ.H"
@@ -21,6 +21,7 @@
 #include "EmbeddedBoundary/Enabled.H"
 #include "Fields.H"
 #include "FieldIO.H"
+#include "FieldSolver/FiniteDifferenceSolver/HybridPICModel/HybridPICModel.H"
 #include "FieldSolver/ImplicitSolvers/ImplicitSolver.H"
 #include "Particles/MultiParticleContainer.H"
 #include "Particles/WarpXParticleContainer.H"
@@ -241,6 +242,12 @@ WarpX::InitFromCheckpoint ()
         is >> time_of_last_gal_shift;
         ablastr::utils::text::goto_next_line(is);
 
+        // The accelerator lattice element finder was set up in AllocLevelData above, before the
+        // time of the last Galilean shift was read, and thus with the wrong grid location
+        for (int lev = 0; lev < nlevs; ++lev) {
+            m_accelerator_lattice[lev]->UpdateElementFinder(lev, gett_new());
+        }
+
         for (int idiag = 0; idiag < multi_diags->GetTotalDiags(); ++idiag)
         {
             if( multi_diags->diagstypes(idiag) == DiagTypes::BackTransformed )
@@ -286,6 +293,23 @@ WarpX::InitFromCheckpoint ()
                 }
             } else {
                 multi_diags->GetDiag(idiag).InitData(*mypc);
+            }
+        }
+
+        // Older checkpoints end here; retain the configured seed for those.
+        // Always read the optional entry when present, independently of RKF45.
+        is >> std::ws;
+        if (!is.eof()) {
+            int substeps = 0;
+            is >> word >> substeps;
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                word == "hybrid_pic_substeps" && substeps >= 2 && substeps % 2 == 0,
+                "Invalid hybrid-PIC substep count in checkpoint header");
+            // Fixed-RK4 restarts must honor the input count, which may have been
+            // increased to stabilize the run. Restore the learned count only when
+            // RKF45 is configured, including intervals that skip the restart step.
+            if (m_hybrid_pic_model && m_hybrid_pic_model->m_rkf45_intervals.isActivated()) {
+                m_hybrid_pic_model->m_substeps = substeps;
             }
         }
     }

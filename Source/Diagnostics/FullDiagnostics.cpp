@@ -216,6 +216,8 @@ FullDiagnostics::ReadParameters ()
     amrex::ignore_unused(m_dump_rz_modes);
 #endif
 
+    AddRZModeNamesToDiags();
+
     if (m_format == "checkpoint"){
         WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
             raw_specified == false &&
@@ -384,9 +386,11 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
     }
 
     // Species index to loop over species that dump rho per species
-    int i = 0;
+    int i_rho_species = 0;
     // Species index to loop over species that dump temperature per species
     int i_T_species = 0;
+    // Species index to loop over species that dump part_per_cell per species
+    int i_part_per_cell_species = 0;
     const int ncomp = ncomp_multimodefab;
     // This function is called multiple times, for different values of `lev`
     // but the `varnames` need only be updated once.
@@ -485,12 +489,12 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
             }
         } else if ( m_varnames_fields[comp].starts_with("rho_")){
             // Initialize rho functor to dump rho per species
-            m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true, m_rho_per_species_index[i],
-                                                        false, ncomp);
+            m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true,
+                                                        m_rho_per_species_index[i_rho_species], false, ncomp);
             if (update_varnames) {
-                AddRZModesToOutputNames(std::string("rho_") + m_all_species_names[m_rho_per_species_index[i]], ncomp);
+                AddRZModesToOutputNames(std::string("rho_") + m_all_species_names[m_rho_per_species_index[i_rho_species]], ncomp);
             }
-            i++;
+            i_rho_species++;
         } else if ( m_varnames_fields[comp].starts_with("T_")){
             // Initialize temperature functor to dump temperature per species
             m_all_field_functors[lev][comp] = std::make_unique<TemperatureFunctor>(lev, m_crse_ratio, m_T_per_species_index[i_T_species]);
@@ -542,10 +546,18 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
                 AddRZModesToOutputNames(std::string("phi"), ncomp);
             }
         } else if ( m_varnames_fields[comp] == "part_per_cell" ){
-            m_all_field_functors[lev][comp] = std::make_unique<PartPerCellFunctor>(nullptr, lev, m_crse_ratio);
+            m_all_field_functors[lev][comp] = std::make_unique<PartPerCellFunctor>(nullptr, lev, m_crse_ratio, -1);
             if (update_varnames) {
                 m_varnames.push_back(std::string("part_per_cell"));
             }
+        } else if ( m_varnames_fields[comp].starts_with("part_per_cell_")){
+            // Initialize part_per_cell functor to dump part_per_cell per species
+            m_all_field_functors[lev][comp] = std::make_unique<PartPerCellFunctor>(nullptr, lev, m_crse_ratio,
+                                                        m_part_per_cell_per_species_index[i_part_per_cell_species]);
+            if (update_varnames) {
+                AddRZModesToOutputNames(std::string("part_per_cell_") + m_all_species_names[m_part_per_cell_per_species_index[i_part_per_cell_species]], ncomp);
+            }
+            i_part_per_cell_species++;
         } else if ( m_varnames_fields[comp] == "part_per_grid" ){
             m_all_field_functors[lev][comp] = std::make_unique<PartPerGridFunctor>(nullptr, lev, m_crse_ratio);
             if (update_varnames) {
@@ -621,6 +633,36 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
 }
 
 void
+FullDiagnostics::AddRZModeNamesToDiags ()
+{
+#ifdef WARPX_DIM_RZ
+    if (!m_dump_rz_modes) { return; }
+
+    const int ncomp_multimodefab = 2 * WarpX::n_rz_azimuthal_modes - 1;
+
+    const bool divE_requested = utils::algorithms::is_in(m_varnames_fields, "divE");
+    const bool rho_requested = utils::algorithms::is_in(m_varnames_fields, "rho");
+    const std::array<std::string, 3> coord {"r", "theta", "z"};
+
+    for (int dim = 0; dim < 3; ++dim) {
+        AddRZModesToOutputNames(std::string("E") + coord[dim], ncomp_multimodefab);
+    }
+    for (int dim = 0; dim < 3; ++dim) {
+        AddRZModesToOutputNames(std::string("B") + coord[dim], ncomp_multimodefab);
+    }
+    for (int dim = 0; dim < 3; ++dim) {
+        AddRZModesToOutputNames(std::string("J") + coord[dim], ncomp_multimodefab);
+    }
+    if (divE_requested) {
+        AddRZModesToOutputNames(std::string("divE"), ncomp_multimodefab);
+    }
+    if (rho_requested) {
+        AddRZModesToOutputNames(std::string("rho"), ncomp_multimodefab);
+    }
+#endif
+}
+
+void
 FullDiagnostics::AddRZModesToDiags (int lev)
 {
 #ifdef WARPX_DIM_RZ
@@ -642,10 +684,8 @@ FullDiagnostics::AddRZModesToDiags (int lev)
 
     // Check if divE is requested
     // If so, all components will be written out
-    const bool divE_requested = std::any_of(
-        std::begin(m_varnames),
-        std::end(m_varnames),
-        [](const auto& varname) { return varname == "divE"; });
+    const bool divE_requested = std::ranges::any_of(
+        m_varnames, [](const auto& varname) { return varname == "divE"; });
 
     // If rho is requested, all components will be written out
     const bool rho_requested = utils::algorithms::is_in( m_varnames, "rho" );
@@ -672,7 +712,6 @@ FullDiagnostics::AddRZModesToDiags (int lev)
         m_all_field_functors[lev].push_back(std::make_unique<CellCenterFunctor>(
                 warpx.m_fields.get(FieldType::Efield_aux, Direction{dim}, lev), lev,
                     m_crse_ratio, false, ncomp_multimodefab));
-        AddRZModesToOutputNames(std::string("E") + coord[dim], ncomp_multimodefab);
     }
     // B
     for (int dim=0; dim<3; dim++){
@@ -680,7 +719,6 @@ FullDiagnostics::AddRZModesToDiags (int lev)
         m_all_field_functors[lev].push_back(std::make_unique<CellCenterFunctor>(
                 warpx.m_fields.get(FieldType::Bfield_aux, Direction{dim}, lev), lev,
                     m_crse_ratio, false, ncomp_multimodefab));
-        AddRZModesToOutputNames(std::string("B") + coord[dim], ncomp_multimodefab);
     }
     // j
     for (int dim=0; dim<3; dim++){
@@ -688,20 +726,17 @@ FullDiagnostics::AddRZModesToDiags (int lev)
         m_all_field_functors[lev].push_back(std::make_unique<JFunctor>(
             dim, lev, m_crse_ratio, false, deposit_current, ncomp_multimodefab));
         deposit_current = false;
-        AddRZModesToOutputNames(std::string("J") + coord[dim], ncomp_multimodefab);
     }
     // divE
     if (divE_requested) {
         m_all_field_functors[lev].push_back(std::make_unique<DivEFunctor>(
             warpx.m_fields.get_alldirs(FieldType::Efield_aux, lev),
             lev, m_crse_ratio, false, ncomp_multimodefab));
-        AddRZModesToOutputNames(std::string("divE"), ncomp_multimodefab);
     }
     // rho
     if (rho_requested) {
         m_all_field_functors[lev].push_back(std::make_unique<RhoFunctor>(
             lev, m_crse_ratio, true, -1, false, ncomp_multimodefab));
-        AddRZModesToOutputNames(std::string("rho"), ncomp_multimodefab);
     }
     // Sum the number of components in input vector m_all_field_functors
     // and check that it corresponds to the number of components in m_varnames
@@ -892,10 +927,13 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
     m_all_field_functors[lev].clear();
 
     // Species index to loop over species that dump rho per species
-    int i = 0;
+    int i_rho_species = 0;
 
     // Species index to loop over species that dump temperature per species
     int i_T_species = 0;
+
+    // Species index to loop over species that dump part_per_cell per species
+    int i_part_per_cell_species = 0;
 
     const auto nvar = static_cast<int>(m_varnames_fields.size());
     const auto nspec = static_cast<int>(m_pfield_species.size());
@@ -962,8 +1000,8 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
             m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true);
         } else if ( m_varnames[comp].starts_with("rho_")){
             // Initialize rho functor to dump rho per species
-            m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true, m_rho_per_species_index[i]);
-            i++;
+            m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true, m_rho_per_species_index[i_rho_species]);
+            i_rho_species++;
         } else if ( m_varnames[comp].starts_with("T_")){
             // Initialize temperature functor to dump temperature per species
             m_all_field_functors[lev][comp] = std::make_unique<TemperatureFunctor>(lev, m_crse_ratio, m_T_per_species_index[i_T_species]);
@@ -995,7 +1033,12 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
         } else if ( m_varnames[comp] == "phi" ){
             m_all_field_functors[lev][comp] = std::make_unique<PhiFunctor>(lev, m_crse_ratio);
         } else if ( m_varnames[comp] == "part_per_cell" ){
-            m_all_field_functors[lev][comp] = std::make_unique<PartPerCellFunctor>(nullptr, lev, m_crse_ratio);
+            m_all_field_functors[lev][comp] = std::make_unique<PartPerCellFunctor>(nullptr, lev, m_crse_ratio, -1);
+        } else if ( m_varnames[comp].starts_with("part_per_cell_")){
+            // Initialize part_per_cell functor to dump part_per_cell per species
+            m_all_field_functors[lev][comp] = std::make_unique<PartPerCellFunctor>(nullptr, lev, m_crse_ratio,
+                                                  m_part_per_cell_per_species_index[i_part_per_cell_species]);
+            i_part_per_cell_species++;
         } else if ( m_varnames[comp] == "part_per_grid" ){
             m_all_field_functors[lev][comp] = std::make_unique<PartPerGridFunctor>(nullptr, lev, m_crse_ratio);
         } else if ( m_varnames[comp] == "proc_num" ){
@@ -1106,8 +1149,8 @@ FullDiagnostics::MovingWindowAndGalileanDomainShift (int step)
         const amrex::Real* cur_lo = m_geom_output[0][0].ProbLo();
         const amrex::Real* cur_hi = m_geom_output[0][0].ProbHi();
         const amrex::Real* geom_dx = m_geom_output[0][0].CellSize();
-        const auto num_shift_base = static_cast<int>((moving_window_x - cur_lo[moving_dir])
-                                              / geom_dx[moving_dir]);
+        const int num_shift_base = WarpX::NumCellsShifted(moving_window_x - cur_lo[moving_dir],
+                                                           geom_dx[moving_dir]);
         // Update the diagnostic geom domain. Note that this is done only for the
         // base level 0 because m_geom_output[0][lev] share the same static RealBox
         for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {

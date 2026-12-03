@@ -1,32 +1,32 @@
 {
   "electrons": {
-    "particle_momentum_x": 4.914817826045373e-20,
-    "particle_momentum_y": 4.972160322185386e-20,
-    "particle_momentum_z": 5.003816971379094e-20,
-    "particle_position_x": 0.00043500812893659964,
+    "particle_momentum_x": 5.037959530915547e-20,
+    "particle_momentum_y": 4.971692994250017e-20,
+    "particle_momentum_z": 4.949143616756299e-20,
+    "particle_position_x": 0.0004346195922606587,
     "particle_position_y": 0.0,
-    "particle_position_z": 0.00043542691158924294,
+    "particle_position_z": 0.00043720675107889405,
     "particle_weight": 2823958725036869.5
   },
   "lev=0": {
-    "Bx": 50777.1438139735,
-    "By": 81799.711080301,
-    "Bz": 48248.49674532605,
-    "Ex": 24176565062994.883,
-    "Ey": 15857124868953.625,
-    "Ez": 21599073555628.188,
-    "jx": 8.255615611108568e+18,
-    "jy": 5.208293850880676e+18,
-    "jz": 8.726043518975231e+18,
-    "rho": 62960328526.75267
+    "Bx": 48341.63989391893,
+    "By": 78565.42645112533,
+    "Bz": 44251.689421302384,
+    "Ex": 18014349213972.96,
+    "Ey": 15073491064558.973,
+    "Ez": 23469527129907.51,
+    "jx": 8.191161585272166e+18,
+    "jy": 6.781022901284393e+18,
+    "jz": 8.21635996904202e+18,
+    "rho": 56643765172.55118
   },
   "protons": {
-    "particle_momentum_x": 2.1305045571919015e-18,
-    "particle_momentum_y": 2.1518701589180867e-18,
-    "particle_momentum_z": 2.1338335295321836e-18,
-    "particle_position_x": 0.0004360635287988204,
+    "particle_momentum_x": 2.1409101416405483e-18,
+    "particle_momentum_y": 2.1518507802818428e-18,
+    "particle_momentum_z": 2.126862371529158e-18,
+    "particle_position_x": 0.0004360103207962136,
     "particle_position_y": 0.0,
-    "particle_position_z": 0.00043575517106239186,
+    "particle_position_z": 0.00043559642268254815,
     "particle_weight": 2823958725036869.5
   }
 }

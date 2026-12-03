@@ -9,9 +9,13 @@
 #include "Fields.H"
 #include "SemiImplicitDarwin.H"
 #include "Python/callbacks.H"
+#include "Utils/Parser/ParserUtils.H"
 #include "WarpX.H"
 
 #include <ablastr/warn_manager/WarnManager.H>
+
+#include <AMReX_ParallelContext.H>
+#include <AMReX_ParallelReduce.H>
 
 using warpx::fields::FieldType;
 using namespace amrex::literals;
@@ -28,6 +32,12 @@ void SemiImplicitDarwin::Define ( WarpX*  a_WarpX, bool from_restart)
     // Retain a pointer back to main WarpX class
     m_WarpX = a_WarpX;
 
+    // The solver only operates on level 0
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        m_WarpX->maxLevel() == 0,
+        "The semi-implicit Darwin solver does not support mesh refinement "
+        "(amr.max_level must be 0).");
+
     // The guard-cell handling throughout this solver (SumBoundaryJ and
     // FillBoundaryAndSync calls using the domain periodicity) and the GMRES
     // operator in DarwinLinearFieldOperator assume periodic boundaries; with conducting
@@ -39,8 +49,42 @@ void SemiImplicitDarwin::Define ( WarpX*  a_WarpX, bool from_restart)
             "conditions in all directions.");
     }
 
-    // Define dA MultiFabs
+    // The Darwin step gathers fields from Efield_fp/Bfield_fp in the particle pushes
+    // and from Bfield_aux in the mass matrices, and never calls UpdateAuxiliaryData.
+    // This is only correct when the aux fields alias the fp fields, so check that
+    // the underlying data is shared rather than listing the input options that break
+    // it. See https://github.com/BLAST-WarpX/warpx/issues/7543
     using ablastr::fields::Direction;
+    {
+        auto const shares_data = [] (amrex::MultiFab const* aux, amrex::MultiFab const* fp)
+        {
+            if (aux->local_size() != fp->local_size()) { return false; }
+            for (int i = 0; i < fp->local_size(); ++i) {
+                int const idx = fp->IndexArray()[i];
+                if (aux->IndexArray()[i] != idx ||
+                    aux->get(idx).dataPtr() != fp->get(idx).dataPtr()) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        for (int lev = 0; lev < m_num_amr_levels; ++lev) {
+            for (int dir = 0; dir < 3; ++dir) {
+                WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                    shares_data(m_WarpX->m_fields.get(FieldType::Efield_aux, Direction{dir}, lev),
+                                m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{dir}, lev)) &&
+                    shares_data(m_WarpX->m_fields.get(FieldType::Bfield_aux, Direction{dir}, lev),
+                                m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{dir}, lev)),
+                    "The semi-implicit Darwin solver requires the aux fields to alias the fp "
+                    "fields, since it gathers from the fp fields and never calls "
+                    "UpdateAuxiliaryData. Known causes: "
+                    "particles.E_ext_particle_init_style or "
+                    "particles.B_ext_particle_init_style = read_from_file, and "
+                    "algo.field_gathering = momentum-conserving. See WarpX issue #7543 "
+                    "(https://github.com/BLAST-WarpX/warpx/issues/7543).");
+            }
+        }
+    }
     for (int lev = 0; lev < m_num_amr_levels; ++lev) {
         const auto& ba_Ex = m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{0}, lev)->boxArray();
         const auto& ba_Ey = m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{1}, lev)->boxArray();
@@ -58,10 +102,46 @@ void SemiImplicitDarwin::Define ( WarpX*  a_WarpX, bool from_restart)
     m_source.Define(m_Z);
     m_source.zero();
 
+    // Particle shape used for the magnetostatic part of the solve (current and
+    // mass matrices deposition, inductive E-field gather, and B-field gather).
+    // Defaults to the electrostatic particle shape, algo.particle_shape.
+    m_magnetostatic_particle_shape = WarpX::nox;
+    const amrex::ParmParse pp_implicit_evolve("implicit_evolve");
+    utils::parser::queryWithParser(
+        pp_implicit_evolve, "magnetostatic_particle_shape", m_magnetostatic_particle_shape);
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        m_magnetostatic_particle_shape >= 1 && m_magnetostatic_particle_shape <= WarpX::nox,
+        "implicit_evolve.magnetostatic_particle_shape must be between 1 and algo.particle_shape");
+
+    // Multiplier of the grad-div penalty coefficient (see AddGradDivZTerm)
+    utils::parser::queryWithParser(pp_implicit_evolve, "graddiv_factor", m_graddiv_factor);
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        m_graddiv_factor >= 0.0_rt,
+        "implicit_evolve.graddiv_factor must be non-negative");
+#if !(defined(WARPX_DIM_1D_Z) || defined(WARPX_DIM_XZ) || defined(WARPX_DIM_3D))
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        m_graddiv_factor == 0.0_rt,
+        "implicit_evolve.graddiv_factor is only supported in Cartesian geometries");
+#endif
+    if (m_graddiv_factor > 0.0_rt) {
+        // div(Z) of the B-staggered Z is cell-centered. One guard layer, so
+        // that its gradient can be taken without a boundary fill.
+        const auto& Zx = *m_Z.getArrayVec()[0][0];
+        m_divZ.define(amrex::convert(Zx.boxArray(), amrex::IndexType::TheCellType()),
+                      Zx.DistributionMap(), /*nvar=*/1, /*ngrow=*/amrex::IntVect(1));
+    }
+
     // Set parameters used by `InitializeMassMatrices`
     m_use_mass_matrices = true;
     m_use_mass_matrices_pc = false;
     m_use_mass_matrices_jacobian = true;
+
+    // Initialize the mass matrices for plasma response (their stencil width
+    // is set by the magnetostatic particle shape). This has to come before the
+    // linear operator is defined below, since the operator sizes its scratch
+    // space from the mass matrix stencil.
+    InitializeMassMatrices(m_magnetostatic_particle_shape);
+    InitializeImplicitOptions();
 
     // Get the linear solver input parameters
     const amrex::ParmParse pp_l(amrex::getEnumNameString(m_linear_solver_type));
@@ -94,22 +174,10 @@ void SemiImplicitDarwin::Define ( WarpX*  a_WarpX, bool from_restart)
     m_linear_solver->setRestartLength( m_linsol_restart_length );
     m_linear_solver->setMaxIters( m_linsol_maxits );
 
-    // Initialize the mass matrices for plasma response
-    InitializeMassMatrices();
-
-    // The predictor velocity push in OneStep() temporarily overrides the
-    // global galerkin_interpolation flag to true, to gather with the same
-    // shape-factor order used for deposition. Skip that override, and warn,
-    // if the user has explicitly selected momentum-conserving gathering,
-    // since forcing Galerkin gathering there would silently negate that choice.
+    // The predictor velocity push gathers the electrostatic E-field with the
+    // Galerkin scheme, except with momentum-conserving gathering (currently
+    // rejected above, see issue #7543).
     m_predictor_use_galerkin = (WarpX::field_gathering_algo != GatheringAlgo::MomentumConserving);
-    if (!m_predictor_use_galerkin) {
-        ablastr::warn_manager::WMRecordWarning("Semi-implicit Darwin solver",
-            "algo.field_gathering = momentum_conserving is set; the predictor "
-            "velocity push will keep using momentum-conserving gathering "
-            "rather than switching to the Galerkin scheme.",
-            ablastr::warn_manager::WarnPriority::medium);
-    }
 
     m_is_defined = true;
 }
@@ -128,11 +196,13 @@ void SemiImplicitDarwin::PrintParameters () const
     amrex::Print()     << "Linear solver (" << linsol_name << ") relative tolerance: " << m_linsol_rtol << "\n";
     amrex::Print()     << "Linear solver (" << linsol_name << ") absolute tolerance: " << m_linsol_atol << "\n";
     amrex::Print()     << "Linear solver (" << linsol_name << ") preconditioner:     " << amrex::getEnumNameString(m_pc_type) << "\n";
+    amrex::Print()     << "Magnetostatic particle shape:                  " << m_magnetostatic_particle_shape << "\n";
+    amrex::Print()     << "Grad-div penalty factor:                       " << m_graddiv_factor << "\n";
     if (m_linear_function) { m_linear_function->printParameters(); }
     amrex::Print() << "-----------------------------------------------------------\n\n";
 }
 
-int SemiImplicitDarwin::OneStep ( [[maybe_unused]] amrex::Real  start_time,
+int SemiImplicitDarwin::OneStep ( amrex::Real  start_time,
                                                    amrex::Real  a_dt,
                                                    int          a_step,
                                                    bool verbose_step)
@@ -143,23 +213,28 @@ int SemiImplicitDarwin::OneStep ( [[maybe_unused]] amrex::Real  start_time,
 
     // Set the member time step
     m_dt = a_dt;
+    // The velocity advance is centered at t^n; evaluate external maps at that time.
+    m_field_time = start_time;
 
     const int finest_level = 0;
 
     // Fields have E^{n} (from phi^n only), B^{n-1/2}
     // Particles have u^{n-1/2} and x^{n}.
 
+    // The electrostatic solve at the end of the previous step only sets E in the
+    // valid cells, so exchange guard cells now (this happens in
+    // WarpX::ExplicitFillBoundaryEBUpdateAux for explicit solvers).
+    m_WarpX->FillBoundaryE(m_WarpX->getngEB());
+
     // Save u and x at the start of the time step
     // TODO: only save u since we don't need to keep x
     m_WarpX->SaveParticlesAtImplicitStepStart();
 
     // Push particle velocities with E_fp (which currently just contains -grad(phi) since
-    // the E-field was cleared during the last Poisson solve). Temporarily force
-    // Galerkin gathering for this predictor push (skipped if the user explicitly
-    // requested momentum-conserving gathering - see the warning issued in Define()).
-    const bool save_galerkin_interpolation = WarpX::galerkin_interpolation;
-    if (m_predictor_use_galerkin) { WarpX::galerkin_interpolation = true; }
-
+    // the E-field was cleared during the last Poisson solve). E is gathered with the
+    // Galerkin scheme (unless the user explicitly requested momentum-conserving
+    // gathering), with the electrostatic particle shape. B is gathered exactly as in
+    // the corrector push and the mass matrices, i.e., with the magnetostatic particle shape.
     for (int lev = 0; lev <= finest_level; ++lev)
     {
         m_WarpX->GetPartContainer().PushP(
@@ -171,18 +246,18 @@ int SemiImplicitDarwin::OneStep ( [[maybe_unused]] amrex::Real  start_time,
             *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{0}, lev),
             *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{1}, lev),
             *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{2}, lev),
-            MomentumPushType::Full
+            MomentumPushType::Full,
+            FieldGatherOrders{/*e_shape=*/WarpX::nox, /*e_galerkin=*/m_predictor_use_galerkin,
+                              /*b_shape=*/m_magnetostatic_particle_shape}
         );
     }
-
-    WarpX::galerkin_interpolation = save_galerkin_interpolation;
 
     // Prepare current deposition: the velocities are time centered with
     // u -> (u^{n+1/2} + u^{n-1/2}) / 2.0 (with just the ES acceleration applied
     // for the advanced velocity), and the advanced velocity is saved to u_n
     PrepareVelocitiesForCurrentDeposition();
 
-    // Accumulate current* and the mass matrices
+    // Accumulate current* and the mass matrices (with the magnetostatic shape)
     AccumulateCurrentAndMassMatrices();
 
     // Python callback insertion
@@ -205,10 +280,9 @@ int SemiImplicitDarwin::OneStep ( [[maybe_unused]] amrex::Real  start_time,
     m_linear_solver->setVerbose(verbosity);
     m_linear_solver->solve(m_Z, m_source, m_linsol_rtol, m_linsol_atol);
 
-    // AMReX's GMRES::getStatus() returns 0 on convergence and a positive
-    // value (e.g. 1 if the iteration count was exceeded) otherwise. Map
-    // that onto the negative-means-failure convention used by the caller.
-    const int exit_status = (m_linear_solver->getStatus() == 0) ? 0 : -1;
+    // Map a failed linear solve onto the negative-means-failure convention
+    // used by the caller.
+    const int exit_status = m_linear_solver->converged() ? 0 : -1;
     if (exit_status < 0) {
         return exit_status;
     }
@@ -220,7 +294,11 @@ int SemiImplicitDarwin::OneStep ( [[maybe_unused]] amrex::Real  start_time,
     // the acceleration due to the inductive E-field
     ClearParticleVelocities();
 
-    // Push particle velocities (E-field now only includes the inductive component)
+    // Push particle velocities (E-field now only includes the inductive component).
+    // E and B are gathered with the magnetostatic particle shape and without order
+    // reduction, as the mass matrices assume: the E gather is then the transpose of the
+    // (direct) current deposition, and B is the same as in the predictor push and the
+    // mass matrices.
     for (int lev = 0; lev <= finest_level; ++lev)
     {
         m_WarpX->GetPartContainer().PushP(
@@ -232,7 +310,10 @@ int SemiImplicitDarwin::OneStep ( [[maybe_unused]] amrex::Real  start_time,
             *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{0}, lev),
             *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{1}, lev),
             *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{2}, lev),
-            MomentumPushType::Full
+            MomentumPushType::Full,
+            FieldGatherOrders{/*e_shape=*/m_magnetostatic_particle_shape,
+                              /*e_galerkin=*/false,
+                              /*b_shape=*/m_magnetostatic_particle_shape}
         );
     }
 
@@ -336,28 +417,43 @@ void SemiImplicitDarwin::AccumulateCurrentAndMassMatrices ()
     const int lev = 0;
 
     // Deposit the current density from all species, using the time-centered
-    // particle velocities as appropriate for the implicit push. This also
-    // resets the current MultiFabs before depositing.
+    // particle velocities as appropriate for the implicit push and the
+    // magnetostatic particle shape. This also resets the current MultiFabs
+    // before depositing.
     m_WarpX->GetPartContainer().DepositCurrent(
         m_WarpX->m_fields.get_mr_levels_alldirs(FieldType::current_fp, lev),
-        m_dt, 0.0_rt, PushType::Implicit);
+        m_dt, 0.0_rt, PushType::Implicit, m_magnetostatic_particle_shape);
 
     // Zero and accumulate the mass matrices from all species. This shares the
     // zero-then-deposit machinery with the electromagnetic implicit solvers
     // (see ImplicitSolver::PreLinearSolve), which drive the same
-    // WarpX::DepositMassMatrices() -> MultiParticleContainer::DepositMassMatrices().
-    m_WarpX->DepositMassMatrices();
+    // WarpX::DepositMassMatrices() -> MultiParticleContainer::DepositMassMatrices(),
+    // here with the magnetostatic particle shape (set in m_implicit_options).
+    ImplicitOptions options = m_implicit_options;
+    options.field_time = m_field_time;
+    m_WarpX->DepositMassMatrices(m_dt, options);
+
+    // The deposit routine only fills half of each diagonal mass matrix's
+    // band (exploiting symmetry); mirror the other half to complete
+    // deposition before boundary summation.
+    FinishMassMatricesDeposition();
 
     // Sync current (filter and sum boundaries)
     m_WarpX->SyncCurrent("current_fp");
+    m_WarpX->FinalizeJ();
 
     // Sum boundaries for mass matrices
     m_WarpX->SyncMassMatrices();
 
-    // The deposit routine only fills half of each diagonal mass matrix's
-    // band (exploiting symmetry); mirror the other half back in now that
-    // deposition and boundary summation are complete.
-    FinishMassMatrices();
+    // Refresh the grad-div penalty coefficient (see AddGradDivZTerm) from the
+    // mass matrices: the row sum of a diagonal block is the local chi that
+    // curl(chi curl(Z)) applies to a uniform dA, so the domain mean, averaged
+    // over the three diagonal blocks, is the mean chi of the solenoidal modes.
+    // The coefficient must be uniform, since a varying alpha would couple the
+    // curl-free and solenoidal modes, and change dA.
+    if (m_graddiv_factor > 0.0_rt) {
+        m_graddiv_alpha = m_graddiv_factor * ComputeMeanScaledMassMatrix();
+    }
 }
 
 void SemiImplicitDarwin::CalculateSourceVector ()
@@ -405,12 +501,12 @@ void SemiImplicitDarwin::CalculateSourceVector ()
 
     // Calculate the vector Laplacian of B and write result into first temporary MF
     m_WarpX->get_pointer_fdtd_solver_fp(lev)->ComputeVectorLaplacian(
-        lapB, Bfield[lev], m_WarpX->GetEBUpdateBFlag()[lev], lev
+        lapB, Bfield[lev], m_WarpX->GetEBUpdateBFlag_fp()[lev], lev
     );
 
     // Calculate the curl of J and write result into second temporary MF
     m_WarpX->get_pointer_fdtd_solver_fp(lev)->ComputeCurlA(
-        curlJ, jfield[lev], m_WarpX->GetEBUpdateBFlag()[lev], lev
+        curlJ, jfield[lev], m_WarpX->GetEBUpdateBFlag_fp()[lev], lev
     );
 
     // Calculate 2 * laplacian(B) + 2 * mu_0 curl(J) and write result in m_source
@@ -471,7 +567,7 @@ void SemiImplicitDarwin::ComputeInductiveEfromdA ( int astep )
 
     // Calculate dA = curl(Z)
     m_WarpX->get_pointer_fdtd_solver_fp(lev)->ComputeCurlB(
-        dAfield[lev], Zscratch, m_WarpX->GetEBUpdateEFlag()[lev], lev
+        dAfield[lev], Zscratch, m_WarpX->GetEBUpdateEFlag_fp()[lev], lev
     );
     for (int ii = 0; ii < 3; ii++)
     {
@@ -579,6 +675,17 @@ void SemiImplicitDarwin::ApplyScaledMassMatrices (
 
     const amrex::Real scale = 2._prt * PhysConst::mu0 / m_dt;
 
+    // The mass matrices were summed over their guard cells (SyncMassMatrices),
+    // so that the stencil of a valid cell reaches one cell beyond the guard
+    // cells of J (see guardCellManager::Init). Check that dA has enough guard
+    // cells for the valid cells of rhs not to be clipped.
+    AssertMassMatricesStencilNotClipped(rhs, dA);
+
+    // No guard-cell exchange is needed on the result: ApplyMassMatrices()
+    // already fills as many guard cells of `rhs` as `rhs` and the mass matrices
+    // have in common, computing them from the same wide-stencil read of `dA`
+    // that the valid region uses. The caller sizes `rhs` so that this covers
+    // whatever it goes on to read.
     ApplyMassMatrices(
         /* a_out           = */ rhs,
         /* a_in            = */ dA,
@@ -586,16 +693,11 @@ void SemiImplicitDarwin::ApplyScaledMassMatrices (
         /* a_baseline      = */ nullptr,
         /* a_scale         = */ scale,
         /* a_zero_out_first = */ false);
-
-    for (int lev = 0; lev < static_cast<int>(rhs.size()); ++lev) {
-        // Fill and sync guard cells & edges
-        rhs[lev][0]->FillBoundaryAndSync(m_WarpX->Geom(lev).periodicity());
-        rhs[lev][1]->FillBoundaryAndSync(m_WarpX->Geom(lev).periodicity());
-        rhs[lev][2]->FillBoundaryAndSync(m_WarpX->Geom(lev).periodicity());
-    }
 }
 
-void SemiImplicitDarwin::ComputeScaledMassMatrixCC ( amrex::MultiFab& a_chi_cc ) const
+void SemiImplicitDarwin::ComputeScaledMassMatrixCC ( amrex::MultiFab& a_chi_xx_cc,
+                                                     amrex::MultiFab& a_chi_yy_cc,
+                                                     amrex::MultiFab& a_chi_zz_cc ) const
 {
     BL_PROFILE("SemiImplicitDarwin::ComputeScaledMassMatrixCC()");
 
@@ -606,49 +708,189 @@ void SemiImplicitDarwin::ComputeScaledMassMatrixCC ( amrex::MultiFab& a_chi_cc )
         m_WarpX->m_fields.get(FieldType::MassMatrices_X, Direction{0}, lev),
         m_WarpX->m_fields.get(FieldType::MassMatrices_Y, Direction{1}, lev),
         m_WarpX->m_fields.get(FieldType::MassMatrices_Z, Direction{2}, lev)};
+    amrex::MultiFab* chi_cc[3] = {&a_chi_xx_cc, &a_chi_yy_cc, &a_chi_zz_cc};
 
-    a_chi_cc.setVal(0.0);
-
-    // Average over the three diagonal blocks and scale by the same 2 mu0/dt
-    // prefactor the operator applies to the mass-matrix product.
-    const amrex::Real fac = 2.0_rt * PhysConst::mu0 / (3.0_rt * m_dt);
+    // Scale by the same 2 mu0/dt prefactor the operator applies to the
+    // mass-matrix product.
+    const amrex::Real fac = 2.0_rt * PhysConst::mu0 / m_dt;
 
     for (int d = 0; d < 3; ++d) {
         const int nc = Sdiag[d]->nComp();
-        const amrex::IntVect et = Sdiag[d]->ixType().toIntVect();
-        const int e0 = et[0];
-        const int e1 = (AMREX_SPACEDIM >= 2) ? et[1] : 0;
-        const int e2 = (AMREX_SPACEDIM >= 3) ? et[2] : 0;
-        // Each staggered point contributes with equal weight to the average
-        // onto the cell center (2 points per nodal dimension of the block).
-        const amrex::Real wt =
-            fac / static_cast<amrex::Real>((e0 + 1)*(e1 + 1)*(e2 + 1));
 
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
-        for (amrex::MFIter mfi(a_chi_cc, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
+        for (amrex::MFIter mfi(*chi_cc[d], amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
         {
             const amrex::Box& tbx = mfi.tilebox();
-            amrex::Array4<amrex::Real> const& chi = a_chi_cc.array(mfi);
+            amrex::Array4<amrex::Real> const& chi = chi_cc[d]->array(mfi);
             amrex::Array4<const amrex::Real> const& S = Sdiag[d]->const_array(mfi);
             amrex::ParallelFor(tbx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
             {
+                // Row-sum this block's stencil-band components at (i,j,k),
+                // then collocate onto the cell center by index identification
+                // (same convention DarwinMLMGPC uses for Z): a plain (i,j,k)
+                // fetch already reads the point at S's own native staggering
+                // that shares (i,j,k) with the target cell-centered array.
+                // This keeps chi_dd collocated with where curl(Z)_d itself
+                // would land under the same convention, and avoids zeroing the
+                // nodal-dimension Nyquist mode the way pair-averaging would.
                 amrex::Real s = 0.0;
-                // Perform row-sum of mass matrix elements
                 for (int c = 0; c < nc; ++c) {
-                    // Perform interpolation from `S`'s
-                    // original staggering to the desired staggering
-                    for (int kk = 0; kk <= e2; ++kk) {
-                        for (int jj = 0; jj <= e1; ++jj) {
-                            for (int ii = 0; ii <= e0; ++ii) {
-                                s += S(i+ii,j+jj,k+kk,c);
-                            }
-                        }
-                    }
+                    s += S(i,j,k,c);
                 }
-                chi(i,j,k) += wt*s;
+                chi(i,j,k) = fac*s;
             });
         }
     }
+}
+
+amrex::Real SemiImplicitDarwin::ComputeMeanScaledMassMatrix () const
+{
+    BL_PROFILE("SemiImplicitDarwin::ComputeMeanScaledMassMatrix()");
+
+    using ablastr::fields::Direction;
+
+    const int lev = 0;
+    const amrex::MultiFab* Sdiag[3] = {
+        m_WarpX->m_fields.get(FieldType::MassMatrices_X, Direction{0}, lev),
+        m_WarpX->m_fields.get(FieldType::MassMatrices_Y, Direction{1}, lev),
+        m_WarpX->m_fields.get(FieldType::MassMatrices_Z, Direction{2}, lev)};
+    const int nc[3] = {Sdiag[0]->nComp(), Sdiag[1]->nComp(), Sdiag[2]->nComp()};
+
+    // Same row sums and index identification as ComputeScaledMassMatrixCC,
+    // reduced over the cell-centered boxes without storing them.
+    amrex::ReduceOps<amrex::ReduceOpSum> reduce_op;
+    amrex::ReduceData<amrex::Real> reduce_data(reduce_op);
+    using ReduceTuple = typename decltype(reduce_data)::Type;
+
+    for (int d = 0; d < 3; ++d) {
+        const int ncomp = nc[d];
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+        for (amrex::MFIter mfi(m_divZ, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
+        {
+            const amrex::Box& bx = mfi.tilebox();
+            amrex::Array4<const amrex::Real> const& S = Sdiag[d]->const_array(mfi);
+            reduce_op.eval(bx, reduce_data,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k) -> ReduceTuple
+            {
+                amrex::Real s = 0.0;
+                for (int c = 0; c < ncomp; ++c) {
+                    s += S(i,j,k,c);
+                }
+                return {s};
+            });
+        }
+    }
+
+    amrex::Real sum = amrex::get<0>(reduce_data.value(reduce_op));
+    amrex::ParallelAllReduce::Sum(sum, amrex::ParallelContext::CommunicatorSub());
+
+    const amrex::Real fac = 2.0_rt * PhysConst::mu0 / m_dt;
+    return fac * sum / (3.0_rt * static_cast<amrex::Real>(m_divZ.boxArray().numPts()));
+}
+
+// NOLINTNEXTLINE(readability-make-member-function-const): writes m_divZ except in RZ
+void SemiImplicitDarwin::AddGradDivZTerm ( const ablastr::fields::VectorField& a_rhs,
+                                           const ablastr::fields::VectorField& a_Z,
+                                           int lev )
+{
+    if (m_graddiv_alpha == 0.0_rt) { return; }
+    BL_PROFILE("SemiImplicitDarwin::AddGradDivZTerm()");
+
+#if defined(WARPX_DIM_1D_Z) || defined(WARPX_DIM_XZ) || defined(WARPX_DIM_3D)
+    // Each component of the B-staggered Z is nodal in its own direction, so
+    // the forward difference of each component gives a cell-centered div(Z),
+    // and the backward difference of that gives a gradient back on Z's
+    // staggering. This pair makes the term symmetric positive semidefinite,
+    // and curl-free since the backward gradient commutes with the curl
+    // stencils.
+    const auto dxinv = m_WarpX->Geom(lev).InvCellSizeArray();
+    const amrex::Real alpha = m_graddiv_alpha;
+
+    // div(Z) is evaluated on each box grown by one cell (reading the periodic
+    // image values in the guard cells of a_Z) and consumed by the
+    // gradient within the same box, which avoids a boundary fill. This is why
+    // the loop is not tiled: tiles grown by one cell would overlap.
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(m_divZ, false); mfi.isValid(); ++mfi)
+    {
+        amrex::Array4<amrex::Real> const& divZ = m_divZ.array(mfi);
+
+        amrex::Array4<const amrex::Real> const& Zx = a_Z[0]->const_array(mfi);
+        amrex::Array4<const amrex::Real> const& Zy = a_Z[1]->const_array(mfi);
+        amrex::Array4<const amrex::Real> const& Zz = a_Z[2]->const_array(mfi);
+
+        amrex::Array4<amrex::Real> const& Fx = a_rhs[0]->array(mfi);
+        amrex::Array4<amrex::Real> const& Fy = a_rhs[1]->array(mfi);
+        amrex::Array4<amrex::Real> const& Fz = a_rhs[2]->array(mfi);
+
+        const amrex::Box gbx = amrex::grow(mfi.validbox(), 1);
+        const amrex::Box tbx = amrex::convert(mfi.validbox(), a_rhs[0]->ixType());
+        const amrex::Box tby = amrex::convert(mfi.validbox(), a_rhs[1]->ixType());
+        const amrex::Box tbz = amrex::convert(mfi.validbox(), a_rhs[2]->ixType());
+
+#if defined(WARPX_DIM_1D_Z)
+        // Only Zz varies along z, so only it enters div(Z) and gets a gradient
+        const amrex::Real dzi = dxinv[0];
+        amrex::ParallelFor(gbx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
+        {
+            divZ(i,j,k) = (Zz(i+1,j,k) - Zz(i,j,k))*dzi;
+        });
+        amrex::ParallelFor(tbz, [=] AMREX_GPU_DEVICE (int i, int j, int k)
+        {
+            Fz(i,j,k) -= alpha*(divZ(i,j,k) - divZ(i-1,j,k))*dzi;
+        });
+        amrex::ignore_unused(Zx, Zy, Fx, Fy, tbx, tby);
+#elif defined(WARPX_DIM_XZ)
+        // The out-of-plane component Zy does not enter div(Z) and gets no gradient
+        const amrex::Real dxi = dxinv[0];
+        const amrex::Real dzi = dxinv[1];
+        amrex::ParallelFor(gbx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
+        {
+            divZ(i,j,k) = (Zx(i+1,j,k) - Zx(i,j,k))*dxi
+                        + (Zz(i,j+1,k) - Zz(i,j,k))*dzi;
+        });
+        amrex::ParallelFor(tbx, tbz,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k)
+            {
+                Fx(i,j,k) -= alpha*(divZ(i,j,k) - divZ(i-1,j,k))*dxi;
+            },
+            [=] AMREX_GPU_DEVICE (int i, int j, int k)
+            {
+                Fz(i,j,k) -= alpha*(divZ(i,j,k) - divZ(i,j-1,k))*dzi;
+            });
+        amrex::ignore_unused(Zy, Fy, tby);
+#else
+        const amrex::Real dxi = dxinv[0];
+        const amrex::Real dyi = dxinv[1];
+        const amrex::Real dzi = dxinv[2];
+        amrex::ParallelFor(gbx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
+        {
+            divZ(i,j,k) = (Zx(i+1,j,k) - Zx(i,j,k))*dxi
+                        + (Zy(i,j+1,k) - Zy(i,j,k))*dyi
+                        + (Zz(i,j,k+1) - Zz(i,j,k))*dzi;
+        });
+        amrex::ParallelFor(tbx, tby, tbz,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k)
+            {
+                Fx(i,j,k) -= alpha*(divZ(i,j,k) - divZ(i-1,j,k))*dxi;
+            },
+            [=] AMREX_GPU_DEVICE (int i, int j, int k)
+            {
+                Fy(i,j,k) -= alpha*(divZ(i,j,k) - divZ(i,j-1,k))*dyi;
+            },
+            [=] AMREX_GPU_DEVICE (int i, int j, int k)
+            {
+                Fz(i,j,k) -= alpha*(divZ(i,j,k) - divZ(i,j,k-1))*dzi;
+            });
+#endif
+    }
+#else
+    amrex::ignore_unused(a_rhs, a_Z, lev);
+#endif
 }

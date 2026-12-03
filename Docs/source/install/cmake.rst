@@ -87,7 +87,7 @@ Conda provides a convenient way to install dependencies across Linux, macOS, and
 
       .. code-block:: bash
 
-         conda create -n warpx-cpu-mpich-dev -c conda-forge blaspp boost ccache cmake compilers git lapackpp "openpmd-api=*=mpi_mpich*" openpmd-viewer packaging pytest python python-build make numpy pandas scipy setuptools yt "fftw=*=mpi_mpich*" pkg-config matplotlib mamba mpich mpi4py ninja pip virtualenv wheel
+         conda create -n warpx-cpu-mpich-dev -c conda-forge blaspp libboost-devel ccache cmake compilers git lapackpp "openpmd-api=*=mpi_mpich*" openpmd-viewer packaging pytest python python-build make numpy pandas scipy setuptools yt "fftw=*=mpi_mpich*" pkg-config matplotlib mamba mpich mpi4py ninja pip virtualenv wheel
          conda activate warpx-cpu-mpich-dev
 
          # compile WarpX with -DWarpX_MPI=ON
@@ -97,7 +97,7 @@ Conda provides a convenient way to install dependencies across Linux, macOS, and
 
       .. code-block:: bash
 
-         conda create -n warpx-cpu-dev -c conda-forge blaspp boost ccache cmake compilers git lapackpp openpmd-api openpmd-viewer packaging pytest python python-build make numpy pandas scipy setuptools yt fftw pkg-config matplotlib mamba ninja pip virtualenv wheel
+         conda create -n warpx-cpu-dev -c conda-forge blaspp libboost-devel ccache cmake compilers git lapackpp openpmd-api openpmd-viewer packaging pytest python python-build make numpy pandas scipy setuptools yt fftw pkg-config matplotlib mamba ninja pip virtualenv wheel
          conda activate warpx-cpu-dev
 
          # compile WarpX with -DWarpX_MPI=OFF
@@ -124,6 +124,10 @@ For Nvidia CUDA GPU support, you will need to have `a recent CUDA driver install
 .. code-block:: bash
 
    mamba install -c nvidia -c conda-forge cuda cuda-nvtx-dev cupy
+
+.. note::
+
+   The above instructions do not work in the specific case of RZ PSATD on GPU (``-DWarpX_DIMS=RZ -DWarpX_FFT=ON -DWarpX_COMPUTE=CUDA``), because the versions of ``blaspp`` and ``lapackpp`` available on conda-forge are not GPU-enabled: in this case, do not install ``blaspp`` and ``lapackpp`` from conda and instead compile them from source.
 
 More info for `CUDA-enabled ML packages <https://twitter.com/jeremyphoward/status/1697435241152127369>`__.
 
@@ -193,7 +197,6 @@ Brew can be used to install dependencies on Linux and macOS.
 .. code-block:: bash
 
    brew update
-   brew tap openpmd/openpmd
    brew install adios2      # for openPMD
    brew install ccache
    brew install cmake
@@ -206,7 +209,7 @@ Brew can be used to install dependencies on Linux and macOS.
    brew install pkg-config  # for fftw
    brew install open-mpi
    brew install openblas    # for PSATD in RZ
-   brew install openpmd-api # for openPMD
+   brew install openpmd/openpmd/openpmd-api # for openPMD
 
 If you also want to compile with PSATD in RZ, you need to manually install BLAS++ and LAPACK++:
 
