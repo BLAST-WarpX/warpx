@@ -2345,6 +2345,10 @@ void
 WarpX::MakeNewLevelFromScratch (int lev, Real time, const BoxArray& new_grids,
                                 const DistributionMapping& new_dmap)
 {
+    // AMReX can call this again for a level whose grids changed while it
+    // iterates on the initial grids, so remove any existing data first.
+    ClearLevel(lev);
+
     AllocLevelData(lev, new_grids, new_dmap);
     InitLevelData(lev, time);
 }
