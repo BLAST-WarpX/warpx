@@ -49,10 +49,23 @@ public:
     void FillBoundaryB (ablastr::fields::MultiFabRegister& fields, PatchType patch_type,
         bool do_single_precision_comms, std::optional<bool> nodal_sync=std::nullopt);
 
+    /** \brief Fill the corner guard cells (radial guard x longitudinal guard) of E, B
+     *  and of the PML split fields from the neighbouring boxes.
+     *
+     *  With several boxes along z, these cells lie outside the valid region of every box,
+     *  so a plain FillBoundary never fills them, yet they are part of the region that each
+     *  box's spectral solver transforms. Left stale, they make the radial PML unstable.
+     *  Called just before the forward FFTs of E and B.
+     */
+    void FillCorners (ablastr::fields::MultiFabRegister& fields, int lev) const;
+
     void CheckPoint (ablastr::fields::MultiFabRegister& fields, std::string const& dir) const;
     void Restart (ablastr::fields::MultiFabRegister& fields, std::string const& dir);
 
 private:
+
+    /** \brief Fill the corner guard cells of one MultiFab, see FillCorners */
+    static void FillCornersMF (amrex::MultiFab& mf, amrex::Periodicity const& period);
 
     int m_ncell;
     int m_do_pml_in_domain;

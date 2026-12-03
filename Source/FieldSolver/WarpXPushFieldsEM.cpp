@@ -901,6 +901,11 @@ WarpX::PushPSATD (amrex::Real start_time)
         PSATDForwardTransformRho(rho_fp_string, rho_cp_string, 1, rho_new);
     }
 
+#ifdef WARPX_DIM_RZ
+    // Make the corner guard cells next to the radial PML consistent across boxes before the FFTs
+    if (pml_rz[0]) { pml_rz[0]->FillCorners(m_fields, 0); }
+#endif
+
     // FFT of E and B
     PSATDForwardTransformEB();
 
