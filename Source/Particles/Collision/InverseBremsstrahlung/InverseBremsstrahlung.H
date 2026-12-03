@@ -61,6 +61,8 @@ public:
                                             WarpXParticleContainer& electrons,
                                             WarpXParticleContainer& ions) const;
 
+    [[nodiscard]] bool uses_global_debye_length () const override { return true; }
+
 private:
 
     amrex::Vector<std::string> m_photon_names;
