@@ -26,7 +26,7 @@ add_warpx_test(
     1  # dims
     2  # nprocs
     inputs_test_1d_resample_velocity_coincidence_thinning_cartesian_cold_beams  # inputs
-    "analysis_cold_beams.py diags/diag1000004"  # analysis
+    "analysis_cold_beams.py diags/diag1000002"  # analysis
     OFF  # checksum
     OFF  # dependency
 )

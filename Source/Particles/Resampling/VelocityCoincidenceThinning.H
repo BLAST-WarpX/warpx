@@ -126,6 +126,8 @@ public:
                                            int bin_array[], int index_array[],
                                            const int cell_start, const int cell_stop ) const
         {
+            using namespace amrex::literals;
+
             for (int i = cell_start; i < cell_stop; ++i)
             {
                 // get polar components of the velocity vector
@@ -136,7 +138,7 @@ public:
                 );
                 auto u_theta = std::atan2(uy[indices[i]], ux[indices[i]]) + MathConst::pi;
                 // The polar angle is undefined for u = 0; put such particles at phi = 0.
-                auto u_phi = (u_mag > 0) ? std::acos(uz[indices[i]]/u_mag) : 0;
+                auto u_phi = (u_mag > 0._prt) ? std::acos(uz[indices[i]]/u_mag) : 0._prt;
 
                 // u_theta = 2 pi and u_phi = pi are valid values; clamp them
                 // into the last bin instead of the first bin of the next row.

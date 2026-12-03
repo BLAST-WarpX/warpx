@@ -19,16 +19,24 @@ from scipy.constants import c, m_p
 
 yt.funcs.mylog.setLevel(0)
 
-u0 = 0.01  # same as in the input file
-
 ds = yt.load(sys.argv[1])
+
+
+def param(name):
+    """Value of an input parameter, without its trailing comment"""
+    return ds.parameters[name].split("#")[0].strip()
+
+
+u0 = float(param("my_constants.u0"))
+n_initial = int(param("amr.n_cell")) * int(
+    param("hydrogen.num_particles_per_cell_each_dim")
+)
 ad = ds.all_data()
 w = ad["hydrogen", "particle_weight"].v
 ux = ad["hydrogen", "particle_momentum_x"].v / (m_p * c)
 uy = ad["hydrogen", "particle_momentum_y"].v / (m_p * c)
 uz = ad["hydrogen", "particle_momentum_z"].v / (m_p * c)
 
-n_initial = 256 * 100
 print("macroparticles:", n_initial, "->", w.size)
 print("max |ux|, |uy|:", np.max(np.abs(ux)), np.max(np.abs(uy)))
 print("max ||uz| - u0| / u0:", np.max(np.abs(np.abs(uz) - u0)) / u0)

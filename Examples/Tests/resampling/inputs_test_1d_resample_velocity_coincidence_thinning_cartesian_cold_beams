@@ -2,7 +2,7 @@
 # spread along x and y. Velocity coincidence thinning must only merge
 # particles of the same beam, so the beams must stay cold and keep their
 # velocity after resampling.
-max_step = 4
+max_step = 2
 warpx.verbose = 1
 warpx.const_dt = 1e-10
 amr.n_cell = 256
@@ -45,5 +45,5 @@ hydrogen.density = 1e+19
 
 # Diagnostics
 diagnostics.diags_names = diag1
-diag1.intervals = 4
+diag1.intervals = 2
 diag1.diag_type = Full
