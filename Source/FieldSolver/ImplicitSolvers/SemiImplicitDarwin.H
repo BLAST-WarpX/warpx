@@ -21,9 +21,9 @@
 #include <AMReX_MultiFab.H>
 #include <AMReX_REAL.H>
 
-#include <array>
-
 #include "ImplicitSolver.H"
+
+#include <array>
 
 /** @file
  *  Semi-implicit Darwin field solver: advances the vector potential A

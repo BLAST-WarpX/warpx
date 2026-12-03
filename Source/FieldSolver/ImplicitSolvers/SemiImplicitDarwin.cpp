@@ -6,9 +6,10 @@
  *
  * License: BSD-3-Clause-LBNL
  */
-#include "Fields.H"
 #include "SemiImplicitDarwin.H"
+
 #include "BoundaryConditions/WarpX_PEC.H"
+#include "Fields.H"
 #include "Python/callbacks.H"
 #include "Utils/Parser/ParserUtils.H"
 #include "WarpX.H"
@@ -363,7 +364,9 @@ int SemiImplicitDarwin::OneStep ( amrex::Real  start_time,
     // exchange above, so guard cells that are beyond both a wall and a box
     // edge still mirror values from the previous step. Apply it again from
     // the updated guard cells.
-    m_WarpX->ApplyBfieldBoundary(0, PatchType::fine, SubcyclingHalf::None, a_step*m_dt);
+    if (m_has_pec) {
+        m_WarpX->ApplyBfieldBoundary(0, PatchType::fine, SubcyclingHalf::None, a_step*m_dt);
+    }
 
     return exit_status;
 }
@@ -783,7 +786,18 @@ void SemiImplicitDarwin::ApplyScaledMassMatrices (
     // The caller sizes rhs to hold all the guard-cell deposits of the mass
     // matrices when there is a PEC wall (see DarwinLinearFieldOperator::define).
     if (m_has_pec) {
+        using ablastr::fields::Direction;
+        const FieldType mm_diag[3] = {FieldType::MassMatrices_X,
+                                      FieldType::MassMatrices_Y,
+                                      FieldType::MassMatrices_Z};
         for (int lev = 0; lev < static_cast<int>(rhs.size()); ++lev) {
+            for (int a = 0; a < 3; ++a) {
+                WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                    rhs[lev][a]->nGrowVect().allGE(
+                        m_WarpX->m_fields.get(mm_diag[a], Direction{a}, lev)->nGrowVect()),
+                    "ApplyScaledMassMatrices(): with PEC walls, rhs must hold all the "
+                    "guard cells of the mass matrices.");
+            }
             FoldGuardCellsAtPEC(rhs[lev], lev);
             rhs[lev][0]->FillBoundaryAndSync(m_WarpX->Geom(lev).periodicity());
             rhs[lev][1]->FillBoundaryAndSync(m_WarpX->Geom(lev).periodicity());
