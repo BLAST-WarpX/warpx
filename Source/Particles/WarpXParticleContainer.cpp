@@ -2453,7 +2453,6 @@ WarpXParticleContainer::CalculateNuei(amrex::MultiFab & species_nuei,
 
                 amrex::Real const nuei_local = nuei_factor*ni*Zi*Zi*Clog/std::pow(VTe, 3._rt); // [Hz]
                 nuei_array(i,j,k) += nuei_local;
-                amrex::Print() << "Nuei " << i << " " << j << " " << k << " " << nuei_array(i,j,k) << " " << Ni << " " << Ne << " " << Ti_eV << " " << Te_eV << " " << LDe << "\n";
 
             });
     }
