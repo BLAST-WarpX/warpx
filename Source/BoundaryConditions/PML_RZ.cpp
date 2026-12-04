@@ -20,16 +20,12 @@
 #include <AMReX_Array.H>
 #include <AMReX_Array4.H>
 #include <AMReX_Box.H>
-#include <AMReX_BoxArray.H>
-#include <AMReX_BoxList.H>
 #include <AMReX_DistributionMapping.H>
 #include <AMReX_FArrayBox.H>
 #include <AMReX_FabArrayBase.H>
 #include <AMReX_Geometry.H>
 #include <AMReX_IndexType.H>
 #include <AMReX_MFIter.H>
-#include <AMReX_MultiFab.H>
-#include <AMReX_Periodicity.H>
 #include <AMReX_RealVect.H>
 #include <AMReX_VisMF.H>
 
@@ -63,45 +59,19 @@ PML_RZ::PML_RZ (int lev, amrex::BoxArray const& grid_ba, amrex::DistributionMapp
     fields.alloc_init(FieldType::pml_B_fp, Direction{0}, lev, ba_Br, grid_dm, Br_fp.nComp(), Br_fp.nGrowVect(), 0.0_rt);
     fields.alloc_init(FieldType::pml_B_fp, Direction{1}, lev, ba_Bt, grid_dm, Bt_fp.nComp(), Bt_fp.nGrowVect(), 0.0_rt);
 
-}
-
-void
-PML_RZ::FillCornersMF (amrex::MultiFab& mf, amrex::Periodicity const& period)
-{
-    // Same technique as the PMLRZ_flag block of shiftMF (Utils/WarpXMovingWindow.cpp):
-    // alias mf with a MultiFab whose boxes are grown radially by the radial guard cells,
-    // so that those cells become "valid", then FillBoundary fills the longitudinal guard
-    // cells of the whole radial extent, corners included, from the neighbouring boxes.
-    amrex::BoxArray const& ba = mf.boxArray();
-    amrex::IntVect const& ng = mf.nGrowVect();
-    if (ng[0] == 0 || ng[1] == 0) { return; }
-
-    amrex::BoxList bl(ba.ixType());
-    auto const ba_size = static_cast<int>(ba.size());
-    for (int i = 0; i < ba_size; ++i) {
-        bl.push_back(amrex::grow(ba[i], 0, ng[0]));
-    }
-    amrex::BoxArray const rba(std::move(bl));
-    amrex::MultiFab rmf(rba, mf.DistributionMap(), mf.nComp(), amrex::IntVect(0, ng[1]),
-                        amrex::MFInfo().SetAlloc(false));
-    for (amrex::MFIter mfi(mf); mfi.isValid(); ++mfi) {
-        rmf.setFab(mfi, amrex::FArrayBox(mf[mfi], amrex::make_alias, 0, mf.nComp()));
-    }
-    rmf.FillBoundary(period);
-}
-
-void
-PML_RZ::FillCorners (ablastr::fields::MultiFabRegister& fields, int lev) const
-{
-    using ablastr::fields::Direction;
-    amrex::Periodicity const& period = m_geom->periodicity();
-    for (int dim = 0; dim < 3; ++dim) {
-        FillCornersMF(*fields.get(FieldType::Efield_fp, Direction{dim}, lev), period);
-        FillCornersMF(*fields.get(FieldType::Bfield_fp, Direction{dim}, lev), period);
-    }
-    for (int dim = 0; dim < 2; ++dim) {
-        FillCornersMF(*fields.get(FieldType::pml_E_fp, Direction{dim}, lev), period);
-        FillCornersMF(*fields.get(FieldType::pml_B_fp, Direction{dim}, lev), period);
+    if (!m_do_pml_in_domain) {
+        // The PML is in the radial guard cells, which are not valid cells of any box.
+        // Let FillBoundary copy them to the guard cells of the neighboring boxes in z,
+        // so that all boxes have the same fields in the region that their FFTs cover.
+        amrex::Array<bool,AMREX_SPACEDIM> const radial_guards{true, false};
+        for (int dim = 0; dim < 3; ++dim) {
+            fields.get(FieldType::Efield_fp, Direction{dim}, lev)->setFaceGhostSource(radial_guards);
+            fields.get(FieldType::Bfield_fp, Direction{dim}, lev)->setFaceGhostSource(radial_guards);
+        }
+        for (int dim = 0; dim < 2; ++dim) {
+            fields.get(FieldType::pml_E_fp, Direction{dim}, lev)->setFaceGhostSource(radial_guards);
+            fields.get(FieldType::pml_B_fp, Direction{dim}, lev)->setFaceGhostSource(radial_guards);
+        }
     }
 }
 
