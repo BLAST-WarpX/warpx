@@ -234,7 +234,7 @@ void doChargeDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPositio
     constexpr int CELL = amrex::IndexType::CELL;
 
     // Loop over particles and deposit into rho_fab
-#if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP)
+#if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP) || defined(AMREX_USE_SYCL)
     const amrex::Box sample_tbox(IntVect(AMREX_D_DECL(0, 0, 0)), a_tbox_max_size - 1);
     amrex::Box sample_tbox_x = convert(sample_tbox, ix_type);
 
@@ -254,20 +254,31 @@ void doChargeDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPositio
                                      "Tile size too big for GPU shared memory charge deposition");
 #endif
 
-#if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP)
+#if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP) || defined(AMREX_USE_SYCL)
     amrex::ignore_unused(np_to_deposit);
     // Loop with one block per tile (the shared memory is allocated on a per-block basis)
     // The threads within each block loop over the particles of its tile
     // (Each threads processes a different set of particles.)
     amrex::launch(
                   nblocks, threads_per_block, shared_mem_bytes, amrex::Gpu::gpuStream(),
+#if defined(AMREX_USE_SYCL)
+                  [=] AMREX_GPU_DEVICE (amrex::Gpu::Handler const& handler) noexcept
+#else
                   [=] AMREX_GPU_DEVICE () noexcept
-#else // defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP)
+#endif
+#else // defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP) || defined(AMREX_USE_SYCL)
     // amrex::For: iterations scatter-add into shared rho nodes (no SIMD pragma, see issue #7097)
     amrex::For(np_to_deposit, [=] AMREX_GPU_DEVICE (long ip_orig) noexcept
 #endif
       {
-#if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP)
+#if defined(AMREX_USE_SYCL)
+        // Local stand-ins for the CUDA/HIP built-in thread indices, so that the
+        // kernel body below is shared between the GPU backends
+        const amrex::dim3 blockIdx {unsigned(handler.blockIdx())};
+        const amrex::dim3 threadIdx{unsigned(handler.threadIdx())};
+        const amrex::dim3 blockDim {unsigned(handler.blockDim())};
+#endif
+#if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP) || defined(AMREX_USE_SYCL)
         const int bin_id = blockIdx.x;
         const unsigned int bin_start = offsets_ptr[bin_id];
         const unsigned int bin_stop = offsets_ptr[bin_id+1];
@@ -280,8 +291,12 @@ void doChargeDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPositio
         Box tbx = convert( buffer_box, ix_type);
         tbx.grow(depos_order);
 
+#if defined(AMREX_USE_SYCL)
+        amrex::Real* const shared = static_cast<amrex::Real*>(handler.sharedMemory());
+#else
         Gpu::SharedMemory<amrex::Real> gsm;
         amrex::Real* const shared = gsm.dataPtr();
+#endif
 
         amrex::Array4<amrex::Real> buf(shared, amrex::begin(tbx), amrex::end(tbx), 1);
 
@@ -290,12 +305,16 @@ void doChargeDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPositio
         for (int i = threadIdx.x; i < tbx.numPts(); i += blockDim.x) {
           vs[i] = 0.0;
         }
+#if defined(AMREX_USE_SYCL)
+        handler.syncThreads();
+#else
         __syncthreads();
+#endif
 #else
         amrex::Array4<amrex::Real> const &buf = rho_arr;
-#endif // defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP)
+#endif // defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP) || defined(AMREX_USE_SYCL)
 
-#if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP)
+#if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP) || defined(AMREX_USE_SYCL)
         // Loop over macroparticles: each threads loops over particles with a stride of `blockDim.x`
         for (unsigned int ip_orig = bin_start + threadIdx.x; ip_orig < bin_stop; ip_orig += blockDim.x)
 #endif
@@ -372,31 +391,36 @@ void doChargeDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPositio
             }
 #endif
 
-            // Deposit charge into buf
+            // Deposit charge into buf. On CUDA/HIP/SYCL, buf is the
+            // per-block shared/local-memory buffer; on CPU (the amrex::For
+            // fallback above), buf is rho_arr directly. addToSharedBuffer
+            // (SharedDepositionUtils.H) targets the correct SYCL address
+            // space (local_space) for the former case and is equivalent to
+            // a plain AddNoRet everywhere else.
 #if defined(WARPX_DIM_1D_Z)
             for (int iz=0; iz<=depos_order; iz++){
-                amrex::Gpu::Atomic::AddNoRet(
+                addToSharedBuffer(
                     &buf(lo.x+k+iz, 0, 0, 0),
                     sz[iz]*wq);
             }
 #elif defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
             for (int ix=0; ix<=depos_order; ix++){
-                amrex::Gpu::Atomic::AddNoRet(
+                addToSharedBuffer(
                     &buf(lo.x+i+ix, 0, 0, 0),
                     sx[ix]*wq);
             }
 #elif defined(WARPX_DIM_XZ) || defined(WARPX_DIM_RZ)
             for (int iz=0; iz<=depos_order; iz++){
                 for (int ix=0; ix<=depos_order; ix++){
-                    amrex::Gpu::Atomic::AddNoRet(
+                    addToSharedBuffer(
                         &buf(lo.x+i+ix, lo.y+k+iz, 0, 0),
                         sx[ix]*sz[iz]*wq);
 #if defined(WARPX_DIM_RZ)
                     Complex xy = xy0; // Throughout the following loop, xy takes the value e^{i m theta}
                     for (int imode=1 ; imode < n_rz_azimuthal_modes ; imode++) {
                         // The factor 2 on the weighting comes from the normalization of the modes
-                        amrex::Gpu::Atomic::AddNoRet( &buf(lo.x+i+ix, lo.y+k+iz, 0, 2*imode-1), 2._rt*sx[ix]*sz[iz]*wq*xy.real());
-                        amrex::Gpu::Atomic::AddNoRet( &buf(lo.x+i+ix, lo.y+k+iz, 0, 2*imode  ), 2._rt*sx[ix]*sz[iz]*wq*xy.imag());
+                        addToSharedBuffer( &buf(lo.x+i+ix, lo.y+k+iz, 0, 2*imode-1), 2._rt*sx[ix]*sz[iz]*wq*xy.real());
+                        addToSharedBuffer( &buf(lo.x+i+ix, lo.y+k+iz, 0, 2*imode  ), 2._rt*sx[ix]*sz[iz]*wq*xy.imag());
                         xy = xy*xy0;
                     }
 #endif
@@ -406,7 +430,7 @@ void doChargeDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPositio
             for (int iz=0; iz<=depos_order; iz++){
                 for (int iy=0; iy<=depos_order; iy++){
                     for (int ix=0; ix<=depos_order; ix++){
-                        amrex::Gpu::Atomic::AddNoRet(
+                        addToSharedBuffer(
                             &buf(lo.x+i+ix, lo.y+j+iy, lo.z+k+iz),
                             sx[ix]*sy[iy]*sz[iz]*wq);
                     }
@@ -415,11 +439,14 @@ void doChargeDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPositio
 #endif
         }
 
-#if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP)
+#if defined(AMREX_USE_SYCL)
+          handler.syncThreads();
+          addLocalToGlobal(tbx, rho_arr, buf, handler);
+#elif defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP)
           __syncthreads();
 
           addLocalToGlobal(tbx, rho_arr, buf);
-#endif // defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP)
+#endif // defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP) || defined(AMREX_USE_SYCL)
       }
       );
 }

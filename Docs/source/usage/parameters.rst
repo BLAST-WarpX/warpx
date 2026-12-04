@@ -4651,7 +4651,7 @@ Additional parameters
     memory, which is faster than the usual ``__global__``
     memory. Performance impact will depend on the relative overhead
     of assigning the particles to bins small enough to fit in the
-    space available for the temporary buffers. With CUDA and HIP, this
+    space available for the temporary buffers. With CUDA, HIP and SYCL, this
     cannot be used with more than one azimuthal mode in RZ geometry.
 
 .. pp:param:: warpx.do_shared_mem_current_deposition
@@ -4669,14 +4669,15 @@ Additional parameters
     when there is lots of contention between particles writing to the same cell
     (e.g. for high particles per cell). We have observed this option to be faster
     on AMD GPUs such as the MI250X and MI300A for greater than ~4 particles per cell,
-    but not neccesarily on NVIDIA hardware such as the A100. This feature is only available
-    for CUDA and HIP, and is only recommended for 3D or 2D. It supports the ``direct``,
-    ``esirkepov`` and ``villasenor`` values of :pp:param:`algo.current_deposition` with the
-    explicit particle push, and cannot be used with more than one azimuthal mode in RZ.
+    but not neccesarily on NVIDIA hardware such as the A100.
+    On Intel Data Center GPU Max (e.g., Aurora), we have observed it to be faster than direct deposition in 3D, with larger gains at higher numbers of particles per cell.
+    This feature is only available for CUDA, HIP and SYCL, and is only recommended for 3D or 2D.
+    With CUDA and HIP, it supports the ``direct``, ``esirkepov`` and ``villasenor`` values of :pp:param:`algo.current_deposition` with the explicit particle push; with SYCL, it supports only ``direct``.
+    It cannot be used with more than one azimuthal mode in RZ.
 
 .. pp:param:: warpx.shared_tilesize
     :type: list of ``int``
-    :default: ``6 6 8`` in 3D; ``14 14`` in 2D; ``1s`` otherwise
+    :default: ``6 6 8`` in 3D (``8 8 8`` on Intel Data Center GPU Max); ``14 14`` in 2D; ``1s`` otherwise
     :optional:
 
     Used to tune performance when ``do_shared_mem_current_deposition`` or
@@ -4692,7 +4693,7 @@ Additional parameters
 
 .. pp:param:: warpx.shared_mem_current_tpb
     :type: ``int``
-    :default: ``128``
+    :default: ``128`` (``512`` in 3D on Intel Data Center GPU Max)
     :optional:
 
     Used to tune performance when ``do_shared_mem_current_deposition`` is

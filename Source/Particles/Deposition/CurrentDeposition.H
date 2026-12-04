@@ -557,7 +557,7 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
 {
     using namespace amrex::literals;
 
-#if (defined(AMREX_USE_HIP) || defined(AMREX_USE_CUDA)) && \
+#if (defined(AMREX_USE_HIP) || defined(AMREX_USE_CUDA) || defined(AMREX_USE_SYCL)) && \
     !(defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE))
     using namespace amrex;
 
@@ -596,7 +596,16 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
     // Launch one thread-block per bin
     amrex::launch(
             nblocks, threads_per_block, shared_mem_bytes, amrex::Gpu::gpuStream(),
+#if defined(AMREX_USE_SYCL)
+            [=] AMREX_GPU_DEVICE (amrex::Gpu::Handler const& handler) noexcept {
+        // Local stand-ins for the CUDA/HIP built-in thread indices, so that the
+        // kernel body below is shared between the GPU backends
+        const amrex::dim3 blockIdx {unsigned(handler.blockIdx())};
+        const amrex::dim3 threadIdx{unsigned(handler.threadIdx())};
+        const amrex::dim3 blockDim {unsigned(handler.blockDim())};
+#else
             [=] AMREX_GPU_DEVICE () noexcept {
+#endif
         const int bin_id = blockIdx.x;
         const unsigned int bin_start = offsets_ptr[bin_id];
         const unsigned int bin_stop = offsets_ptr[bin_id+1];
@@ -612,8 +621,12 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
         Box tbox_y = convert(shared_memory_box, jy_type);
         Box tbox_z = convert(shared_memory_box, jz_type);
 
+#if defined(AMREX_USE_SYCL)
+        amrex::Real* const shared = static_cast<amrex::Real*>(handler.sharedMemory());
+#else
         Gpu::SharedMemory<amrex::Real> gsm;
         amrex::Real* const shared = gsm.dataPtr();
+#endif
 
         amrex::Array4<amrex::Real> const jx_buff(shared,
                 amrex::begin(tbox_x), amrex::end(tbox_x), 1);
@@ -627,7 +640,11 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
         for (int i = threadIdx.x; i < npts; i += blockDim.x){
             vs[i] = 0.0;
         }
+#if defined(AMREX_USE_SYCL)
+        handler.syncThreads();
+#else
         __syncthreads();
+#endif
         for (unsigned int ip_orig = bin_start+threadIdx.x; ip_orig<bin_stop; ip_orig += blockDim.x)
         {
             const unsigned int ip = permutation[ip_orig];
@@ -636,13 +653,22 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
                                           ip, zdir, NODE, CELL, 0);
         }
 
+#if defined(AMREX_USE_SYCL)
+        handler.syncThreads();
+        addLocalToGlobal(tbox_x, jx_arr, jx_buff, handler);
+#else
         __syncthreads();
         addLocalToGlobal(tbox_x, jx_arr, jx_buff);
+#endif
         for (int i = threadIdx.x; i < npts; i += blockDim.x){
             vs[i] = 0.0;
         }
 
+#if defined(AMREX_USE_SYCL)
+        handler.syncThreads();
+#else
         __syncthreads();
+#endif
         for (unsigned int ip_orig = bin_start+threadIdx.x; ip_orig<bin_stop; ip_orig += blockDim.x)
         {
             const unsigned int ip = permutation[ip_orig];
@@ -651,13 +677,22 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
                                           ip, zdir, NODE, CELL, 1);
         }
 
+#if defined(AMREX_USE_SYCL)
+        handler.syncThreads();
+        addLocalToGlobal(tbox_y, jy_arr, jy_buff, handler);
+#else
         __syncthreads();
         addLocalToGlobal(tbox_y, jy_arr, jy_buff);
+#endif
         for (int i = threadIdx.x; i < npts; i += blockDim.x){
             vs[i] = 0.0;
         }
 
+#if defined(AMREX_USE_SYCL)
+        handler.syncThreads();
+#else
         __syncthreads();
+#endif
         for (unsigned int ip_orig = bin_start+threadIdx.x; ip_orig<bin_stop; ip_orig += blockDim.x)
         {
             const unsigned int ip = permutation[ip_orig];
@@ -666,10 +701,15 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
                                           ip, zdir, NODE, CELL, 2);
         }
 
+#if defined(AMREX_USE_SYCL)
+        handler.syncThreads();
+        addLocalToGlobal(tbox_z, jz_arr, jz_buff, handler);
+#else
         __syncthreads();
         addLocalToGlobal(tbox_z, jz_arr, jz_buff);
+#endif
     });
-#else // not using hip/cuda
+#else // not using hip/cuda/sycl
     // Note, you should never reach this part of the code. This funcion cannot be called unless
     // using HIP/CUDA, and those things are checked prior
     //don't use any args
