@@ -60,6 +60,7 @@ public:
      * @param mfi the MFIter for the tile
      * @param photons the photons particle container
      * @param electrons the electrons particle container
+     * @param ions the ions particle container
      */
     void doInverseBremsstrahlungWithinTile (amrex::Real dt, int lev, amrex::MFIter const& mfi,
                                             WarpXParticleContainer& photons,
