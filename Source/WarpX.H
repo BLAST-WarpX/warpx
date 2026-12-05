@@ -1067,8 +1067,8 @@ public:
     //! Tagging cells for refinement
     void ErrorEst (int lev, amrex::TagBoxArray& tags, amrex::Real time, int /*ngrow*/) final;
 
-    // Return the accelerator lattice instance defined at the given refinement level
-    const AcceleratorLattice& get_accelerator_lattice (int lev) {return *(m_accelerator_lattice[lev]);}
+    // Return the accelerator lattice, which is shared by all levels of refinement
+    const AcceleratorLattice& get_accelerator_lattice () {return *m_accelerator_lattice;}
 
     // for cuda
     void BuildBufferMasksInBox ( amrex::Box tbx, amrex::IArrayBox &buffer_mask,
@@ -1607,7 +1607,7 @@ private:
     std::unique_ptr<ParticleBoundaryBuffer> m_particle_boundary_buffer;
 
     // Accelerator lattice elements
-    amrex::Vector< std::unique_ptr<AcceleratorLattice> > m_accelerator_lattice;
+    std::unique_ptr<AcceleratorLattice> m_accelerator_lattice;
 
     //
     // Embedded Boundary
