@@ -730,45 +730,56 @@ MultiParticleContainer::GetChargeDensityOnLevel (int lev, bool local, bool final
     return rho;
 }
 
-std::unique_ptr<amrex::MultiFab>
-MultiParticleContainer::GetGlobalPlasmaFrequency (int lev)
+void
+MultiParticleContainer::GenerateGlobalPlasmaFrequency ()
 {
-    const WarpX & warpx = WarpX::GetInstance();
+    WarpX & warpx = WarpX::GetInstance();
 
-    amrex::BoxArray const & ba = warpx.boxArray(lev);
-    amrex::DistributionMapping const & dmap = warpx.DistributionMap(lev);
-    int const ncomps = 1;
-    const amrex::IntVect ng = amrex::IntVect::TheZeroVector();
-    auto global_plasma_frequency = std::make_unique<amrex::MultiFab>(ba, dmap, ncomps, ng);
-    global_plasma_frequency->setVal(amrex::Real(0.0));
+    int const finest_level = allcontainers[0]->finestLevel();
 
-    for (auto& pc : allcontainers) {
+    for (int lev = 0; lev <= finest_level; ++lev) {
 
-        if (pc->getMass() == 0. || pc->getCharge() == 0.) {
-            continue;
+        if (!warpx.m_fields.has(warpx::fields::FieldType::global_plasma_frequency, lev)) {
+            amrex::BoxArray const & ba = warpx.boxArray(lev);
+            amrex::DistributionMapping const & dmap = warpx.DistributionMap(lev);
+            const int ncomps = 1;
+            const amrex::IntVect ng = amrex::IntVect::TheZeroVector();
+            const bool remake = true;
+            const bool redistribute_on_remake = false;
+            warpx.m_fields.alloc_init(warpx::fields::FieldType::global_plasma_frequency, lev, ba, dmap, ncomps, ng, 0.,
+                                      remake, redistribute_on_remake);
         }
 
-        std::unique_ptr<amrex::MultiFab> plasma_frequency = pc->GetPlasmaFrequency(lev);
+        amrex::MultiFab & global_plasma_frequency_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_plasma_frequency, lev);
+        global_plasma_frequency_mf.setVal(amrex::Real(0.0));
+
+        for (auto& pc : allcontainers) {
+
+            if (pc->getMass() == 0. || pc->getCharge() == 0.) {
+                continue;
+            }
+
+            std::unique_ptr<amrex::MultiFab> plasma_frequency = pc->GetPlasmaFrequency(lev);
 
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
-        for (amrex::MFIter mfi(*global_plasma_frequency, TilingIfNotGPU()); mfi.isValid(); ++mfi )
-        {
-            const amrex::Box box = mfi.tilebox();
+            for (amrex::MFIter mfi(global_plasma_frequency_mf, TilingIfNotGPU()); mfi.isValid(); ++mfi )
+            {
+                const amrex::Box box = mfi.tilebox();
 
-            amrex::Array4<amrex::Real> const& omegap_array = plasma_frequency->array(mfi);
-            amrex::Array4<amrex::Real> const& global_omegap_array = global_plasma_frequency->array(mfi);
+                amrex::Array4<amrex::Real> const& omegap_array = plasma_frequency->array(mfi);
+                amrex::Array4<amrex::Real> const& global_omegap_array = global_plasma_frequency_mf.array(mfi);
 
-            amrex::ParallelFor(box,
-                [=] AMREX_GPU_DEVICE (int i, int j, int k) {
-                    amrex::Real const omegap = omegap_array(i,j,k);
-                    amrex::Real const global_omegap = global_omegap_array(i,j,k);
-                    global_omegap_array(i,j,k) = std::sqrt(global_omegap*global_omegap + omegap*omegap);
-                });
+                amrex::ParallelFor(box,
+                    [=] AMREX_GPU_DEVICE (int i, int j, int k) {
+                        amrex::Real const omegap = omegap_array(i,j,k);
+                        amrex::Real const global_omegap = global_omegap_array(i,j,k);
+                        global_omegap_array(i,j,k) = std::sqrt(global_omegap*global_omegap + omegap*omegap);
+                    });
+            }
         }
     }
-    return global_plasma_frequency;
 }
 
 void
@@ -842,47 +853,6 @@ MultiParticleContainer::GenerateGlobalDebyeLength ()
                         global_debye_array(i,j,k) = std::sqrt(1.0_rt/invLDe_sq);
                     }
                 });
-        }
-    }
-}
-
-void
-MultiParticleContainer::CalculateNuei (std::string const & electron_species_name)
-{
-    WarpX & warpx = WarpX::GetInstance();
-
-    if (allcontainers.empty()) { return; }
-
-    auto& electron_species = GetParticleContainerFromName(electron_species_name);
-
-    // Is there a nicer way to get the number of levels?
-    // This grabs it from the first species.
-    int const finest_level = allcontainers[0]->finestLevel();
-
-    for (int lev = 0 ; lev <= finest_level ; lev++) {
-
-        std::string const field_name = "nuei_" + electron_species_name;
-        if (!warpx.m_fields.has(field_name, lev)) {
-            amrex::BoxArray const & ba = warpx.boxArray(lev);
-            amrex::DistributionMapping const & dmap = warpx.DistributionMap(lev);
-            const int ncomps = 1;
-            const amrex::IntVect ng = amrex::IntVect::TheZeroVector();
-            const bool remake = true;
-            const bool redistribute_on_remake = false;
-            warpx.m_fields.alloc_init(field_name, lev, ba, dmap, ncomps, ng, 0.,
-                                      remake, redistribute_on_remake);
-        }
-
-        amrex::MultiFab & species_nuei = *warpx.m_fields.get(field_name, lev);
-        species_nuei.setVal(amrex::Real(0.0));
-
-        for (auto& pc : allcontainers) {
-            // Only include interactions with ion species
-            if (pc->species_name == electron_species_name ||
-                pc->getCharge() <= 0. || pc->getMass() == 0.) {
-                continue;
-            }
-            pc->CalculateNuei(species_nuei, electron_species, lev);
         }
     }
 }
