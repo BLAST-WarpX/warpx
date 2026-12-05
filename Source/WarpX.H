@@ -161,6 +161,8 @@ public:
     void ImplicitComputeRHSE (int lev, amrex::Real dt, WarpXSolverVec& a_Erhs_vec);
     void ImplicitComputeRHSE (int lev, PatchType patch_type, amrex::Real dt, WarpXSolverVec& a_Erhs_vec);
 
+    [[nodiscard]] amrex::Real getEpsilonR () const { return m_epsilon_r; }
+
     MultiParticleContainer& GetPartContainer () { return *mypc; }
     MultiFluidContainer& GetFluidContainer () { return *myfl; }
     ElectrostaticSolver& GetElectrostaticSolver () {return *m_electrostatic_solver;}
@@ -1551,6 +1553,7 @@ private:
     int regrid_int = -1;
 
     amrex::Real cfl = amrex::Real(0.999);
+    amrex::Real m_epsilon_r = amrex::Real(1.0);
 
     std::string restart_chkfile;
 

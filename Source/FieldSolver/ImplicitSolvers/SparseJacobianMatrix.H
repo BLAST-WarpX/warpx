@@ -64,7 +64,7 @@ namespace SparseJacobianMatrixUtil
  *
  *  Assembles and stores the sparse matrix:
  *      A = I + curl(alpha * curl[]) + M
- *  where alpha = (theta*dt*c)^2 and M is the scaled mass matrix (plasma response).
+ *  where alpha = (theta*dt*c)^2/epsilon_r and M is the scaled mass matrix (plasma response).
  *
  *  The matrix is stored in a row-major fixed-width format on GPU:
  *  - m_r_indices_g: global row indices (size n_local_rows)
@@ -112,7 +112,7 @@ public:
      */
     void Update (const WarpXSolverDOF* a_dofs,
                  const amrex::Vector<amrex::Geometry>& a_geom,
-                 amrex::Real a_theta_dt,
+                 amrex::Real a_curl_curl_coefficient,
                  const amrex::Vector<amrex::Array<const amrex::MultiFab*,3>>& a_bc_masks,
                  const amrex::Vector<amrex::Array<amrex::MultiFab*,3>>* a_mass_matrices,
                  const amrex::Array<amrex::IntVect,3>& a_mm_ncomp);
@@ -135,7 +135,7 @@ public:
      */
     int Assemble (const WarpXSolverDOF* a_dofs,
                   const amrex::Vector<amrex::Geometry>& a_geom,
-                  amrex::Real a_theta_dt,
+                  amrex::Real a_curl_curl_coefficient,
                   const amrex::Vector<amrex::Array<const amrex::MultiFab*,3>>& a_bc_masks,
                   const amrex::Vector<amrex::Array<amrex::MultiFab*,3>>* a_mass_matrices,
                   const amrex::Array<amrex::IntVect,3>& a_mm_ncomp);

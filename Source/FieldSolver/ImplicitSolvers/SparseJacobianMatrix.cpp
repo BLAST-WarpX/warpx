@@ -7,7 +7,6 @@
 
 #include "SparseJacobianMatrix.H"
 #include "WarpXSolverDOF.H"
-#include "Utils/WarpXConst.H"
 #include "Utils/TextMsg.H"
 
 #include <ablastr/warn_manager/WarnManager.H>
@@ -73,7 +72,7 @@ void SparseJacobianMatrix::Define (int a_ndofs_l, int a_ndofs_g)
 void SparseJacobianMatrix::Update (
     const WarpXSolverDOF* a_dofs,
     const amrex::Vector<amrex::Geometry>& a_geom,
-    amrex::Real a_theta_dt,
+    amrex::Real a_curl_curl_coefficient,
     const amrex::Vector<amrex::Array<const amrex::MultiFab*,3>>& a_bc_masks,
     const amrex::Vector<amrex::Array<amrex::MultiFab*,3>>* a_mass_matrices,
     const amrex::Array<amrex::IntVect,3>& a_mm_ncomp)
@@ -86,15 +85,13 @@ void SparseJacobianMatrix::Update (
 
     m_include_mass_matrices = (a_mass_matrices != nullptr);
 
-    const amrex::Real alpha = (a_theta_dt * PhysConst::c) * (a_theta_dt * PhysConst::c);
     if (m_verbose) {
-        amrex::Print() << "Updating precon_mat: theta*dt = " << a_theta_dt
-                        << ", alpha = " << alpha << "\n";
+        amrex::Print() << "Updating precon_mat: alpha = " << a_curl_curl_coefficient << "\n";
     }
 
     while (true) {
 
-        auto nnz_diff = Assemble(a_dofs, a_geom, a_theta_dt,
+        auto nnz_diff = Assemble(a_dofs, a_geom, a_curl_curl_coefficient,
                                  a_bc_masks, a_mass_matrices, a_mm_ncomp);
         AMREX_ALWAYS_ASSERT(nnz_diff >= 0);
         if (nnz_diff > 0) {
@@ -153,7 +150,7 @@ void SparseJacobianMatrix::GetMatrix (
 int SparseJacobianMatrix::Assemble (
     const WarpXSolverDOF* a_dofs,
     const amrex::Vector<amrex::Geometry>& a_geom,
-    amrex::Real a_theta_dt,
+    amrex::Real a_curl_curl_coefficient,
     const amrex::Vector<amrex::Array<const amrex::MultiFab*,3>>& a_bc_masks,
     const amrex::Vector<amrex::Array<amrex::MultiFab*,3>>* a_mass_matrices,
     const amrex::Array<amrex::IntVect,3>& a_mm_ncomp)
@@ -179,8 +176,7 @@ int SparseJacobianMatrix::Assemble (
         "SparseJacobianMatrix::Assemble() called on undefined object" );
 
     // set the alpha coefficient for the curl-curl op
-    const Real thetaDt = a_theta_dt;
-    const Real alpha = (thetaDt*PhysConst::c) * (thetaDt*PhysConst::c);
+    const Real alpha = a_curl_curl_coefficient;
 
     const auto& dofs_mfarrvec = a_dofs->m_array;
 
@@ -259,7 +255,7 @@ int SparseJacobianMatrix::Assemble (
                 });
 
                 // Add the curl-curl stencil entries (only when alpha > 0)
-                if (thetaDt > 0.0) {
+                if (alpha > 0.0) {
 
 #if defined(WARPX_DIM_RSPHERE)
                     // 1D spherical geometry is electrostatic

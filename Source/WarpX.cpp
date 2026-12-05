@@ -1447,6 +1447,35 @@ WarpX::ReadParameters ()
         }
 
         pp_algo.query_enum_case_insensitive("em_solver_medium", m_em_solver_medium);
+        const ParmParse pp_warpx("warpx");
+        utils::parser::queryWithParser(pp_warpx, "epsilon_r", m_epsilon_r);
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            std::isfinite(m_epsilon_r) && m_epsilon_r >= 1._rt,
+            "warpx.epsilon_r must be finite and >= 1.");
+        if (m_epsilon_r != 1._rt) {
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                (electromagnetic_solver_id == ElectromagneticSolverAlgo::Yee ||
+                 electromagnetic_solver_id == ElectromagneticSolverAlgo::CKC) &&
+                (evolve_scheme == EvolveScheme::Explicit ||
+                 evolve_scheme == EvolveScheme::Theta_Implicit_EM ||
+                 evolve_scheme == EvolveScheme::Semi_Implicit_EM) &&
+                electrostatic_solver_id == ElectrostaticSolverAlgo::None,
+                "warpx.epsilon_r != 1 requires Yee or CKC with explicit, "
+                "theta_implicit_em, or semi_implicit_em evolution.");
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                m_em_solver_medium == MediumForEM::Default,
+                "warpx.epsilon_r != 1 is not supported with macroscopic materials.");
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                gamma_boost == 1._rt,
+                "warpx.epsilon_r != 1 is not supported in a Lorentz-boosted frame.");
+            const ParmParse pp_lasers("lasers");
+            Vector<std::string> laser_names;
+            pp_lasers.queryarr("names", laser_names);
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                laser_names.empty(),
+                "warpx.epsilon_r != 1 is not supported with laser antennas, "
+                "whose injection normalization assumes vacuum wave impedance.");
+        }
         if (m_em_solver_medium == MediumForEM::Macroscopic ) {
             pp_algo.query_enum_case_insensitive("macroscopic_sigma_method",
                                                 m_macroscopic_solver_algo);
@@ -1568,7 +1597,6 @@ WarpX::ReadParameters ()
 #endif
         }
 
-        const amrex::ParmParse pp_warpx("warpx");
         pp_warpx.queryarr("sort_intervals", sort_intervals_string_vec);
         sort_intervals = ablastr::utils::text::IntervalsParser(sort_intervals_string_vec);
 
@@ -2895,7 +2923,7 @@ WarpX::AllocLevelMFs (int lev, const BoxArray& ba, const DistributionMapping& dm
 #endif
     } // ElectromagneticSolverAlgo::PSATD
     else {
-        m_fdtd_solver_fp[lev] = std::make_unique<FiniteDifferenceSolver>(electromagnetic_solver_id, dx, grid_type);
+        m_fdtd_solver_fp[lev] = std::make_unique<FiniteDifferenceSolver>(electromagnetic_solver_id, dx, grid_type, m_epsilon_r);
     }
 
     //
@@ -3132,7 +3160,7 @@ WarpX::AllocLevelMFs (int lev, const BoxArray& ba, const DistributionMapping& dm
         } // ElectromagneticSolverAlgo::PSATD
         else {
             m_fdtd_solver_cp[lev] = std::make_unique<FiniteDifferenceSolver>(electromagnetic_solver_id, cdx,
-                                                                             grid_type);
+                                                                             grid_type, m_epsilon_r);
         }
     }
 

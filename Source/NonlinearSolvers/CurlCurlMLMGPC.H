@@ -269,7 +269,7 @@ void CurlCurlMLMGPC<T,Ops>::Update ()
         ablastr::warn_manager::WMRecordWarning("CurlCurlMLMGPC", warningMsg.str());
     }
 
-    const RT alpha = (thetaDt*PhysConst::c) * (thetaDt*PhysConst::c);
+    const RT alpha = m_ops->GetCurlCurlCoefficient(this->m_dt);
     m_curl_curl->setScalars(alpha, RT(1.0));
 
     if (!m_beta_scalar) {

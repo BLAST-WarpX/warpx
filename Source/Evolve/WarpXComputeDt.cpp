@@ -103,6 +103,10 @@ WarpX::ComputeDt ()
         }
     }
 
+    if (!m_const_dt.has_value()) {
+        deltat *= std::sqrt(m_epsilon_r);
+    }
+
     dt.resize(0);
     dt.resize(max_level+1,deltat);
 
@@ -118,7 +122,7 @@ WarpX::GlobalPlasmaFrequencyMax ()
 {
     const std::unique_ptr<amrex::MultiFab> global_plasma_frequency = mypc->GetGlobalPlasmaFrequency(0);
     const amrex::Real global_plasma_frequency_max = global_plasma_frequency->max(0);
-    return global_plasma_frequency_max;
+    return global_plasma_frequency_max / std::sqrt(m_epsilon_r);
 }
 
 amrex::Real

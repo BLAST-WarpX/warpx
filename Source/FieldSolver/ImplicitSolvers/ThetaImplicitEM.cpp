@@ -231,7 +231,8 @@ void ThetaImplicitEM::Enforce1DESPeriodic ( WarpXSolverVec&  a_RHS,
         return;
     }
 
-    const amrex::Real norm_factor = PhysConst::c * PhysConst::c * PhysConst::mu0 * a_theta_dt;
+    const amrex::Real norm_factor = PhysConst::c * PhysConst::c * PhysConst::mu0 * a_theta_dt
+                                 / m_WarpX->getEpsilonR();
 
     using warpx::fields::FieldType;
     using ablastr::fields::Direction;

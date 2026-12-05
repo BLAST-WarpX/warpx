@@ -1403,6 +1403,12 @@ void ImplicitSolver::SyncMassMatricesPCAndApplyBCs ()
     }
 }
 
+amrex::Real ImplicitSolver::GetCurlCurlCoefficient (const amrex::Real a_dt) const
+{
+    const amrex::Real theta_c_dt = GetThetaForPC() * a_dt * PhysConst::c;
+    return theta_c_dt * theta_c_dt / m_WarpX->getEpsilonR();
+}
+
 void ImplicitSolver::SetMassMatricesForPC ( const amrex::Real a_theta_dt )
 {
 
@@ -1410,12 +1416,12 @@ void ImplicitSolver::SetMassMatricesForPC ( const amrex::Real a_theta_dt )
     using ablastr::fields::Direction;
     using warpx::fields::FieldType;
 
-    // Scale mass matrices used by preconditioner by c^2*mu0*theta*dt.
+    // Scale the current response by c^2*mu0*theta*dt/epsilon_r for Ampere's law.
     // Add one to diagonal terms when using the curl_curl_mlmg pc_type.
     // The pc_type petsc already has the one from the curl curl operator
     // Note: This should be done after Sync/communication has been called
 
-    const amrex::Real pc_factor = PhysConst::c2 * PhysConst::mu0 * a_theta_dt;
+    const amrex::Real pc_factor = PhysConst::c2 * PhysConst::mu0 * a_theta_dt / m_WarpX->getEpsilonR();
     for (int lev = 0; lev < m_num_amr_levels; ++lev) {
         amrex::MultiFab* MMxx_PC = m_WarpX->m_fields.get(FieldType::MassMatrices_PC, Direction{0}, lev);
         MMxx_PC->mult(pc_factor, 0, MMxx_PC->nComp());
@@ -1733,13 +1739,13 @@ void ImplicitSolver::AssemblePCMatrix ()
         }
     }
 
-    const Real theta_dt = GetThetaForPC() * m_dt;
+    const Real curl_curl_coefficient = GetCurlCurlCoefficient(m_dt);
 
     m_sparse_jacobian->SetBlankElectricField(m_blank_electric_field);
     m_sparse_jacobian->Update(
         dofs,
         geom,
-        theta_dt,
+        curl_curl_coefficient,
         bc_masks,
         GetMassMatricesCoeff(),
         mm_ncomp);

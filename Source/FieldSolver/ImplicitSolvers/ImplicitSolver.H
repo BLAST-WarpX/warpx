@@ -163,6 +163,7 @@ public:
     // treatment of light waves in the curl-curl MLMG solver.
     // This function should return zero if light waves are not treated implicitly
     [[nodiscard]] virtual amrex::Real  GetThetaForPC () const = 0;
+    [[nodiscard]] amrex::Real GetCurlCurlCoefficient (amrex::Real a_dt) const;
 
     /**
      * \brief Assemble the sparse Jacobian matrix for the preconditioner.

@@ -48,7 +48,7 @@ struct SigmaBox
 {
     SigmaBox (const amrex::Box& box, const amrex::BoxArray& grids,
               const amrex::Real* dx, const amrex::IntVect& ncell, const amrex::IntVect& delta,
-              const amrex::Box& regdomain, amrex::Real v_sigma);
+              const amrex::Box& regdomain, amrex::Real v_sigma, amrex::Real wave_speed);
 
     void define_single (const amrex::Box& regdomain, const amrex::IntVect& ncell,
                         const amrex::Array<amrex::Real,AMREX_SPACEDIM>& fac,
@@ -83,8 +83,10 @@ class SigmaBoxFactory
 public:
     SigmaBoxFactory (const amrex::BoxArray* grid_ba, const amrex::Real* dx,
                      const amrex::IntVect& ncell, const amrex::IntVect& delta,
-                     const amrex::Box& regular_domain, const amrex::Real v_sigma_sb)
-        : m_grids{grid_ba}, m_dx(dx), m_ncell(ncell), m_delta(delta), m_regdomain(regular_domain), m_v_sigma_sb(v_sigma_sb) {}
+                     const amrex::Box& regular_domain, const amrex::Real v_sigma_sb,
+                     const amrex::Real wave_speed)
+        : m_grids{grid_ba}, m_dx(dx), m_ncell(ncell), m_delta(delta),
+          m_regdomain(regular_domain), m_v_sigma_sb(v_sigma_sb), m_wave_speed(wave_speed) {}
     ~SigmaBoxFactory () override = default;
 
     SigmaBoxFactory (const SigmaBoxFactory&) = default;
@@ -97,7 +99,7 @@ public:
     [[nodiscard]] SigmaBox* create (const amrex::Box& box, int /*ncomps*/,
         const amrex::FabInfo& /*info*/, int /*box_index*/) const final
     {
-        return new SigmaBox(box, *m_grids, m_dx, m_ncell, m_delta, m_regdomain, m_v_sigma_sb);
+        return new SigmaBox(box, *m_grids, m_dx, m_ncell, m_delta, m_regdomain, m_v_sigma_sb, m_wave_speed);
     }
 
     void destroy (SigmaBox* fab) const final
@@ -118,6 +120,7 @@ private:
     amrex::IntVect m_delta;
     amrex::Box m_regdomain;
     amrex::Real m_v_sigma_sb;
+    amrex::Real m_wave_speed;
 };
 
 class MultiSigmaBox
@@ -127,7 +130,8 @@ public:
     MultiSigmaBox(const amrex::BoxArray& ba, const amrex::DistributionMapping& dm,
                   const amrex::BoxArray* grid_ba, const amrex::Real* dx,
                   const amrex::IntVect& ncell, const amrex::IntVect& delta,
-                  const amrex::Box& regular_domain, amrex::Real v_sigma_sb);
+                  const amrex::Box& regular_domain, amrex::Real v_sigma_sb,
+                  amrex::Real wave_speed);
     void ComputePMLFactorsB (const amrex::Real* dx, amrex::Real dt);
     void ComputePMLFactorsE (const amrex::Real* dx, amrex::Real dt);
 private:
@@ -151,7 +155,7 @@ public:
          const amrex::IntVect& fill_guards_fields,
          const amrex::IntVect& fill_guards_current,
          bool eb_enabled,
-         int max_guard_EB, amrex::Real v_sigma_sb,
+         int max_guard_EB, amrex::Real v_sigma_sb, amrex::Real wave_speed,
          ablastr::fields::MultiFabRegister& fields,
          amrex::IntVect do_pml_Lo = amrex::IntVect::TheUnitVector(),
          amrex::IntVect do_pml_Hi = amrex::IntVect::TheUnitVector());
