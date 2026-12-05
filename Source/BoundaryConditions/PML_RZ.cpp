@@ -216,13 +216,11 @@ PML_RZ::PushPSATD (int lev, ablastr::fields::MultiFabRegister& fields, SpectralS
     int const nr_domain = m_geom->Domain().bigEnd(0);
     int const nr_damp_min = (m_do_pml_in_domain)?(nr_domain - m_ncell):(nr_domain);
     for (amrex::MultiFab* mf : {pml_Er, pml_Et, pml_Br, pml_Bt}) {
-        for (amrex::MFIter mfi(*mf); mfi.isValid(); ++mfi) {
-            // All cells outside the PML, i.e. those not damped in ApplyDamping
-            amrex::Box bx = mfi.fabbox();
-            bx.setBig(0, amrex::min(bx.bigEnd(0), nr_damp_min));
-            if (!bx.ok()) { continue; }
-            (*mf)[mfi].setVal<amrex::RunOn::Device>(0._rt, bx, 0, mf->nComp());
-        }
+        // All cells outside the PML, i.e. those not damped in ApplyDamping
+        amrex::Box region = amrex::convert(m_geom->Domain(), mf->ixType());
+        region.grow(mf->nGrowVect());
+        region.setBig(0, nr_damp_min);
+        mf->setVal(0._rt, region, mf->nGrowVect());
     }
 }
 
