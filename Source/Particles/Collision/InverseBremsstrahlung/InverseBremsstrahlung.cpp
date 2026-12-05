@@ -128,6 +128,7 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
 
     for (std::string & photons_name : m_photon_names) {
         auto& photons = mypc->GetParticleContainerFromName(photons_name);
+        auto const finest_level = photons.finestLevel();
 
         for (std::string & electron_name : m_electron_names) {
             auto& electrons = mypc->GetParticleContainerFromName(electron_name);
@@ -136,7 +137,6 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
                 auto& ions = mypc->GetParticleContainerFromName(ion_name);
 
                 // Loop over refinement levels
-                auto const finest_level = photons.finestLevel();
                 for (int lev = 0; lev <= finest_level; ++lev) {
 
                     auto *cost = WarpX::getCosts(lev);
@@ -176,6 +176,34 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
                             amrex::HostDevice::Atomic::Add(&(*cost)[mfi.index()], wt);
                         }
                     }
+                }
+            }
+        }
+
+        // Now that all of the electron-ion pairs have been handled, the photons
+        // absorption can now be done.
+        for (int lev = 0; lev <= finest_level; ++lev) {
+
+            auto *cost = WarpX::getCosts(lev);
+
+            amrex::MultiFab const & global_debye_length_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_debye_length, lev);
+
+            // Loop over all grids/tiles at this level
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+            for (amrex::MFIter mfi(global_debye_length_mf, info); mfi.isValid(); ++mfi){
+                if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers) {
+                    amrex::Gpu::synchronize();
+                }
+                auto wt = static_cast<amrex::Real>(amrex::second());
+
+                absorbPhotonsWithinTile(dt, lev, mfi, photons);
+
+                if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers) {
+                    amrex::Gpu::synchronize();
+                    wt = static_cast<amrex::Real>(amrex::second()) - wt;
+                    amrex::HostDevice::Atomic::Add(&(*cost)[mfi.index()], wt);
                 }
             }
         }
@@ -225,48 +253,9 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
     amrex::FArrayBox const & global_nuei_fab = global_nuei_mf[mfi];
     amrex::Real const * global_nuei_data = global_nuei_fab.dataPtr();
 
-    amrex::MultiFab const & N_e = *warpx.m_fields.get("N_" + electrons.getName(), lev);
-    amrex::FArrayBox const & N_e_fab = N_e[mfi];
-    amrex::Real const * N_e_data = N_e_fab.dataPtr();
-
-    amrex::Geometry const& geom = warpx.Geom(lev);
-    auto const dV = AMREX_D_TERM(geom.CellSize(0), *geom.CellSize(1), *geom.CellSize(2));
-#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
-    amrex::Box const& cbx = mfi.tilebox(amrex::IntVect::TheZeroVector()); //Cell-centered box
-#if defined(WARPX_DIM_RZ)
-    auto const lo = lbound(cbx);
-    auto const hi = ubound(cbx);
-    int const nr = hi.x - lo.x + 1;
-#endif
-    amrex::XDim3 const xyzmin = WarpX::LowerCorner(cbx, lev, 0._rt);
-    amrex::Real const rmin = xyzmin.x;
-    auto const dr = geom.CellSize(0);
-#endif
-
-    auto volume_factor = [=] AMREX_GPU_DEVICE(int i_cell) noexcept {
-#if defined(WARPX_DIM_RZ)
-        // Return the radial factor for the volume element, dV
-        int const ri = i_cell % nr;
-        // rr is radius at the cell center
-        amrex::ParticleReal const rr = rmin + (ri + 0.5_prt)*dr;
-        return 2.0_prt*static_cast<amrex::ParticleReal>(MathConst::pi)*rr;
-#elif defined(WARPX_DIM_RCYLINDER)
-        int const ri = i_cell;
-        // rr is radius at the cell center
-        amrex::ParticleReal const rr = rmin + (ri + 0.5_prt)*dr;
-        return 2.0_prt*static_cast<amrex::ParticleReal>(MathConst::pi)*rr;
-#elif defined(WARPX_DIM_RSPHERE)
-        // This needs double checking
-        int const ri = i_cell;
-        // rr is radius at the cell center
-        amrex::ParticleReal const rr = rmin + (ri + 0.5_prt)*dr;
-        return 4.0_prt*static_cast<amrex::ParticleReal>(MathConst::pi)*rr*rr;
-#else
-        // No factor is needed for Cartesian
-        amrex::ignore_unused(i_cell);
-        return 1.0_prt;
-#endif
-    };
+    amrex::MultiFab const & global_debye_length_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_debye_length, lev);
+    amrex::FArrayBox const & global_debye_length_fab = global_debye_length_mf[mfi];
+    amrex::Real const * global_debye_length_data = global_debye_length_fab.dataPtr();
 
     amrex::Gpu::DeviceVector<amrex::ParticleReal> KE_vec(n_cells, 0._prt);
     amrex::Gpu::DeviceVector<amrex::ParticleReal> px_vec(n_cells, 0._prt);
@@ -286,7 +275,6 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
     amrex::ParticleReal * const AMREX_RESTRICT ux_photons = soa_photons.m_rdata[PIdx::ux];
     amrex::ParticleReal * const AMREX_RESTRICT uy_photons = soa_photons.m_rdata[PIdx::uy];
     amrex::ParticleReal * const AMREX_RESTRICT uz_photons = soa_photons.m_rdata[PIdx::uz];
-    uint64_t * AMREX_RESTRICT idcpu_photons = soa_photons.m_idcpu;
 
     amrex::ParticleReal * const AMREX_RESTRICT w_electrons = soa_electrons.m_rdata[PIdx::w];
     amrex::ParticleReal * const AMREX_RESTRICT ux_electrons = soa_electrons.m_rdata[PIdx::ux];
@@ -305,12 +293,8 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
         {
             const int i_cell = bins_photons_ptr[ip];
 
-            // Calculate electron number density (now only the colliding species
-            // but presumably should be all electrons?)
-            amrex::ParticleReal const cell_ne = N_e_data[i_cell]/(dV*volume_factor(i_cell));
-
-            amrex::ParticleReal const cell_wpe = PhysConst::q_e*std::sqrt(cell_ne/PhysConst::m_e/PhysConst::epsilon_0);
-            amrex::ParticleReal const cell_Ewpe_J = PhysConst::hbar*cell_wpe;
+            amrex::ParticleReal const cell_global_wpe = global_debye_length_data[i_cell];
+            amrex::ParticleReal const cell_Eglobal_wpe_J = PhysConst::hbar*cell_global_wpe;
 
             amrex::ParticleReal const cell_nuei = nuei_data[i_cell];
             amrex::ParticleReal const cell_global_nuei = global_nuei_data[i_cell];
@@ -325,23 +309,13 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
 
             // compute photon energy
             amrex::ParticleReal const Ephoton_J = Algorithms::KineticEnergyPhotons(upx, upy, upz);
-            amrex::ParticleReal const global_nuIB = std::pow(cell_Ewpe_J/Ephoton_J, 2._prt)*cell_global_nuei*0.5_prt;
+            amrex::ParticleReal const global_nuIB = std::pow(cell_Eglobal_wpe_J/Ephoton_J, 2._prt)*cell_global_nuei*0.5_prt;
 
             // update photon weight based on absorption
             auto const dt_prt = static_cast<amrex::ParticleReal>(dt);
             /* amrex::ParticleReal const global_dw = -wp*std::expm1(-global_nuIB*dt_prt); // weight to be removed from photon */
             amrex::ParticleReal const global_dw = wp*std::min(global_nuIB*dt_prt, 1.0_prt); // weight to be removed from photon
             amrex::ParticleReal dw = cell_nuei/cell_global_nuei*global_dw;
-
-            if (dw < wp) {
-                // Remove weight from the photon
-                w_photons[ip] -= dw;
-            } else {
-                // set kill tag for photon if weight is too small
-                dw = wp;
-                w_photons[ip] = 0.0_prt;
-                idcpu_photons[ip] = amrex::ParticleIdCpus::Invalid;
-            }
 
             // update total energy and momentum lost
             // note that the photon upx, y, z is scaled by m_e
@@ -475,5 +449,77 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
             });
 
         }
+
+}
+
+void InverseBremsstrahlung::absorbPhotonsWithinTile (
+        amrex::Real dt, int lev, amrex::MFIter const& mfi,
+        WarpXParticleContainer & photons) const
+{
+    using namespace amrex::literals;
+
+    ParticleTileType& ptile_photons = photons.ParticlesAt(lev, mfi);
+    auto np_photons = ptile_photons.numParticles();
+
+    // Find the particles that are in each cell of this tile
+    ParticleBins bins_photons = ParticleUtils::findParticlesInEachCell(photons.Geom(lev), mfi, ptile_photons);
+
+    const auto soa_photons = ptile_photons.getParticleTileData();
+    index_type const* AMREX_RESTRICT bins_photons_ptr = bins_photons.binsPtr();
+
+    WarpX & warpx = WarpX::GetInstance();
+    amrex::MultiFab const & global_nuei_mf = *warpx.m_fields.get("global_nuei", lev);
+    amrex::FArrayBox const & global_nuei_fab = global_nuei_mf[mfi];
+    amrex::Real const * global_nuei_data = global_nuei_fab.dataPtr();
+
+    amrex::MultiFab const & global_debye_length_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_debye_length, lev);
+    amrex::FArrayBox const & global_debye_length_fab = global_debye_length_mf[mfi];
+    amrex::Real const * global_debye_length_data = global_debye_length_fab.dataPtr();
+
+    amrex::ParticleReal * const AMREX_RESTRICT w_photons = soa_photons.m_rdata[PIdx::w];
+    amrex::ParticleReal * const AMREX_RESTRICT ux_photons = soa_photons.m_rdata[PIdx::ux];
+    amrex::ParticleReal * const AMREX_RESTRICT uy_photons = soa_photons.m_rdata[PIdx::uy];
+    amrex::ParticleReal * const AMREX_RESTRICT uz_photons = soa_photons.m_rdata[PIdx::uz];
+    uint64_t * AMREX_RESTRICT idcpu_photons = soa_photons.m_idcpu;
+
+    // Loop over photons.
+    // amrex::For: iterations scatter-add into shared per-cell sums (no SIMD pragma, see issue #7097)
+    amrex::For(np_photons,
+        [=] AMREX_GPU_DEVICE (int ip) noexcept
+        {
+            const int i_cell = bins_photons_ptr[ip];
+
+            amrex::ParticleReal const cell_global_wpe = global_debye_length_data[i_cell];
+            amrex::ParticleReal const cell_Eglobal_wpe_J = PhysConst::hbar*cell_global_wpe;
+
+            amrex::ParticleReal const cell_global_nuei = global_nuei_data[i_cell];
+
+            amrex::ParticleReal const wp = w_photons[ip];
+            amrex::ParticleReal const upx = ux_photons[ip];
+            amrex::ParticleReal const upy = uy_photons[ip];
+            amrex::ParticleReal const upz = uz_photons[ip];
+
+            // adjust weight based on abosrpotion
+            // tabulate total momentum and energy absorbed
+
+            // compute photon energy
+            amrex::ParticleReal const Ephoton_J = Algorithms::KineticEnergyPhotons(upx, upy, upz);
+            amrex::ParticleReal const global_nuIB = std::pow(cell_Eglobal_wpe_J/Ephoton_J, 2._prt)*cell_global_nuei*0.5_prt;
+
+            // update photon weight based on absorption
+            auto const dt_prt = static_cast<amrex::ParticleReal>(dt);
+            /* amrex::ParticleReal const global_dw = -wp*std::expm1(-global_nuIB*dt_prt); // weight to be removed from photon */
+            amrex::ParticleReal const global_dw = wp*std::min(global_nuIB*dt_prt, 1.0_prt); // weight to be removed from photon
+
+            if (global_dw < wp) {
+                // Remove weight from the photon
+                w_photons[ip] -= global_dw;
+            } else {
+                // set kill tag for photon if weight is too small
+                w_photons[ip] = 0.0_prt;
+                idcpu_photons[ip] = amrex::ParticleIdCpus::Invalid;
+            }
+
+        });
 
 }

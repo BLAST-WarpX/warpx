@@ -49,23 +49,32 @@ public:
      * @param cur_time Current time
      * @param dt Time step size
      * @param mypc Container of species involved
-     *
      */
     void doCollisions (amrex::Real cur_time, amrex::Real dt, MultiParticleContainer* mypc) override;
 
-    /** \brief Perform inverse Bremsstrahlung within the tile
+    /** \brief Perform inverse Bremsstrahlung within the tile,
+     *         adding impulse to ions and electrons
      *
      * @param dt time step size
      * @param lev refinement lev
      * @param mfi the MFIter for the tile
      * @param photons the photons particle container
      * @param electrons the electrons particle container
-     *
      */
     void doInverseBremsstrahlungWithinTile (amrex::Real dt, int lev, amrex::MFIter const& mfi,
                                             WarpXParticleContainer& photons,
                                             WarpXParticleContainer& electrons,
                                             WarpXParticleContainer& ions) const;
+
+    /** \brief Absorbs the photons after all of the impulse has been
+     *         added to the ions and electrons
+     *
+     * @param dt time step size
+     * @param lev refinement lev
+     * @param mfi the MFIter for the tile
+     */
+    void absorbPhotonsWithinTile (amrex::Real dt, int lev, amrex::MFIter const& mfi,
+                                  WarpXParticleContainer & photons) const;
 
     [[nodiscard]] bool uses_global_debye_length () const override { return true; }
 
