@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 #
 # A single proton gyrates in a uniform, linearly ramped B_z applied to the
-# particles, with the theta-implicit scheme. By default the field is read from
-# a file written by this script (with a time-dependent scaling); with
-# --parsed it is given as an analytic expression. Both must give the same
-# trajectory, with the field evaluated at the implicit stage time.
+# particles, with the theta-implicit scheme (or, with --darwin, the
+# semi-implicit Darwin scheme). By default the field is read from a file
+# written by this script (with a time-dependent scaling); with --parsed it is
+# given as an analytic expression. Both must give the same trajectory, with
+# the field evaluated at the stage time of the velocity push.
 
 import argparse
 
@@ -19,6 +20,11 @@ parser.add_argument(
     "--parsed",
     action="store_true",
     help="Apply B_z as a parsed expression instead of a file map",
+)
+parser.add_argument(
+    "--darwin",
+    action="store_true",
+    help="Use the semi-implicit Darwin scheme instead of the theta-implicit scheme",
 )
 args = parser.parse_args()
 
@@ -104,17 +110,28 @@ grid = picmi.Cartesian1DGrid(
     lower_boundary_conditions_particles=["periodic"],
     upper_boundary_conditions_particles=["periodic"],
 )
-solver = picmi.ElectromagneticSolver(grid=grid, method="Yee")
-
-picard_solver = picmi.PicardNonlinearSolver(
-    max_iterations=5,
-    relative_tolerance=1.0e-12,
-    absolute_tolerance=0.0,
-    require_convergence=False,
-)
-evolve_scheme = picmi.ThetaImplicitEMEvolveScheme(
-    theta=0.5, nonlinear_solver=picard_solver
-)
+if args.darwin:
+    solver = picmi.ElectrostaticSolver(
+        grid=grid, method="Multigrid", required_precision=1.0e-10
+    )
+    evolve_scheme = picmi.SemiImplicitDarwinEvolveScheme(
+        linear_solver=picmi.GMRESLinearSolver(
+            relative_tolerance=1.0e-8,
+            absolute_tolerance=1.0e-12,
+            max_iterations=100,
+        ),
+    )
+else:
+    solver = picmi.ElectromagneticSolver(grid=grid, method="Yee")
+    picard_solver = picmi.PicardNonlinearSolver(
+        max_iterations=5,
+        relative_tolerance=1.0e-12,
+        absolute_tolerance=0.0,
+        require_convergence=False,
+    )
+    evolve_scheme = picmi.ThetaImplicitEMEvolveScheme(
+        theta=0.5, nonlinear_solver=picard_solver
+    )
 
 # -------------------
 # Diagnostics
