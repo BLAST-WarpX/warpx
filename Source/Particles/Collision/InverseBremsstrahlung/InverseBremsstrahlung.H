@@ -73,6 +73,7 @@ public:
      * @param dt time step size
      * @param lev refinement lev
      * @param mfi the MFIter for the tile
+     * @param photons the photons particle container
      */
     void absorbPhotonsWithinTile (amrex::Real dt, int lev, amrex::MFIter const& mfi,
                                   WarpXParticleContainer & photons) const;
