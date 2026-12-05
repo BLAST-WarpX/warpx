@@ -293,6 +293,8 @@ namespace ablastr::fields
                 amrex::IntVect const & ng = mf.nGrowVect();
                 const auto tag = amrex::MFInfo().SetTag(mf.tags()[0]);
                 amrex::MultiFab new_mf(mf.boxArray(), new_dm, mf.nComp(), ng, tag);
+                // keep the FillBoundary setting, which belongs to the MultiFab
+                new_mf.setFaceGhostSource(mf.faceGhostSource());
 
                 // copy data to new MultiFab: Only done for persistent data like E and B field, not for
                 // temporary things like currents, etc.
