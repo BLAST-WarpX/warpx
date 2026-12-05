@@ -76,19 +76,18 @@ InverseBremsstrahlung::CalculateGlobalNuei (MultiParticleContainer const * mypc)
 
     for (int lev = 0 ; lev <= finest_level ; lev++) {
 
-        std::string const global_nuei_field_name = "global_nuei";
-        if (!warpx.m_fields.has(global_nuei_field_name, lev)) {
+        if (!warpx.m_fields.has(warpx::fields::FieldType::global_nuei, lev)) {
             amrex::BoxArray const & ba = warpx.boxArray(lev);
             amrex::DistributionMapping const & dmap = warpx.DistributionMap(lev);
             const int ncomps = 1;
             const amrex::IntVect ng = amrex::IntVect::TheZeroVector();
             const bool remake = true;
             const bool redistribute_on_remake = false;
-            warpx.m_fields.alloc_init(global_nuei_field_name, lev, ba, dmap, ncomps, ng, 0.,
+            warpx.m_fields.alloc_init(warpx::fields::FieldType::global_nuei, lev, ba, dmap, ncomps, ng, 0.,
                                       remake, redistribute_on_remake);
         }
 
-        amrex::MultiFab & global_nuei_mf = *warpx.m_fields.get(global_nuei_field_name, lev);
+        amrex::MultiFab & global_nuei_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_nuei, lev);
         global_nuei_mf.setVal(amrex::Real(0.0));
 
         for (std::string & electron_name : m_electron_names) {
@@ -116,6 +115,7 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
         return;
     }
 
+    // Calculate the Coulomb collision frequency summing over all electron-ion species pairs
     CalculateGlobalNuei(mypc);
 
     WarpX & warpx = WarpX::GetInstance();
@@ -249,7 +249,7 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
     amrex::FArrayBox const & nuei_fab = nuei_mf[mfi];
     amrex::Real const * nuei_data = nuei_fab.dataPtr();
 
-    amrex::MultiFab const & global_nuei_mf = *warpx.m_fields.get("global_nuei", lev);
+    amrex::MultiFab const & global_nuei_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_nuei, lev);
     amrex::FArrayBox const & global_nuei_fab = global_nuei_mf[mfi];
     amrex::Real const * global_nuei_data = global_nuei_fab.dataPtr();
 
@@ -468,7 +468,7 @@ void InverseBremsstrahlung::absorbPhotonsWithinTile (
     index_type const* AMREX_RESTRICT bins_photons_ptr = bins_photons.binsPtr();
 
     WarpX & warpx = WarpX::GetInstance();
-    amrex::MultiFab const & global_nuei_mf = *warpx.m_fields.get("global_nuei", lev);
+    amrex::MultiFab const & global_nuei_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_nuei, lev);
     amrex::FArrayBox const & global_nuei_fab = global_nuei_mf[mfi];
     amrex::Real const * global_nuei_data = global_nuei_fab.dataPtr();
 
