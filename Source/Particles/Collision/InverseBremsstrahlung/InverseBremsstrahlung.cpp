@@ -115,6 +115,8 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
         return;
     }
 
+    mypc->GenerateGlobalPlasmaFrequency();
+
     // Calculate the Coulomb collision frequency summing over all electron-ion species pairs
     CalculateGlobalNuei(mypc);
 
@@ -186,13 +188,13 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
 
             auto *cost = WarpX::getCosts(lev);
 
-            amrex::MultiFab const & global_debye_length_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_debye_length, lev);
+            amrex::MultiFab const & global_plasma_frequency_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_plasma_frequency, lev);
 
             // Loop over all grids/tiles at this level
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
-            for (amrex::MFIter mfi(global_debye_length_mf, info); mfi.isValid(); ++mfi){
+            for (amrex::MFIter mfi(global_plasma_frequency_mf, info); mfi.isValid(); ++mfi){
                 if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers) {
                     amrex::Gpu::synchronize();
                 }
@@ -253,9 +255,9 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
     amrex::FArrayBox const & global_nuei_fab = global_nuei_mf[mfi];
     amrex::Real const * global_nuei_data = global_nuei_fab.dataPtr();
 
-    amrex::MultiFab const & global_debye_length_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_debye_length, lev);
-    amrex::FArrayBox const & global_debye_length_fab = global_debye_length_mf[mfi];
-    amrex::Real const * global_debye_length_data = global_debye_length_fab.dataPtr();
+    amrex::MultiFab const & global_plasma_frequency_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_plasma_frequency, lev);
+    amrex::FArrayBox const & global_plasma_frequency_fab = global_plasma_frequency_mf[mfi];
+    amrex::Real const * global_plasma_frequency_data = global_plasma_frequency_fab.dataPtr();
 
     amrex::Gpu::DeviceVector<amrex::ParticleReal> KE_vec(n_cells, 0._prt);
     amrex::Gpu::DeviceVector<amrex::ParticleReal> px_vec(n_cells, 0._prt);
@@ -293,7 +295,7 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
         {
             const int i_cell = bins_photons_ptr[ip];
 
-            amrex::ParticleReal const cell_global_wpe = global_debye_length_data[i_cell];
+            amrex::ParticleReal const cell_global_wpe = global_plasma_frequency_data[i_cell];
             amrex::ParticleReal const cell_Eglobal_wpe_J = PhysConst::hbar*cell_global_wpe;
 
             amrex::ParticleReal const cell_nuei = nuei_data[i_cell];
@@ -472,9 +474,9 @@ void InverseBremsstrahlung::absorbPhotonsWithinTile (
     amrex::FArrayBox const & global_nuei_fab = global_nuei_mf[mfi];
     amrex::Real const * global_nuei_data = global_nuei_fab.dataPtr();
 
-    amrex::MultiFab const & global_debye_length_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_debye_length, lev);
-    amrex::FArrayBox const & global_debye_length_fab = global_debye_length_mf[mfi];
-    amrex::Real const * global_debye_length_data = global_debye_length_fab.dataPtr();
+    amrex::MultiFab const & global_plasma_frequency_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_plasma_frequency, lev);
+    amrex::FArrayBox const & global_plasma_frequency_fab = global_plasma_frequency_mf[mfi];
+    amrex::Real const * global_plasma_frequency_data = global_plasma_frequency_fab.dataPtr();
 
     amrex::ParticleReal * const AMREX_RESTRICT w_photons = soa_photons.m_rdata[PIdx::w];
     amrex::ParticleReal * const AMREX_RESTRICT ux_photons = soa_photons.m_rdata[PIdx::ux];
@@ -489,7 +491,7 @@ void InverseBremsstrahlung::absorbPhotonsWithinTile (
         {
             const int i_cell = bins_photons_ptr[ip];
 
-            amrex::ParticleReal const cell_global_wpe = global_debye_length_data[i_cell];
+            amrex::ParticleReal const cell_global_wpe = global_plasma_frequency_data[i_cell];
             amrex::ParticleReal const cell_Eglobal_wpe_J = PhysConst::hbar*cell_global_wpe;
 
             amrex::ParticleReal const cell_global_nuei = global_nuei_data[i_cell];

@@ -96,6 +96,7 @@ namespace warpx::fields
         ECTRhofield,
         Venl,
         global_debye_length, // Plasma Debye length including all charged species
+        global_plasma_frequency, // Plasma frequency including all charged species
         global_nuei, // Coulomb collision frequency summed over all electron-ion species pairs, for inverse Bremsstrahlung
         dA_fp,   /**< Used by the Darwin solver; the change in vector potential over one step */
         effective_potential_sigma  /**< Only used with effective potential ES solver. Stores the Poisson equation dressing */

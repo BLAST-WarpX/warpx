@@ -225,7 +225,7 @@ public:
      */
     std::unique_ptr<amrex::MultiFab> GetChargeDensityOnLevel (int lev, bool local, bool finalize);
 
-    std::unique_ptr<amrex::MultiFab> GetGlobalPlasmaFrequency (int lev);
+    void GenerateGlobalPlasmaFrequency ();
     void GenerateGlobalDebyeLength ();
 
     void doFieldIonization (int lev,
