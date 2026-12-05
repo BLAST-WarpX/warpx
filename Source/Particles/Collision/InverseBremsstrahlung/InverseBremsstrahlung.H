@@ -38,6 +38,12 @@ public:
     InverseBremsstrahlung ( InverseBremsstrahlung&& )                  = delete;
     InverseBremsstrahlung& operator= ( InverseBremsstrahlung&& )       = delete;
 
+    /** \brief Calculate the global collision frequency
+     *
+     * This sums the nuei for each electron-ion species pair
+     */
+    void CalculateGlobalNuei (MultiParticleContainer const * mypc);
+
     /** \brief Perform the collisions
      *
      * @param cur_time Current time

@@ -67,10 +67,56 @@ InverseBremsstrahlung::InverseBremsstrahlung (std::string const& collision_name,
 }
 
 void
+InverseBremsstrahlung::CalculateGlobalNuei (MultiParticleContainer const * mypc)
+{
+    WarpX & warpx = WarpX::GetInstance();
+
+    auto const & electrons0 = mypc->GetParticleContainerFromName(m_electron_names[0]);
+    int const finest_level = electrons0.finestLevel();
+
+    for (int lev = 0 ; lev <= finest_level ; lev++) {
+
+        std::string const global_nuei_field_name = "global_nuei";
+        if (!warpx.m_fields.has(global_nuei_field_name, lev)) {
+            amrex::BoxArray const & ba = warpx.boxArray(lev);
+            amrex::DistributionMapping const & dmap = warpx.DistributionMap(lev);
+            const int ncomps = 1;
+            const amrex::IntVect ng = amrex::IntVect::TheZeroVector();
+            const bool remake = true;
+            const bool redistribute_on_remake = false;
+            warpx.m_fields.alloc_init(global_nuei_field_name, lev, ba, dmap, ncomps, ng, 0.,
+                                      remake, redistribute_on_remake);
+        }
+
+        amrex::MultiFab & global_nuei_mf = *warpx.m_fields.get(global_nuei_field_name, lev);
+        global_nuei_mf.setVal(amrex::Real(0.0));
+
+        for (std::string & electron_name : m_electron_names) {
+            auto & electrons = mypc->GetParticleContainerFromName(electron_name);
+
+            for (std::string & ion_name : m_ion_names) {
+                auto & ions = mypc->GetParticleContainerFromName(ion_name);
+
+                ions.CalculateNuei(global_nuei_mf, electrons, lev);
+            }
+        }
+    }
+
+}
+
+void
 InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, MultiParticleContainer* mypc)
 {
     ABLASTR_PROFILE("InverseBremsstrahlung::doCollisions()");
     using namespace amrex::literals;
+
+    if (m_photon_names.size() == 0 or
+        m_electron_names.size() == 0 or
+        m_ion_names.size() == 0) {
+        return;
+    }
+
+    CalculateGlobalNuei(mypc);
 
     WarpX & warpx = WarpX::GetInstance();
 
@@ -90,24 +136,24 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
                 auto& ions = mypc->GetParticleContainerFromName(ion_name);
 
                 // Loop over refinement levels
-                auto const flvl = photons.finestLevel();
-                for (int lev = 0; lev <= flvl; ++lev) {
+                auto const finest_level = photons.finestLevel();
+                for (int lev = 0; lev <= finest_level; ++lev) {
 
                     auto *cost = WarpX::getCosts(lev);
 
-                    std::string const field_name = "nuei";
-                    if (!warpx.m_fields.has(field_name, lev)) {
+                    std::string const nuei_field_name = "nuei";
+                    if (!warpx.m_fields.has(nuei_field_name, lev)) {
                         amrex::BoxArray const & ba = warpx.boxArray(lev);
                         amrex::DistributionMapping const & dmap = warpx.DistributionMap(lev);
                         const int ncomps = 1;
                         const amrex::IntVect ng = amrex::IntVect::TheZeroVector();
                         const bool remake = true;
                         const bool redistribute_on_remake = false;
-                        warpx.m_fields.alloc_init(field_name, lev, ba, dmap, ncomps, ng, 0.,
+                        warpx.m_fields.alloc_init(nuei_field_name, lev, ba, dmap, ncomps, ng, 0.,
                                                   remake, redistribute_on_remake);
                     }
 
-                    amrex::MultiFab & nuei_mf = *warpx.m_fields.get(field_name, lev);
+                    amrex::MultiFab & nuei_mf = *warpx.m_fields.get(nuei_field_name, lev);
                     nuei_mf.setVal(amrex::Real(0.0));
 
                     ions.CalculateNuei(nuei_mf, electrons, lev);
@@ -117,16 +163,14 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
                     for (amrex::MFIter mfi(nuei_mf, info); mfi.isValid(); ++mfi){
-                        if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers)
-                        {
+                        if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers) {
                             amrex::Gpu::synchronize();
                         }
                         auto wt = static_cast<amrex::Real>(amrex::second());
 
                         doInverseBremsstrahlungWithinTile(dt, lev, mfi, photons, electrons, ions);
 
-                        if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers)
-                        {
+                        if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers) {
                             amrex::Gpu::synchronize();
                             wt = static_cast<amrex::Real>(amrex::second()) - wt;
                             amrex::HostDevice::Atomic::Add(&(*cost)[mfi.index()], wt);
@@ -140,9 +184,9 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
 
 void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
         amrex::Real dt, int lev, amrex::MFIter const& mfi,
-        WarpXParticleContainer& photons,
-        WarpXParticleContainer& electrons,
-        WarpXParticleContainer& ions) const
+        WarpXParticleContainer & photons,
+        WarpXParticleContainer & electrons,
+        WarpXParticleContainer & ions) const
 {
     using namespace amrex::literals;
 
@@ -173,9 +217,13 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
     const amrex::ParticleReal mass_ions = ions.getMass();
 
     WarpX & warpx = WarpX::GetInstance();
-    amrex::MultiFab const & nuei = *warpx.m_fields.get("nuei", lev);
-    amrex::FArrayBox const & nuei_fab = nuei[mfi];
+    amrex::MultiFab const & nuei_mf = *warpx.m_fields.get("nuei", lev);
+    amrex::FArrayBox const & nuei_fab = nuei_mf[mfi];
     amrex::Real const * nuei_data = nuei_fab.dataPtr();
+
+    amrex::MultiFab const & global_nuei_mf = *warpx.m_fields.get("global_nuei", lev);
+    amrex::FArrayBox const & global_nuei_fab = global_nuei_mf[mfi];
+    amrex::Real const * global_nuei_data = global_nuei_fab.dataPtr();
 
     amrex::MultiFab const & N_e = *warpx.m_fields.get("N_" + electrons.getName(), lev);
     amrex::FArrayBox const & N_e_fab = N_e[mfi];
@@ -265,6 +313,7 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
             amrex::ParticleReal const cell_Ewpe_J = PhysConst::hbar*cell_wpe;
 
             amrex::ParticleReal const cell_nuei = nuei_data[i_cell];
+            amrex::ParticleReal const cell_global_nuei = global_nuei_data[i_cell];
 
             amrex::ParticleReal const wp = w_photons[ip];
             amrex::ParticleReal const upx = ux_photons[ip];
@@ -276,11 +325,13 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
 
             // compute photon energy
             amrex::ParticleReal const Ephoton_J = Algorithms::KineticEnergyPhotons(upx, upy, upz);
-            amrex::ParticleReal const nuIB = std::pow(cell_Ewpe_J/Ephoton_J, 2._prt)*cell_nuei*0.5_prt;
+            amrex::ParticleReal const global_nuIB = std::pow(cell_Ewpe_J/Ephoton_J, 2._prt)*cell_global_nuei*0.5_prt;
 
             // update photon weight based on absorption
             auto const dt_prt = static_cast<amrex::ParticleReal>(dt);
-            amrex::ParticleReal dw = wp*std::min(nuIB*dt_prt, 1.0_prt); // weight to be removed from photon
+            /* amrex::ParticleReal const global_dw = -wp*std::expm1(-global_nuIB*dt_prt); // weight to be removed from photon */
+            amrex::ParticleReal const global_dw = wp*std::min(global_nuIB*dt_prt, 1.0_prt); // weight to be removed from photon
+            amrex::ParticleReal dw = cell_nuei/cell_global_nuei*global_dw;
 
             if (dw < wp) {
                 // Remove weight from the photon
