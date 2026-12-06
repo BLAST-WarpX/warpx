@@ -293,7 +293,10 @@ struct InjectorMomentumJuttner
         // temperature: its acceptance efficiency is K_2(1/theta)/(2 theta^2),
         // which tends to zero as theta -> 0
         // (Zenitani et al. Phys. Plasmas 22, 042116, 2015, Eq. 13).
-        if (theta < 0.1_rt) {
+        // The Gaussian proposal has higher acceptance below theta ~= 0.493,
+        // where the two acceptance rates cross. At the rounded cutoff of 0.5,
+        // the Gaussian proposal accepts 48.6% of draws and Sobol accepts 50.8%.
+        if (theta < 0.5_rt) {
             // Sample kinetic energy E = gamma - 1 using a Gaussian proposal.
             // The bound (1+E)*sqrt(1+E/2) <= exp(5*E/4) sets its variance.
             amrex::Real const sigma = std::sqrt(theta / (1._rt - 1.25_rt*theta));
