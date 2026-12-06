@@ -808,6 +808,11 @@ void HybridPICModel::CalculateElectronPressure(const int lev, bool const floor_d
     ablastr::fields::ScalarField rho_fp = warpx.m_fields.get(FieldType::rho_fp, lev);
 
     // Calculate the electron pressure (and its implied temperature) using rho^{n+1}.
+    // No guard-cell exchange is needed afterwards: P_e and T_e are pointwise
+    // functions of rho, evaluated on all guard cells, and the guard cells of
+    // rho are already consistent with neighboring boxes after the deposition.
+    // The pressure boundary condition only writes guard cells outside the
+    // domain, which an exchange would not fill anyway.
     FillElectronPressureMF(
         *electron_pressure_fp,
         *electron_temperature_fp,
@@ -815,23 +820,6 @@ void HybridPICModel::CalculateElectronPressure(const int lev, bool const floor_d
         floor_density
     );
     warpx.ApplyElectronPressureBoundary(lev, PatchType::fine);
-    ablastr::utils::communication::FillBoundary(
-        *electron_pressure_fp,
-        WarpX::do_single_precision_comms,
-        warpx.Geom(lev).periodicity(),
-        true);
-
-    // The resistive-drag operator gathers T_e at particle positions (for the
-    // per-species resistivity parser), so its ghosts must be exchanged too.
-    // On the energy-equation path this happens where T_e is evolved; here on
-    // the closure path it is only needed (and paid) when the drag is active.
-    if (m_need_fluid_velocities) {
-        amrex::MultiFab & Te = *warpx.m_fields.get(
-            FieldType::hybrid_electron_temperature_fp, lev);
-        ablastr::utils::communication::FillBoundary(
-            Te, WarpX::do_single_precision_comms,
-            warpx.Geom(lev).periodicity(), true);
-    }
 }
 
 void HybridPICModel::CalculateElectronFluidVelocity () const
