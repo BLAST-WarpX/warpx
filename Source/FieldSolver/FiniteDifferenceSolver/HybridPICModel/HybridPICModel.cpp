@@ -2985,9 +2985,21 @@ void HybridPICModel::FieldPush (
     // Call FillBoundary if a collocated grid is used
     if (Bz_IndexType[0] == Ez_IndexType[0]) {
         warpx.FillBoundaryE(ng, nodal_sync);
+        for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
+            warpx.ApplyEfieldBoundary(lev, PatchType::fine, t_old + warpx.getdt(0));
+        }
     }
 
     // Push forward the B-field using Faraday's law
     warpx.EvolveB(dt, subcycling_half, t_old);
     warpx.FillBoundaryB(ng, nodal_sync);
+    // EvolveB applied the field boundary conditions before the exchange, so
+    // guard cells outside the domain that mirror guard cells of a neighboring
+    // box (e.g., where a PEC wall meets a box boundary) still hold values from
+    // before the exchange. Apply the boundary conditions again to update them.
+    // This is safe because the boundary conditions available with the hybrid
+    // solver only fill guard cells from values inside the domain.
+    for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
+        warpx.ApplyBfieldBoundary(lev, PatchType::fine, subcycling_half, t_old + dt);
+    }
 }
