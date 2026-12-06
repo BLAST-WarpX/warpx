@@ -811,8 +811,6 @@ void HybridPICModel::CalculateElectronPressure(const int lev, bool const floor_d
     // No guard-cell exchange is needed afterwards: P_e and T_e are pointwise
     // functions of rho, evaluated on all guard cells, and the guard cells of
     // rho are already consistent with neighboring boxes after the deposition.
-    // The pressure boundary condition only writes guard cells outside the
-    // domain, which an exchange would not fill anyway.
     FillElectronPressureMF(
         *electron_pressure_fp,
         *electron_temperature_fp,
