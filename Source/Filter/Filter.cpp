@@ -35,7 +35,7 @@ using namespace amrex;
  * \param ncomp Number of components on which the filter is applied.
  */
 void
-Filter::ApplyStencil (MultiFab& dstmf, const MultiFab& srcmf, const int lev, int scomp, int dcomp, int ncomp) const
+Filter::ApplyStencil (MultiFab& dstmf, const MultiFab& srcmf, const int lev, int scomp, int dcomp, int ncomp)
 {
     ABLASTR_PROFILE("Filter::ApplyStencil(MultiFab)");
     ncomp = std::min(ncomp, srcmf.nComp());
@@ -76,7 +76,7 @@ Filter::ApplyStencil (MultiFab& dstmf, const MultiFab& srcmf, const int lev, int
  */
 void
 Filter::ApplyStencil (FArrayBox& dstfab, const FArrayBox& srcfab,
-                      const Box& tbx, int scomp, int dcomp, int ncomp) const
+                      const Box& tbx, int scomp, int dcomp, int ncomp)
 {
     ABLASTR_PROFILE("Filter::ApplyStencil(FArrayBox)");
     ncomp = std::min(ncomp, srcfab.nComp());
@@ -92,7 +92,7 @@ Filter::ApplyStencil (FArrayBox& dstfab, const FArrayBox& srcfab,
 void Filter::DoFilter (const Box& tbx,
                        Array4<Real const> const& src,
                        Array4<Real      > const& dst,
-                       int scomp, int dcomp, int ncomp) const
+                       int scomp, int dcomp, int ncomp)
 {
     AMREX_D_TERM(
     amrex::Real const* AMREX_RESTRICT s0 = m_stencil_0.data();,
@@ -195,7 +195,7 @@ void Filter::DoFilter (const Box& tbx,
  * \param ncomp Number of components on which the filter is applied.
  */
 void
-Filter::ApplyStencil (amrex::MultiFab& dstmf, const amrex::MultiFab& srcmf, const int lev, int scomp, int dcomp, int ncomp) const
+Filter::ApplyStencil (amrex::MultiFab& dstmf, const amrex::MultiFab& srcmf, const int lev, int scomp, int dcomp, int ncomp)
 {
     ABLASTR_PROFILE("Filter::ApplyStencil(MultiFab)");
     ncomp = std::min(ncomp, srcmf.nComp());
@@ -249,7 +249,7 @@ Filter::ApplyStencil (amrex::MultiFab& dstmf, const amrex::MultiFab& srcmf, cons
  */
 void
 Filter::ApplyStencil (amrex::FArrayBox& dstfab, const amrex::FArrayBox& srcfab,
-                      const amrex::Box& tbx, int scomp, int dcomp, int ncomp) const
+                      const amrex::Box& tbx, int scomp, int dcomp, int ncomp)
 {
     ABLASTR_PROFILE("Filter::ApplyStencil(FArrayBox)");
     ncomp = std::min(ncomp, srcfab.nComp());
@@ -268,7 +268,7 @@ Filter::ApplyStencil (amrex::FArrayBox& dstfab, const amrex::FArrayBox& srcfab,
 void Filter::DoFilter (const Box& tbx,
                        Array4<Real const> const& tmp,
                        Array4<Real      > const& dst,
-                       int scomp, int dcomp, int ncomp) const
+                       int scomp, int dcomp, int ncomp)
 {
     const auto lo = amrex::lbound(tbx);
     const auto hi = amrex::ubound(tbx);

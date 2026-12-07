@@ -23,18 +23,18 @@ public:
     // Guard cells are handled inside this function
     void ApplyStencil (amrex::MultiFab& dstmf,
                        const amrex::MultiFab& srcmf, int lev, int scomp=0,
-                       int dcomp=0, int ncomp=10000) const;
+                       int dcomp=0, int ncomp=10000);
 
     // Apply stencil on a FabArray.
     void ApplyStencil (amrex::FArrayBox& dstfab,
                        const amrex::FArrayBox& srcfab, const amrex::Box& tbx,
-                       int scomp=0, int dcomp=0, int ncomp=10000) const;
+                       int scomp=0, int dcomp=0, int ncomp=10000);
 
     // public for cuda
     void DoFilter (const amrex::Box& tbx,
                    amrex::Array4<amrex::Real const> const& tmp,
                    amrex::Array4<amrex::Real      > const& dst,
-                   int scomp, int dcomp, int ncomp) const;
+                   int scomp, int dcomp, int ncomp);
 
     // Length of stencil in each included direction
     amrex::IntVect stencil_length_each_dir;

@@ -27,6 +27,19 @@
 #include <ablastr/coarsen/sample.H>
 #include <ablastr/utils/Communication.H>
 
+#include <AMReX_Array.H>
+#include <AMReX_Box.H>
+#include <AMReX_Geometry.H>
+#include <AMReX_GpuDevice.H>
+#include <AMReX_IndexType.H>
+#include <AMReX_IntVect.H>
+#include <AMReX_MFParallelFor.H>
+#include <AMReX_MultiFab.H>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 using namespace amrex;
 using warpx::fields::FieldType;
 
@@ -122,103 +135,214 @@ namespace
             : WarpX::field_boundary_hi[idim] == FieldBoundaryType::PEC;
     }
 
-    /** Set the components of a nodal vector MultiFab (3 components) that are
-     *  tangential to a PEC boundary to zero on the boundary nodes, including
-     *  boundary nodes in guard cells of other directions. */
-    void ZeroTangentialOnPECBoundaries (
-        amrex::MultiFab& mf, amrex::Geometry const& geom)
-    {
-        AMREX_ALWAYS_ASSERT(mf.nComp() == 3);
-        amrex::Box const domain = amrex::convert(geom.Domain(), amrex::IntVect::TheNodeVector());
-        for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-            if (geom.isPeriodic(idim)) { continue; }
-            int const normal_comp = NormalComponent(idim);
-            for (int side = 0; side < 2; ++side) {
-                if (!IsPEC(idim, side)) { continue; }
-                int const bnd = (side == 0) ? domain.smallEnd(idim) : domain.bigEnd(idim);
-#ifdef AMREX_USE_OMP
-#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
-#endif
-                for (amrex::MFIter mfi(mf); mfi.isValid(); ++mfi) {
-                    amrex::Box wall = mfi.fabbox();
-                    if (bnd < wall.smallEnd(idim) || wall.bigEnd(idim) < bnd) { continue; }
-                    wall.setSmall(idim, bnd);
-                    wall.setBig(idim, bnd);
-                    amrex::Array4<amrex::Real> const& arr = mf.array(mfi);
-                    amrex::ParallelFor(wall, [=] AMREX_GPU_DEVICE (int i, int j, int k) {
-                        for (int n = 0; n < 3; ++n) {
-                            if (n != normal_comp) { arr(i, j, k, n) = 0._rt; }
-                        }
-                    });
-                }
-            }
-        }
-    }
+    /** Largest hybrid_pic_model.hall_filter_npass_each_dir supported by
+     *  HallFilterStencil. */
+    constexpr int hall_filter_max_npass = HybridPICModel::hall_filter_max_npass;
 
-    /** Fill the guard nodes of a nodal vector MultiFab (3 components) that lie
-     *  outside the domain in non-periodic directions, so that the binomial
-     *  filter applied afterwards is a symmetric operator.
-     *  At PEC boundaries the extension has the mirror symmetry of the electric
-     *  field (and of J_e and J_e x B): about the boundary node, the normal
-     *  component is even and the tangential components are odd and set to
+    /** Binomial filter of the Hall term, for nodal vector fields with 3
+     *  components. It equals npass[d] passes of the 1-2-1 filter in each
+     *  direction d, applied in one kernel to all 3 components.
+     *  A node outside the domain in a non-periodic direction is read as the
+     *  mirror image of a node inside it, which makes the filter a symmetric
+     *  operator. At PEC boundaries the extension has the mirror symmetry of
+     *  the electric field (and of J_e and J_e x B): about the boundary node,
+     *  the normal component is even and the tangential components are odd and
      *  zero on the boundary, like the tangential E on a PEC boundary. At other
      *  boundaries the extension mirrors about the point half a cell beyond the
      *  boundary node, f(lo - m) = f(lo + m - 1), which makes the filter equal
      *  repeated 1-2-1 passes with no flux across the boundary. */
-    void ReflectGuardNodesAtDomainBoundaries (
-        amrex::MultiFab& mf, amrex::Geometry const& geom)
+    struct HallFilterStencil
     {
-        AMREX_ALWAYS_ASSERT(mf.nComp() == 3);
-        ZeroTangentialOnPECBoundaries(mf, geom);
-        amrex::Box const domain = amrex::convert(geom.Domain(), amrex::IntVect::TheNodeVector());
-        // One direction at a time, so that corner guard nodes are mirrored
-        // from guard nodes already filled in the previous directions.
-        for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-            if (geom.isPeriodic(idim)) { continue; }
-            int const normal_comp = NormalComponent(idim);
-            for (int side = 0; side < 2; ++side) {
-                int const bnd = (side == 0) ? domain.smallEnd(idim) : domain.bigEnd(idim);
-                bool const pec = IsPEC(idim, side);
-                // Guard node i takes the value at node mirror - i
-                int const mirror = pec ? 2*bnd : ((side == 0) ? 2*bnd - 1 : 2*bnd + 1);
-#ifdef AMREX_USE_OMP
-#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
-#endif
-                for (amrex::MFIter mfi(mf); mfi.isValid(); ++mfi) {
-                    amrex::Box bx = mfi.fabbox();
-                    if (side == 0) {
-                        bx.setBig(idim, std::min(bx.bigEnd(idim), bnd - 1));
-                    } else {
-                        bx.setSmall(idim, std::max(bx.smallEnd(idim), bnd + 1));
+        // All arrays are indexed by the direction of the array index (i, j, k);
+        // directions beyond AMREX_SPACEDIM have npass 0 and no boundaries.
+        amrex::GpuArray<int, 3> npass;
+        // Filter weight of the node at offset m: weight[d][|m|]
+        amrex::GpuArray<amrex::GpuArray<amrex::Real, hall_filter_max_npass + 1>, 3> weight;
+        // Boundary nodes of the domain; the extreme int values in periodic directions
+        amrex::GpuArray<int, 3> lo, hi;
+        // A node p below lo (above hi) is the mirror image of node mirror_lo - p (mirror_hi - p)
+        amrex::GpuArray<int, 3> mirror_lo, mirror_hi;
+        amrex::GpuArray<int, 3> pec_lo, pec_hi;
+        // Vector component normal to the boundaries of each direction (-1 for none)
+        amrex::GpuArray<int, 3> normal;
+
+        /** Map the node index p in direction d into the domain and return the
+         *  factor (1, -1 or 0) of the vector components tangential to the
+         *  boundaries of direction d. */
+        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        amrex::Real MapNode (int d, int& p) const noexcept
+        {
+            if (p < lo[d]) {
+                p = mirror_lo[d] - p;
+                return pec_lo[d] ? -1._rt : 1._rt;
+            }
+            if (p > hi[d]) {
+                p = mirror_hi[d] - p;
+                return pec_hi[d] ? -1._rt : 1._rt;
+            }
+            if ((p == lo[d] && pec_lo[d]) || (p == hi[d] && pec_hi[d])) { return 0._rt; }
+            return 1._rt;
+        }
+
+        /** Factor of component n from the tangential factor t of direction d. */
+        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        amrex::Real ComponentFactor (int d, int n, amrex::Real t) const noexcept
+        {
+            return (n == normal[d]) ? 1._rt : t;
+        }
+
+        /** Whether node (i, j, k) lies inside the domain or in guard nodes of
+         *  periodic directions. */
+        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        bool InDomain (int i, int j, int k) const noexcept
+        {
+            return lo[0] <= i && i <= hi[0] && lo[1] <= j && j <= hi[1] && lo[2] <= k && k <= hi[2];
+        }
+
+        /** Zero the components of v tangential to a PEC boundary when node
+         *  (i, j, k), inside the domain, lies on that boundary. */
+        AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        void ZeroTangentialOnPEC (int i, int j, int k, amrex::Real (&v)[3]) const noexcept
+        {
+            int const idx[3] = {i, j, k};
+            for (int d = 0; d < 3; ++d) {
+                int p = idx[d];
+                amrex::Real const t = MapNode(d, p);
+                for (int n = 0; n < 3; ++n) { v[n] *= ComponentFactor(d, n, t); }
+            }
+        }
+
+        /** Number of passes in direction d. N > 0: N passes in every
+         *  direction, known at compile time; N == 0: from npass. */
+        template <int N>
+        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        int NumPasses (int d) const noexcept
+        {
+            if (d >= AMREX_SPACEDIM) { return 0; }
+            if constexpr (N > 0) { return N; }
+            else { return npass[d]; }
+        }
+
+        /** Filter weight of the node at offset m in direction d. */
+        template <int N>
+        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        amrex::Real Weight (int d, int m) const noexcept
+        {
+            int const am = (m < 0) ? -m : m;
+            if (d >= AMREX_SPACEDIM) { return 1._rt; }
+            if constexpr (N == 1) { return (am == 0) ? 0.5_rt : 0.25_rt; }
+            else if constexpr (N == 2) { return (am == 0) ? 0.375_rt : ((am == 1) ? 0.25_rt : 0.0625_rt); }
+            else { return weight[d][am]; }
+        }
+
+        /** out = (S src)(i, j, k), summing the rows direction by direction, so
+         *  that each node of the stencil is read once per component. With
+         *  mirror, nodes outside the domain are read as mirror images. */
+        template <int N, bool mirror>
+        AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        void Sum (amrex::Array4<amrex::Real const> const& src, int i, int j, int k,
+                  amrex::Real (&out)[3]) const noexcept
+        {
+            int const n0 = NumPasses<N>(0);
+            int const n1 = NumPasses<N>(1);
+            int const n2 = NumPasses<N>(2);
+            for (int n = 0; n < 3; ++n) { out[n] = 0._rt; }
+            for (int mk = -n2; mk <= n2; ++mk) {
+                int kk = k + mk;
+                amrex::Real tk = 1._rt;
+                if constexpr (mirror) { tk = MapNode(2, kk); }
+                amrex::Real sk[3] = {0._rt, 0._rt, 0._rt};
+                for (int mj = -n1; mj <= n1; ++mj) {
+                    int jj = j + mj;
+                    amrex::Real tj = 1._rt;
+                    if constexpr (mirror) { tj = MapNode(1, jj); }
+                    amrex::Real sj[3] = {0._rt, 0._rt, 0._rt};
+                    for (int mi = -n0; mi <= n0; ++mi) {
+                        int ii = i + mi;
+                        amrex::Real const wi = Weight<N>(0, mi);
+                        if constexpr (mirror) {
+                            amrex::Real const ti = MapNode(0, ii);
+                            for (int n = 0; n < 3; ++n) {
+                                sj[n] += wi * ComponentFactor(0, n, ti) * src(ii, jj, kk, n);
+                            }
+                        } else {
+                            for (int n = 0; n < 3; ++n) { sj[n] += wi * src(ii, jj, kk, n); }
+                        }
                     }
-                    if (!bx.ok()) { continue; }
-                    amrex::Array4<amrex::Real> const& arr = mf.array(mfi);
-                    amrex::ParallelFor(bx, 3,
-                        [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) {
-                            int ii = i, jj = j, kk = k;
-                            if (idim == 0) { ii = mirror - i; }
-                            else if (idim == 1) { jj = mirror - j; }
-                            else { kk = mirror - k; }
-                            amrex::Real const sign = (pec && n != normal_comp) ? -1._rt : 1._rt;
-                            if (arr.contains(ii, jj, kk)) { arr(i, j, k, n) = sign * arr(ii, jj, kk, n); }
-                        });
+                    amrex::Real const wj = Weight<N>(1, mj);
+                    for (int n = 0; n < 3; ++n) {
+                        sk[n] += (mirror ? wj * ComponentFactor(1, n, tj) : wj) * sj[n];
+                    }
+                }
+                amrex::Real const wk = Weight<N>(2, mk);
+                for (int n = 0; n < 3; ++n) {
+                    out[n] += (mirror ? wk * ComponentFactor(2, n, tk) : wk) * sk[n];
                 }
             }
         }
-    }
 
-    /** Apply the Hall-term filter to the nodal MultiFab src, writing the valid
-     *  nodes and guard nodes of dst. src needs as many more guard nodes than
-     *  dst as the filter stencil reaches; they are filled here. */
-    void ApplyHallFilter (
-        BilinearFilter const& filter, amrex::MultiFab& dst, amrex::MultiFab& src,
-        amrex::Geometry const& geom, int lev)
+        /** out = (S src)(i, j, k); see Sum. */
+        template <int N>
+        AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        void Apply (amrex::Array4<amrex::Real const> const& src, int i, int j, int k,
+                    amrex::Real (&out)[3]) const noexcept
+        {
+            int const n0 = NumPasses<N>(0);
+            int const n1 = NumPasses<N>(1);
+            int const n2 = NumPasses<N>(2);
+            // Most nodes are far enough from the boundaries to skip the mirror
+            // images (strict inequalities, so the stencil does not reach a
+            // boundary node either)
+            bool const interior = lo[0] < i - n0 && i + n0 < hi[0]
+                && lo[1] < j - n1 && j + n1 < hi[1]
+                && lo[2] < k - n2 && k + n2 < hi[2];
+            if (interior) {
+                Sum<N, false>(src, i, j, k, out);
+            } else {
+                Sum<N, true>(src, i, j, k, out);
+            }
+        }
+    };
+
+    /** Set up the Hall-term filter for the given number of 1-2-1 passes in
+     *  each direction and the domain boundaries of geom. */
+    HallFilterStencil MakeHallFilterStencil (
+        amrex::IntVect const& npass, amrex::Geometry const& geom)
     {
-        AMREX_ALWAYS_ASSERT(src.nGrowVect().allGE(dst.nGrowVect() + filter.stencil_length_each_dir - 1));
-        ablastr::utils::communication::FillBoundary(
-            src, src.nGrowVect(), WarpX::do_single_precision_comms, geom.periodicity());
-        ReflectGuardNodesAtDomainBoundaries(src, geom);
-        filter.ApplyStencil(dst, src, lev);
+        HallFilterStencil s{};
+        amrex::Box const domain = amrex::convert(geom.Domain(), amrex::IntVect::TheNodeVector());
+        for (int d = 0; d < 3; ++d) {
+            s.npass[d] = 0;
+            s.lo[d] = std::numeric_limits<int>::lowest();
+            s.hi[d] = std::numeric_limits<int>::max();
+            s.mirror_lo[d] = 0;
+            s.mirror_hi[d] = 0;
+            s.pec_lo[d] = 0;
+            s.pec_hi[d] = 0;
+            s.normal[d] = -1;
+            for (auto& w : s.weight[d]) { w = 0._rt; }
+            s.weight[d][0] = 1._rt;
+        }
+        for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+            int const n = npass[d];
+            AMREX_ALWAYS_ASSERT(0 <= n && n <= hall_filter_max_npass);
+            s.npass[d] = n;
+            // n passes of the 1-2-1 filter: weight C(2n, n + m) / 4^n at offset m
+            amrex::Real c = 1._rt;
+            for (int m = -n; m <= n; ++m) {
+                if (m >= 0) { s.weight[d][m] = std::ldexp(c, -2*n); }
+                c = c * static_cast<amrex::Real>(n - m) / static_cast<amrex::Real>(n + m + 1);
+            }
+            s.normal[d] = NormalComponent(d);
+            if (geom.isPeriodic(d)) { continue; }
+            s.lo[d] = domain.smallEnd(d);
+            s.hi[d] = domain.bigEnd(d);
+            s.pec_lo[d] = IsPEC(d, 0) ? 1 : 0;
+            s.pec_hi[d] = IsPEC(d, 1) ? 1 : 0;
+            s.mirror_lo[d] = s.pec_lo[d] ? 2*s.lo[d] : 2*s.lo[d] - 1;
+            s.mirror_hi[d] = s.pec_hi[d] ? 2*s.hi[d] : 2*s.hi[d] + 1;
+        }
+        return s;
     }
 
     /** Calculate the filtered Hall term E_Hall = S[(S J_e) x B / rho] on the
@@ -229,7 +353,8 @@ namespace
      *  rho before the outer filter averages E itself, so near a plasma-vacuum
      *  edge the filter does not spread the numerator into low-density cells.
      *  The whistler frequency is reduced by S(k)^2 at short wavelengths, which
-     *  relaxes the explicit limit on the B substeps. */
+     *  relaxes the explicit limit on the B substeps.
+     *  Each of the three kernels below is launched once for all boxes. */
     void CalculateFilteredHallTerm (
         amrex::MultiFab& E_hall_nodal_mf,
         ablastr::fields::VectorField const& Jfield,
@@ -239,7 +364,7 @@ namespace
         bool include_external_fields,
         amrex::MultiFab const& rhofield, amrex::Real rho_floor,
         HybridPICModel const* hybrid_model,
-        amrex::Geometry const& geom, int lev)
+        amrex::Geometry const& geom)
     {
         using ablastr::coarsen::sample::Interp;
 
@@ -252,8 +377,16 @@ namespace
         amrex::GpuArray<int, 3> const& nodal = {1, 1, 1};
         amrex::GpuArray<int, 3> const& coarsen = {1, 1, 1};
 
-        BilinearFilter const& filter = hybrid_model->m_hall_filter;
-        amrex::IntVect const npass = filter.stencil_length_each_dir - 1;
+        amrex::IntVect const& npass = hybrid_model->m_hall_filter_npass;
+        HallFilterStencil const stencil = MakeHallFilterStencil(npass, geom);
+        // The kernels are compiled with fixed loop bounds for the common case
+        // of 1 or 2 passes in every direction (0: bounds set at run time).
+        int uniform_npass = npass[0];
+        for (int idim = 1; idim < AMREX_SPACEDIM; ++idim) {
+            if (npass[idim] != npass[0]) { uniform_npass = 0; }
+        }
+        if (uniform_npass > 2) { uniform_npass = 0; }
+
         // (S J_e) x B / rho is needed on npass guard layers beyond those of
         // E_hall. Computing it there locally, from a J_e exchanged one filter
         // width deeper, saves a guard-cell exchange. This needs B consistent
@@ -282,87 +415,94 @@ namespace
         amrex::BoxArray const& ba = E_hall_nodal_mf.boxArray();
         amrex::DistributionMapping const& dm = E_hall_nodal_mf.DistributionMap();
         amrex::MultiFab Je_mf(ba, dm, 3, local_h ? ng_h + npass : ng_h);
-        amrex::MultiFab SJe_mf(ba, dm, 3, local_h ? ng_h : amrex::IntVect(0));
         amrex::MultiFab h_mf(ba, dm, 3, ng_h);
 
         // J_e = J - J_i on the valid nodes
-#ifdef AMREX_USE_OMP
-#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
-#endif
-        for (amrex::MFIter mfi(Je_mf, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
-            amrex::Array4<amrex::Real> const& Je = Je_mf.array(mfi);
-            amrex::Array4<amrex::Real const> const& Jx = Jfield[0]->const_array(mfi);
-            amrex::Array4<amrex::Real const> const& Jy = Jfield[1]->const_array(mfi);
-            amrex::Array4<amrex::Real const> const& Jz = Jfield[2]->const_array(mfi);
-            amrex::Array4<amrex::Real const> const& Jix = Jifield[0]->const_array(mfi);
-            amrex::Array4<amrex::Real const> const& Jiy = Jifield[1]->const_array(mfi);
-            amrex::Array4<amrex::Real const> const& Jiz = Jifield[2]->const_array(mfi);
-
-            amrex::ParallelFor(mfi.tilebox(), [=] AMREX_GPU_DEVICE (int i, int j, int k){
-                Je(i, j, k, 0) = Interp(Jx, Jx_stag, nodal, coarsen, i, j, k, 0)
-                    - Interp(Jix, Jx_stag, nodal, coarsen, i, j, k, 0);
-                Je(i, j, k, 1) = Interp(Jy, Jy_stag, nodal, coarsen, i, j, k, 0)
-                    - Interp(Jiy, Jy_stag, nodal, coarsen, i, j, k, 0);
-                Je(i, j, k, 2) = Interp(Jz, Jz_stag, nodal, coarsen, i, j, k, 0)
-                    - Interp(Jiz, Jz_stag, nodal, coarsen, i, j, k, 0);
-            });
+        {
+            auto const& Je = Je_mf.arrays();
+            auto const& Jx = Jfield[0]->const_arrays();
+            auto const& Jy = Jfield[1]->const_arrays();
+            auto const& Jz = Jfield[2]->const_arrays();
+            auto const& Jix = Jifield[0]->const_arrays();
+            auto const& Jiy = Jifield[1]->const_arrays();
+            auto const& Jiz = Jifield[2]->const_arrays();
+            amrex::ParallelFor(Je_mf, amrex::IntVect(0),
+                [=] AMREX_GPU_DEVICE (int b, int i, int j, int k) {
+                    Je[b](i, j, k, 0) = Interp(Jx[b], Jx_stag, nodal, coarsen, i, j, k, 0)
+                        - Interp(Jix[b], Jx_stag, nodal, coarsen, i, j, k, 0);
+                    Je[b](i, j, k, 1) = Interp(Jy[b], Jy_stag, nodal, coarsen, i, j, k, 0)
+                        - Interp(Jiy[b], Jy_stag, nodal, coarsen, i, j, k, 0);
+                    Je[b](i, j, k, 2) = Interp(Jz[b], Jz_stag, nodal, coarsen, i, j, k, 0)
+                        - Interp(Jiz[b], Jz_stag, nodal, coarsen, i, j, k, 0);
+                });
         }
+        ablastr::utils::communication::FillBoundary(
+            Je_mf, Je_mf.nGrowVect(), WarpX::do_single_precision_comms, geom.periodicity());
 
-        ApplyHallFilter(filter, SJe_mf, Je_mf, geom, lev);
-        // The filtered tangential components are zero on PEC boundaries up to
-        // round-off; make them exactly zero, so that (S J_e) x B there does
-        // not depend on B outside the domain.
-        ZeroTangentialOnPECBoundaries(SJe_mf, geom);
-
-        // (S J_e) x B / rho on the valid nodes, or, with local_h, also on the
-        // guard nodes inside the domain
-        amrex::Box const domain = amrex::convert(geom.Domain(), amrex::IntVect::TheNodeVector());
-#ifdef AMREX_USE_OMP
-#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
-#endif
-        for (amrex::MFIter mfi(h_mf, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
-            amrex::Array4<amrex::Real> const& h = h_mf.array(mfi);
-            amrex::Array4<amrex::Real const> const& SJe = SJe_mf.const_array(mfi);
-            amrex::Array4<amrex::Real const> const& rho = rhofield.const_array(mfi);
-            amrex::Array4<amrex::Real const> const& Bx = Bfield[0]->const_array(mfi);
-            amrex::Array4<amrex::Real const> const& By = Bfield[1]->const_array(mfi);
-            amrex::Array4<amrex::Real const> const& Bz = Bfield[2]->const_array(mfi);
-            amrex::Array4<amrex::Real const> Bx_ext, By_ext, Bz_ext;
+        // h = (S J_e) x B / rho on the valid nodes, or, with local_h, also on
+        // the guard nodes inside the domain
+        {
+            auto const& h = h_mf.arrays();
+            auto const& Je = Je_mf.const_arrays();
+            auto const& rho = rhofield.const_arrays();
+            auto const& Bx = Bfield[0]->const_arrays();
+            auto const& By = Bfield[1]->const_arrays();
+            auto const& Bz = Bfield[2]->const_arrays();
+            amrex::MultiArray4<amrex::Real const> Bx_ext, By_ext, Bz_ext;
             if (include_external_fields) {
-                Bx_ext = Bfield_external[0]->const_array(mfi);
-                By_ext = Bfield_external[1]->const_array(mfi);
-                Bz_ext = Bfield_external[2]->const_array(mfi);
+                Bx_ext = Bfield_external[0]->const_arrays();
+                By_ext = Bfield_external[1]->const_arrays();
+                Bz_ext = Bfield_external[2]->const_arrays();
             }
+            amrex::IntVect const ng_kernel = local_h ? ng_h : amrex::IntVect(0);
+            amrex::AnyCTO(amrex::TypeList<amrex::CompileTimeOptions<0, 1, 2>>{}, {uniform_npass},
+                [&](auto cto_func) { amrex::ParallelFor(h_mf, ng_kernel, cto_func); },
+                [=] AMREX_GPU_DEVICE (int b, int i, int j, int k, auto N_control) {
+                    constexpr int N = decltype(N_control)::value;
+                    if (!stencil.InDomain(i, j, k)) { return; }
+                    amrex::Real SJe[3];
+                    stencil.Apply<N>(Je[b], i, j, k, SJe);
+                    // The filtered tangential components are zero on PEC
+                    // boundaries up to round-off; make them exactly zero, so
+                    // that (S J_e) x B there does not depend on B outside the
+                    // domain.
+                    stencil.ZeroTangentialOnPEC(i, j, k, SJe);
 
-            amrex::Box bx = mfi.tilebox(h_mf.ixType().toIntVect(), local_h ? ng_h : amrex::IntVect(0));
-            for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-                if (!geom.isPeriodic(idim)) {
-                    bx.setSmall(idim, std::max(bx.smallEnd(idim), domain.smallEnd(idim)));
-                    bx.setBig(idim, std::min(bx.bigEnd(idim), domain.bigEnd(idim)));
-                }
-            }
-            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k){
-                auto Bx_interp = Interp(Bx, Bx_stag, nodal, coarsen, i, j, k, 0);
-                auto By_interp = Interp(By, By_stag, nodal, coarsen, i, j, k, 0);
-                auto Bz_interp = Interp(Bz, Bz_stag, nodal, coarsen, i, j, k, 0);
-                if (include_external_fields) {
-                    Bx_interp += Interp(Bx_ext, Bx_stag, nodal, coarsen, i, j, k, 0);
-                    By_interp += Interp(By_ext, By_stag, nodal, coarsen, i, j, k, 0);
-                    Bz_interp += Interp(Bz_ext, Bz_stag, nodal, coarsen, i, j, k, 0);
-                }
-                amrex::Real const inv_rho = 1._rt / std::max(rho(i, j, k), rho_floor);
-                h(i, j, k, 0) = (SJe(i, j, k, 1) * Bz_interp - SJe(i, j, k, 2) * By_interp) * inv_rho;
-                h(i, j, k, 1) = (SJe(i, j, k, 2) * Bx_interp - SJe(i, j, k, 0) * Bz_interp) * inv_rho;
-                h(i, j, k, 2) = (SJe(i, j, k, 0) * By_interp - SJe(i, j, k, 1) * Bx_interp) * inv_rho;
-            });
+                    auto Bx_interp = Interp(Bx[b], Bx_stag, nodal, coarsen, i, j, k, 0);
+                    auto By_interp = Interp(By[b], By_stag, nodal, coarsen, i, j, k, 0);
+                    auto Bz_interp = Interp(Bz[b], Bz_stag, nodal, coarsen, i, j, k, 0);
+                    if (include_external_fields) {
+                        Bx_interp += Interp(Bx_ext[b], Bx_stag, nodal, coarsen, i, j, k, 0);
+                        By_interp += Interp(By_ext[b], By_stag, nodal, coarsen, i, j, k, 0);
+                        Bz_interp += Interp(Bz_ext[b], Bz_stag, nodal, coarsen, i, j, k, 0);
+                    }
+                    amrex::Real const inv_rho = 1._rt / std::max(rho[b](i, j, k), rho_floor);
+                    h[b](i, j, k, 0) = (SJe[1] * Bz_interp - SJe[2] * By_interp) * inv_rho;
+                    h[b](i, j, k, 1) = (SJe[2] * Bx_interp - SJe[0] * Bz_interp) * inv_rho;
+                    h[b](i, j, k, 2) = (SJe[0] * By_interp - SJe[1] * Bx_interp) * inv_rho;
+                });
+        }
+        if (!local_h) {
+            ablastr::utils::communication::FillBoundary(
+                h_mf, h_mf.nGrowVect(), WarpX::do_single_precision_comms, geom.periodicity());
         }
 
-        if (local_h) {
-            ReflectGuardNodesAtDomainBoundaries(h_mf, geom);
-            filter.ApplyStencil(E_hall_nodal_mf, h_mf, lev);
-        } else {
-            ApplyHallFilter(filter, E_hall_nodal_mf, h_mf, geom, lev);
+        // E_Hall = S h on the valid and guard nodes of E_hall_nodal_mf
+        {
+            auto const& E_hall = E_hall_nodal_mf.arrays();
+            auto const& h = h_mf.const_arrays();
+            amrex::IntVect const ng_kernel = E_hall_nodal_mf.nGrowVect();
+            amrex::AnyCTO(amrex::TypeList<amrex::CompileTimeOptions<0, 1, 2>>{}, {uniform_npass},
+                [&](auto cto_func) { amrex::ParallelFor(E_hall_nodal_mf, ng_kernel, cto_func); },
+                [=] AMREX_GPU_DEVICE (int b, int i, int j, int k, auto N_control) {
+                    constexpr int N = decltype(N_control)::value;
+                    amrex::Real Sh[3];
+                    stencil.Apply<N>(h[b], i, j, k, Sh);
+                    for (int n = 0; n < 3; ++n) { E_hall[b](i, j, k, n) = Sh[n]; }
+                });
         }
+        // Je_mf and h_mf are freed on return
+        amrex::Gpu::streamSynchronize();
     }
 }
 #endif
@@ -1385,7 +1525,7 @@ void FiniteDifferenceSolver::HybridPICSolveECartesian (
     if (hybrid_model->m_use_hall_filter) {
         CalculateFilteredHallTerm(
             enE_nodal_mf, Jfield, Jifield, Bfield, Bfield_external,
-            include_external_fields, rhofield, rho_floor, hybrid_model, geom, lev);
+            include_external_fields, rhofield, rho_floor, hybrid_model, geom);
     } else {
         // Loop through the grids, and over the tiles within each grid for the
         // initial, nodal calculation of E

@@ -21,7 +21,6 @@
 #include "Utils/WarpXAlgorithmSelection.H"
 
 #include "FieldSolver/FiniteDifferenceSolver/FiniteDifferenceSolver.H"
-#include "Filter/BilinearFilter.H"
 #include "Utils/Parser/ParserUtils.H"
 #include "Utils/WarpXConst.H"
 
@@ -483,9 +482,12 @@ public:
 
     bool m_holmstrom_vacuum_region = false;
 
-    /** Binomial filter applied to the electron current and to J_e x B in the
-     *  Hall term (see hybrid_pic_model.hall_filter_npass_each_dir). */
-    BilinearFilter m_hall_filter;
+    /** Number of 1-2-1 passes, in each direction, of the binomial filter
+     *  applied to the electron current and to J_e x B in the Hall term (see
+     *  hybrid_pic_model.hall_filter_npass_each_dir). */
+    amrex::IntVect m_hall_filter_npass = amrex::IntVect(0);
+    /** Largest supported number of Hall-term filter passes per direction. */
+    static constexpr int hall_filter_max_npass = 8;
     /** Whether the Hall-term filter has at least one pass in some direction. */
     bool m_use_hall_filter = false;
 

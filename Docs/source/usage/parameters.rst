@@ -4409,7 +4409,7 @@ Maxwell solver: kinetic-fluid hybrid
     on the nodes at :pp:param:`hybrid_pic_model.n_floor`, independent of
     :pp:param:`hybrid_pic_model.vacuum_seam_switch_mode`, which then only affects the other terms. At PEC boundaries the filter
     uses the mirror symmetry of the electric field; at other non-periodic boundaries it does not mix values across
-    the boundary. Only supported in Cartesian geometry.
+    the boundary. Only supported in Cartesian geometry, with at most 8 passes in each direction.
 
 .. pp:param:: hybrid_pic_model.add_external_fields
     :type: ``bool``

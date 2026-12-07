@@ -73,9 +73,11 @@ void HybridPICModel::ReadParameters ()
     utils::parser::queryArrWithParser(
         pp_hybrid, "hall_filter_npass_each_dir", hall_filter_npass, 0, AMREX_SPACEDIM);
     for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(hall_filter_npass[idim] >= 0,
-            "hybrid_pic_model.hall_filter_npass_each_dir must be non-negative.");
-        m_hall_filter.npass_each_dir[idim] = static_cast<unsigned int>(hall_filter_npass[idim]);
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            hall_filter_npass[idim] >= 0 && hall_filter_npass[idim] <= hall_filter_max_npass,
+            "hybrid_pic_model.hall_filter_npass_each_dir must be between 0 and "
+            + std::to_string(hall_filter_max_npass) + ".");
+        m_hall_filter_npass[idim] = hall_filter_npass[idim];
         m_use_hall_filter = m_use_hall_filter || (hall_filter_npass[idim] > 0);
     }
     if (m_use_hall_filter) {
@@ -83,7 +85,6 @@ void HybridPICModel::ReadParameters ()
         WARPX_ABORT_WITH_MESSAGE(
             "hybrid_pic_model.hall_filter_npass_each_dir is only implemented in Cartesian geometry.");
 #endif
-        m_hall_filter.ComputeStencils();
     }
 
     // edge | node | cell (see VacuumSeamSwitchMode); an unknown value aborts
