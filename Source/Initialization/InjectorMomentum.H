@@ -300,15 +300,17 @@ struct InjectorMomentumJuttner
             // Sample kinetic energy E = gamma - 1 using a Gaussian proposal.
             // The bound (1+E)*sqrt(1+E/2) <= exp(5*E/4) sets its variance.
             amrex::Real const sigma = std::sqrt(theta / (1._rt - 1.25_rt*theta));
-            amrex::Real energy, scale, acceptance;
-            do {
+            amrex::Real energy, scale;
+            bool rejected = true;
+            while (rejected) {
                 u[0] = amrex::RandomNormal(0._rt, sigma, engine);
                 u[1] = amrex::RandomNormal(0._rt, sigma, engine);
                 u[2] = amrex::RandomNormal(0._rt, sigma, engine);
                 energy = 0.5_rt * (u[0]*u[0] + u[1]*u[1] + u[2]*u[2]);
                 scale = std::sqrt(1._rt + 0.5_rt*energy);
-                acceptance = (1._rt + energy) * scale * std::exp(-1.25_rt*energy);
-            } while (amrex::Random(engine) >= acceptance);
+                amrex::Real const acceptance = (1._rt + energy) * scale * std::exp(-1.25_rt*energy);
+                rejected = amrex::Random(engine) >= acceptance;
+            }
 
             // Keep the isotropic direction and set |u|^2 = E*(2+E).
             gamma = 1._rt + energy;
