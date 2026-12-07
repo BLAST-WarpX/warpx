@@ -50,15 +50,16 @@ def check_restart(filename, tolerance=1e-12):
     )
 
     # Separate grid fields from particle fields. Particle fields use the
-    # species name as field type; grid fields use 'boxlib'.
-    particle_species = set()
-    grid_fields = []
-    for field in ds_benchmark.field_list:
-        ftype, fname = field
-        if ftype == "boxlib":
-            grid_fields.append(field)
-        elif ftype != "all":
-            particle_species.add(ftype)
+    # species name as field type; yt's particle unions (e.g. "all", "nbody")
+    # duplicate them. A species can be listed without any particle data.
+    # (field_list builds the index, which also defines the unions.)
+    field_list = ds_benchmark.field_list
+    species_types = set(ds_benchmark.particle_types_raw)
+    union_types = set(getattr(ds_benchmark, "particle_unions", {})) | {"all"}
+    particle_species = {ftype for ftype, _ in field_list if ftype in species_types}
+    grid_fields = [
+        field for field in field_list if field[0] not in species_types | union_types
+    ]
 
     print(f"\ntolerance = {tolerance}")
     print()
@@ -77,7 +78,7 @@ def check_restart(filename, tolerance=1e-12):
     # Redistribute() after checkpoint-restart may reorder particles across
     # tiles/ranks. The (cpu, id) pair is the unique particle key in AMReX.
     for species in sorted(particle_species):
-        species_fields = [f for f in ds_benchmark.field_list if f[0] == species]
+        species_fields = [f for f in field_list if f[0] == species]
 
         id_r = np.atleast_1d(ad_restart[(species, "particle_id")].squeeze().v)
         id_b = np.atleast_1d(ad_benchmark[(species, "particle_id")].squeeze().v)
@@ -86,6 +87,17 @@ def check_restart(filename, tolerance=1e-12):
 
         sort_r = np.lexsort((id_r, cpu_r))
         sort_b = np.lexsort((id_b, cpu_b))
+
+        # Both runs must hold the same particles before attributes are compared
+        assert id_r.size == id_b.size, (
+            f"{species}: {id_r.size} particles after restart, {id_b.size} in the original run"
+        )
+        assert np.array_equal(id_r[sort_r], id_b[sort_b]) and np.array_equal(
+            cpu_r[sort_r], cpu_b[sort_b]
+        ), f"{species}: particle (cpu, id) sets differ between restart and original run"
+        if id_b.size == 0:
+            print(f"species: {species}; no particles")
+            continue
 
         for field in species_fields:
             if field[1] in ("particle_id", "particle_cpu"):
