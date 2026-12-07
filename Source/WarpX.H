@@ -910,6 +910,7 @@ public:
     [[nodiscard]] amrex::IntVect get_ng_depos_J() const {return guard_cells.ng_depos_J;}
     [[nodiscard]] amrex::IntVect get_ng_depos_rho() const {return guard_cells.ng_depos_rho;}
     [[nodiscard]] amrex::IntVect get_ng_fieldgather () const {return guard_cells.ng_FieldGather;}
+    [[nodiscard]] amrex::IntVect get_ng_fieldsolver () const {return guard_cells.ng_FieldSolver;}
 
     /** Coarsest-level Domain Decomposition
      *
