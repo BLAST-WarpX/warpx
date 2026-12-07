@@ -119,7 +119,7 @@ WarpX::GlobalPlasmaFrequencyMax ()
     using warpx::fields::FieldType;
 
     mypc->GenerateGlobalPlasmaFrequency();
-    amrex::MultiFab & global_plasma_frequency = *m_fields.get(FieldType::global_plasma_frequency, 0);
+    amrex::MultiFab const & global_plasma_frequency = *m_fields.get(FieldType::global_plasma_frequency, 0);
     const amrex::Real global_plasma_frequency_max = global_plasma_frequency.max(0);
     return global_plasma_frequency_max;
 }

@@ -25,7 +25,7 @@
 InverseBremsstrahlung::InverseBremsstrahlung (std::string const& collision_name, MultiParticleContainer const * mypc)
     : CollisionBase(collision_name)
 {
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(m_species_names.size() == 0,
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(m_species_names.empty(),
                                      "Inverse Bremsstrahlung does not use the species input parameter.");
 
     const amrex::ParmParse pp_collisions("collisions");
@@ -90,10 +90,10 @@ InverseBremsstrahlung::CalculateGlobalNuei (MultiParticleContainer const * mypc)
         amrex::MultiFab & global_nuei_mf = *warpx.m_fields.get(warpx::fields::FieldType::global_nuei, lev);
         global_nuei_mf.setVal(amrex::Real(0.0));
 
-        for (std::string & electron_name : m_electron_names) {
+        for (std::string const & electron_name : m_electron_names) {
             auto & electrons = mypc->GetParticleContainerFromName(electron_name);
 
-            for (std::string & ion_name : m_ion_names) {
+            for (std::string const & ion_name : m_ion_names) {
                 auto & ions = mypc->GetParticleContainerFromName(ion_name);
 
                 ions.CalculateNuei(global_nuei_mf, electrons, lev);
@@ -109,9 +109,9 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
     ABLASTR_PROFILE("InverseBremsstrahlung::doCollisions()");
     using namespace amrex::literals;
 
-    if (m_photon_names.size() == 0 or
-        m_electron_names.size() == 0 or
-        m_ion_names.size() == 0) {
+    if (m_photon_names.empty() or
+        m_electron_names.empty() or
+        m_ion_names.empty()) {
         return;
     }
 
@@ -128,14 +128,14 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
         info.EnableTiling(WarpXParticleContainer::tile_size);
     }
 
-    for (std::string & photons_name : m_photon_names) {
+    for (std::string const & photons_name : m_photon_names) {
         auto& photons = mypc->GetParticleContainerFromName(photons_name);
         auto const finest_level = photons.finestLevel();
 
-        for (std::string & electron_name : m_electron_names) {
+        for (std::string const & electron_name : m_electron_names) {
             auto& electrons = mypc->GetParticleContainerFromName(electron_name);
 
-            for (std::string & ion_name : m_ion_names) {
+            for (std::string const & ion_name : m_ion_names) {
                 auto& ions = mypc->GetParticleContainerFromName(ion_name);
 
                 // Loop over refinement levels
@@ -317,7 +317,7 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
             auto const dt_prt = static_cast<amrex::ParticleReal>(dt);
             /* amrex::ParticleReal const global_dw = -wp*std::expm1(-global_nuIB*dt_prt); // weight to be removed from photon */
             amrex::ParticleReal const global_dw = wp*std::min(global_nuIB*dt_prt, 1.0_prt); // weight to be removed from photon
-            amrex::ParticleReal dw = cell_nuei/cell_global_nuei*global_dw;
+            amrex::ParticleReal const dw = cell_nuei/cell_global_nuei*global_dw;
 
             // update total energy and momentum lost
             // note that the photon upx, y, z is scaled by m_e
