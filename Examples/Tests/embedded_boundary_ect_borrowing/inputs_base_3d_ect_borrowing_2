@@ -1,4 +1,4 @@
-FILE = inputs_3d_base
+FILE = inputs_base_3d_ect_borrowing
 boundary.field_lo = pec pec periodic
 boundary.field_hi = pec pec periodic
 warpx.eb_implicit_function = "max(cos(3.2478568417840172)*(x-0.09999999999999998)+sin(3.2478568417840172)*(y-0.30000000000000004),cos(5.949297441791279)*(x-0.09999999999999998)+sin(5.949297441791279)*(y-0.30000000000000004))"
