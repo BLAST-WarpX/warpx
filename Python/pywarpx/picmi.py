@@ -2299,7 +2299,7 @@ class HybridPICSolver(
     )
     hall_filter_npass_each_dir: list[int] | None = Field(
         default=None,
-        description="Number of passes, in each direction, of the binomial filter applied in the Hall term of Ohm's law, E = S[(S J_e) x B/(n e)] with J_e = J - J_i. This slows down grid-scale whistler waves, which allows fewer B-field substeps, while the Hall term still does no net work. The density in the Hall term is then floored on the nodes, independent of ``vacuum_seam_switch_mode``. One value per dimension of the simulation. Cartesian geometry only. (default 0 in each direction, i.e. no filtering)",
+        description="Number of passes, in each direction, of the binomial filter applied in the Hall term of Ohm's law, E = S[(S J_e) x B/(e S n)] with J_e = J - J_i. This slows down grid-scale whistler waves, which allows fewer B-field substeps, while the Hall term still does no net work. Dividing by the filtered density keeps the Hall term from being amplified next to steep density gradients. The filtered density is floored on the nodes, independent of ``vacuum_seam_switch_mode``. One value per dimension of the simulation. Cartesian geometry only. (default 0 in each direction, i.e. no filtering)",
     )
     Jx_external_function: float | str | None = Field(
         default=None,

@@ -4393,7 +4393,7 @@ Maxwell solver: kinetic-fluid hybrid
 
     .. math::
 
-        \mathbf{E}_\mathrm{Hall} = S\left[\frac{(S\,\mathbf{J}_e) \times \mathbf{B}}{q_e n_e}\right],
+        \mathbf{E}_\mathrm{Hall} = S\left[\frac{(S\,\mathbf{J}_e) \times \mathbf{B}}{q_e\, S n_e}\right],
         \qquad \mathbf{J}_e = \mathbf{J} - \mathbf{J}_i .
 
     The whistler frequency becomes :math:`S(k)^2` times its unfiltered value, which slows down the fastest,
@@ -4404,10 +4404,13 @@ Maxwell solver: kinetic-fluid hybrid
     same factor. The frequency at wavenumber :math:`k` is changed by a relative amount
     of about :math:`N (k \Delta x)^2 / 2` per filtered direction for :math:`N` passes. Because :math:`S` is
     symmetric, the filtered Hall term does no net work on the electron current, for any density profile.
-    Dividing by the density before the outer filter averages :math:`\mathbf{E}_\mathrm{Hall}` itself, so the filter
-    does not amplify the Hall term at a plasma-vacuum edge. With the filter, the density in the Hall term is floored
-    on the nodes at :pp:param:`hybrid_pic_model.n_floor`, independent of
-    :pp:param:`hybrid_pic_model.vacuum_seam_switch_mode`, which then only affects the other terms. At PEC boundaries the filter
+    Since :math:`\mathbf{J}_e = -q_e n_e \mathbf{v}_e`, the ratio :math:`S\,\mathbf{J}_e / S n_e` is a
+    density-weighted average of the electron velocity over the filter stencil, so the filter does not amplify the
+    Hall term next to steep density gradients or at a plasma-vacuum edge. With the filter, the filtered density is
+    floored on the nodes at :pp:param:`hybrid_pic_model.n_floor`, independent of
+    :pp:param:`hybrid_pic_model.vacuum_seam_switch_mode`, which then only affects the other terms. With
+    :pp:param:`hybrid_pic_model.holmstrom_vacuum_region`, the Hall term is set to zero on the nodes where the density
+    is below the floor before the outer filter is applied. At PEC boundaries the filter
     uses the mirror symmetry of the electric field; at other non-periodic boundaries it does not mix values across
     the boundary. Only supported in Cartesian geometry, with at most 8 passes in each direction.
 

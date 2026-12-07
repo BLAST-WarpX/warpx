@@ -39,6 +39,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 
 using namespace amrex;
 using warpx::fields::FieldType;
@@ -281,22 +282,71 @@ namespace
             }
         }
 
+        /** (S src)(i, j, k) of component 0 of a scalar field, which is even
+         *  about every boundary. With mirror, nodes outside the domain are read
+         *  as mirror images. */
+        template <int N, bool mirror>
+        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        amrex::Real SumScalar (amrex::Array4<amrex::Real const> const& src, int i, int j, int k) const noexcept
+        {
+            int const n0 = NumPasses<N>(0);
+            int const n1 = NumPasses<N>(1);
+            int const n2 = NumPasses<N>(2);
+            amrex::Real out = 0._rt;
+            for (int mk = -n2; mk <= n2; ++mk) {
+                int kk = k + mk;
+                if constexpr (mirror) { amrex::ignore_unused(MapNode(2, kk)); }
+                amrex::Real sk = 0._rt;
+                for (int mj = -n1; mj <= n1; ++mj) {
+                    int jj = j + mj;
+                    if constexpr (mirror) { amrex::ignore_unused(MapNode(1, jj)); }
+                    amrex::Real sj = 0._rt;
+                    for (int mi = -n0; mi <= n0; ++mi) {
+                        int ii = i + mi;
+                        if constexpr (mirror) { amrex::ignore_unused(MapNode(0, ii)); }
+                        sj += Weight<N>(0, mi) * src(ii, jj, kk);
+                    }
+                    sk += Weight<N>(1, mj) * sj;
+                }
+                out += Weight<N>(2, mk) * sk;
+            }
+            return out;
+        }
+
+        /** Whether the stencil of node (i, j, k) stays clear of the
+         *  boundaries, so that no node needs a mirror image (strict
+         *  inequalities, so the stencil does not reach a boundary node
+         *  either). */
+        template <int N>
+        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        bool Interior (int i, int j, int k) const noexcept
+        {
+            int const n0 = NumPasses<N>(0);
+            int const n1 = NumPasses<N>(1);
+            int const n2 = NumPasses<N>(2);
+            return lo[0] < i - n0 && i + n0 < hi[0]
+                && lo[1] < j - n1 && j + n1 < hi[1]
+                && lo[2] < k - n2 && k + n2 < hi[2];
+        }
+
+        /** (S src)(i, j, k) of a scalar field; see SumScalar. */
+        template <int N>
+        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        amrex::Real ApplyScalar (amrex::Array4<amrex::Real const> const& src, int i, int j, int k) const noexcept
+        {
+            return Interior<N>(i, j, k) ? SumScalar<N, false>(src, i, j, k)
+                                        : SumScalar<N, true>(src, i, j, k);
+        }
+
         /** out = (S src)(i, j, k); see Sum. */
         template <int N>
         AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
         void Apply (amrex::Array4<amrex::Real const> const& src, int i, int j, int k,
                     amrex::Real (&out)[3]) const noexcept
         {
-            int const n0 = NumPasses<N>(0);
-            int const n1 = NumPasses<N>(1);
-            int const n2 = NumPasses<N>(2);
             // Most nodes are far enough from the boundaries to skip the mirror
-            // images (strict inequalities, so the stencil does not reach a
-            // boundary node either)
-            bool const interior = lo[0] < i - n0 && i + n0 < hi[0]
-                && lo[1] < j - n1 && j + n1 < hi[1]
-                && lo[2] < k - n2 && k + n2 < hi[2];
-            if (interior) {
+            // images
+            if (Interior<N>(i, j, k)) {
                 Sum<N, false>(src, i, j, k, out);
             } else {
                 Sum<N, true>(src, i, j, k, out);
@@ -345,13 +395,17 @@ namespace
         return s;
     }
 
-    /** Calculate the filtered Hall term E_Hall = S[(S J_e) x B / rho] on the
-     *  nodes, with J_e = J - J_i, rho floored at rho_floor and S the binomial
-     *  filter set by hybrid_pic_model.hall_filter_npass_each_dir. S is
-     *  symmetric, so the sum over the grid of E_Hall . J_e is
-     *  sum((S J_e x B) . S J_e / rho) = 0 for any density profile. Dividing by
-     *  rho before the outer filter averages E itself, so near a plasma-vacuum
-     *  edge the filter does not spread the numerator into low-density cells.
+    /** Calculate the filtered Hall term E_Hall = S[(S J_e) x B / (S rho)] on
+     *  the nodes, with J_e = J - J_i, S rho floored at rho_floor and S the
+     *  binomial filter set by hybrid_pic_model.hall_filter_npass_each_dir.
+     *  S is symmetric, so the sum over the grid of E_Hall . J_e is
+     *  sum((S J_e x B) . S J_e / S rho) = 0 for any density profile.
+     *  Since J_e = rho v_e, (S J_e) / (S rho) is a density-weighted average of
+     *  the electron velocity over the filter stencil: next to a steep density
+     *  gradient, the current that S J_e moves onto a low-density node comes
+     *  with its density, so it is not amplified by that node's small density.
+     *  With holmstrom_vacuum_region, the Hall term is zero on vacuum nodes
+     *  before the outer filter, as it is on vacuum edges without the filter.
      *  The whistler frequency is reduced by S(k)^2 at short wavelengths, which
      *  relaxes the explicit limit on the B substeps.
      *  Each of the three kernels below is launched once for all boxes. */
@@ -439,12 +493,26 @@ namespace
         ablastr::utils::communication::FillBoundary(
             Je_mf, Je_mf.nGrowVect(), WarpX::do_single_precision_comms, geom.periodicity());
 
-        // h = (S J_e) x B / rho on the valid nodes, or, with local_h, also on
-        // the guard nodes inside the domain
+        // S rho needs rho on as many guard nodes as J_e. rho is up to date on
+        // its guard cells, so it is read directly when it has enough of them,
+        // and otherwise from a copy exchanged to that depth.
+        std::unique_ptr<amrex::MultiFab> rho_copy;
+        if (!rhofield.nGrowVect().allGE(Je_mf.nGrowVect())) {
+            rho_copy = std::make_unique<amrex::MultiFab>(ba, dm, 1, Je_mf.nGrowVect());
+            amrex::MultiFab::Copy(*rho_copy, rhofield, 0, 0, 1, 0);
+            ablastr::utils::communication::FillBoundary(
+                *rho_copy, rho_copy->nGrowVect(), WarpX::do_single_precision_comms, geom.periodicity());
+        }
+        amrex::MultiFab const& rho_filter_mf = rho_copy ? *rho_copy : rhofield;
+        bool const holmstrom_vacuum_region = hybrid_model->m_holmstrom_vacuum_region;
+
+        // h = (S J_e) x B / (S rho) on the valid nodes, or, with local_h, also
+        // on the guard nodes inside the domain
         {
             auto const& h = h_mf.arrays();
             auto const& Je = Je_mf.const_arrays();
             auto const& rho = rhofield.const_arrays();
+            auto const& rho_f = rho_filter_mf.const_arrays();
             auto const& Bx = Bfield[0]->const_arrays();
             auto const& By = Bfield[1]->const_arrays();
             auto const& Bz = Bfield[2]->const_arrays();
@@ -460,6 +528,10 @@ namespace
                 [=] AMREX_GPU_DEVICE (int b, int i, int j, int k, auto N_control) {
                     constexpr int N = decltype(N_control)::value;
                     if (!stencil.InDomain(i, j, k)) { return; }
+                    if (holmstrom_vacuum_region && rho[b](i, j, k) < rho_floor) {
+                        for (int n = 0; n < 3; ++n) { h[b](i, j, k, n) = 0._rt; }
+                        return;
+                    }
                     amrex::Real SJe[3];
                     stencil.Apply<N>(Je[b], i, j, k, SJe);
                     // The filtered tangential components are zero on PEC
@@ -476,7 +548,8 @@ namespace
                         By_interp += Interp(By_ext[b], By_stag, nodal, coarsen, i, j, k, 0);
                         Bz_interp += Interp(Bz_ext[b], Bz_stag, nodal, coarsen, i, j, k, 0);
                     }
-                    amrex::Real const inv_rho = 1._rt / std::max(rho[b](i, j, k), rho_floor);
+                    amrex::Real const Srho = stencil.ApplyScalar<N>(rho_f[b], i, j, k);
+                    amrex::Real const inv_rho = 1._rt / std::max(Srho, rho_floor);
                     h[b](i, j, k, 0) = (SJe[1] * Bz_interp - SJe[2] * By_interp) * inv_rho;
                     h[b](i, j, k, 1) = (SJe[2] * Bx_interp - SJe[0] * Bz_interp) * inv_rho;
                     h[b](i, j, k, 2) = (SJe[0] * By_interp - SJe[1] * Bx_interp) * inv_rho;
@@ -501,7 +574,7 @@ namespace
                     for (int n = 0; n < 3; ++n) { E_hall[b](i, j, k, n) = Sh[n]; }
                 });
         }
-        // Je_mf and h_mf are freed on return
+        // Je_mf, h_mf and rho_copy are freed on return
         amrex::Gpu::streamSynchronize();
     }
 }
