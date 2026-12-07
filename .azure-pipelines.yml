@@ -126,6 +126,8 @@ jobs:
       python3 -m pip install --upgrade wheel
       python3 -m pip install --upgrade virtualenv
       python3 -m pip install --upgrade pipx
+      # Hosted images can point pipx at a shared, non-writable environment.
+      export PIPX_HOME="$HOME/.local/share/pipx" PIPX_BIN_DIR="$HOME/.local/bin"
       python3 -m pipx install cmake
       python3 -m pipx ensurepath
       export PATH="$HOME/.local/bin:$PATH"
