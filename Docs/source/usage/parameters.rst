@@ -4383,6 +4383,34 @@ Maxwell solver: kinetic-fluid hybrid
     piecewise-constant-per-cell decision for all three components. Both are
     vacuum-favoring. Only supported in 3D and 2D (XZ) Cartesian geometry.
 
+.. pp:param:: hybrid_pic_model.hall_filter_npass_each_dir
+    :type: list of ``int``
+    :default: ``0`` in each direction
+    :optional:
+
+    If :pp:param:`algo.maxwell_solver` is set to ``hybrid``, this sets the number of passes, in each direction, of
+    a binomial (1-2-1) filter :math:`S` applied in the Hall term of the generalized Ohm's law,
+
+    .. math::
+
+        \mathbf{E}_\mathrm{Hall} = S\left[\frac{(S\,\mathbf{J}_e) \times \mathbf{B}}{q_e n_e}\right],
+        \qquad \mathbf{J}_e = \mathbf{J} - \mathbf{J}_i .
+
+    The whistler frequency becomes :math:`S(k)^2` times its unfiltered value, which slows down the fastest,
+    grid-scale whistler waves that set the explicit limit on the B-field substeps
+    (:pp:param:`hybrid_pic_model.substeps`). The highest whistler frequency on the grid drops by a factor of
+    about 6.8 for one pass, 12 for two passes and 23 for four passes when the magnetic field is along a grid axis
+    (about 5, 9 and 18 for an oblique field), and the number of substeps needed for stability drops by up to the
+    same factor. The frequency at wavenumber :math:`k` is changed by a relative amount
+    of about :math:`N (k \Delta x)^2 / 2` per filtered direction for :math:`N` passes. Because :math:`S` is
+    symmetric, the filtered Hall term does no net work on the electron current, for any density profile.
+    Dividing by the density before the outer filter averages :math:`\mathbf{E}_\mathrm{Hall}` itself, so the filter
+    does not amplify the Hall term at a plasma-vacuum edge. With the filter, the density in the Hall term is floored
+    on the nodes at :pp:param:`hybrid_pic_model.n_floor`, independent of
+    :pp:param:`hybrid_pic_model.vacuum_seam_switch_mode`, which then only affects the other terms. At PEC boundaries the filter
+    uses the mirror symmetry of the electric field; at other non-periodic boundaries it does not mix values across
+    the boundary. Only supported in Cartesian geometry.
+
 .. pp:param:: hybrid_pic_model.add_external_fields
     :type: ``bool``
     :default: ``false``

@@ -21,6 +21,7 @@
 #include "Utils/WarpXAlgorithmSelection.H"
 
 #include "FieldSolver/FiniteDifferenceSolver/FiniteDifferenceSolver.H"
+#include "Filter/BilinearFilter.H"
 #include "Utils/Parser/ParserUtils.H"
 #include "Utils/WarpXConst.H"
 
@@ -481,6 +482,12 @@ public:
     int m_max_substep_attempts = 250;
 
     bool m_holmstrom_vacuum_region = false;
+
+    /** Binomial filter applied to the electron current and to J_e x B in the
+     *  Hall term (see hybrid_pic_model.hall_filter_npass_each_dir). */
+    BilinearFilter m_hall_filter;
+    /** Whether the Hall-term filter has at least one pass in some direction. */
+    bool m_use_hall_filter = false;
 
     /** Density sampling for the vacuum-seam decision, see VacuumSeamSwitchMode. */
     VacuumSeamSwitchMode m_vacuum_seam_switch_mode = VacuumSeamSwitchMode::Edge;

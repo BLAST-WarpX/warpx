@@ -22,6 +22,16 @@ add_warpx_test(
 )
 
 add_warpx_test(
+    test_1d_ohm_solver_em_modes_hall_filter_picmi  # name
+    1  # dims
+    2  # nprocs
+    "inputs_test_em_modes_picmi.py --test --dim 1 --bdir z --ohm --hall_filter_npass 1 --substeps 2"  # inputs
+    "analysis.py --analyze_ohm_sim"  # analysis
+    "analysis_default_regression.py --path diags/field_diag000250"  # checksum
+    OFF  # dependency
+)
+
+add_warpx_test(
     test_1d_ohm_solver_em_modes_rkf45_picmi  # name
     1  # dims
     2  # nprocs

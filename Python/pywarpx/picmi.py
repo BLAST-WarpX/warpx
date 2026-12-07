@@ -2297,6 +2297,10 @@ class HybridPICSolver(
         default=None,
         description='Sampling of the density that decides the vacuum-seam treatment -- the Holmstrom vacuum branch when holmstrom_vacuum_region is True and the density-floor selection of the guarded Hall term otherwise: "edge" (legacy per-component edge average), "node" (endpoint minimum), or "cell" (adjacent-cell minimum -- one decision for all three E components of an index, removing the per-component half-cell decision offsets at the plasma/vacuum seam). Cartesian only. (default "edge")',
     )
+    hall_filter_npass_each_dir: list[int] | None = Field(
+        default=None,
+        description="Number of passes, in each direction, of the binomial filter applied in the Hall term of Ohm's law, E = S[(S J_e) x B/(n e)] with J_e = J - J_i. This slows down grid-scale whistler waves, which allows fewer B-field substeps, while the Hall term still does no net work. The density in the Hall term is then floored on the nodes, independent of ``vacuum_seam_switch_mode``. One value per dimension of the simulation. Cartesian geometry only. (default 0 in each direction, i.e. no filtering)",
+    )
     Jx_external_function: float | str | None = Field(
         default=None,
         description="Function of space and time specifying external (non-plasma) currents.",
@@ -2385,6 +2389,9 @@ class HybridPICSolver(
         pywarpx.hybridpicmodel.max_substep_attempts = self.max_substep_attempts
         pywarpx.hybridpicmodel.holmstrom_vacuum_region = self.holmstrom_vacuum_region
         pywarpx.hybridpicmodel.vacuum_seam_switch_mode = self.vacuum_seam_switch_mode
+        pywarpx.hybridpicmodel.hall_filter_npass_each_dir = (
+            self.hall_filter_npass_each_dir
+        )
         pywarpx.hybridpicmodel.__setattr__(
             "Jx_external_grid_function(x,y,z,t)",
             pywarpx.my_constants.mangle_expression(

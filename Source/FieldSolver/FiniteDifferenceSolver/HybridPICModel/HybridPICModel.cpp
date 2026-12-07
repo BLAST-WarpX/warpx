@@ -67,6 +67,25 @@ void HybridPICModel::ReadParameters ()
 
     utils::parser::queryWithParser(pp_hybrid, "holmstrom_vacuum_region", m_holmstrom_vacuum_region);
 
+    // Binomial filter in the Hall term, E = S[(S J_e) x B] / (n e), to slow
+    // down grid-scale whistler waves (see HybridPICSolveECartesian).
+    amrex::Vector<int> hall_filter_npass(AMREX_SPACEDIM, 0);
+    utils::parser::queryArrWithParser(
+        pp_hybrid, "hall_filter_npass_each_dir", hall_filter_npass, 0, AMREX_SPACEDIM);
+    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(hall_filter_npass[idim] >= 0,
+            "hybrid_pic_model.hall_filter_npass_each_dir must be non-negative.");
+        m_hall_filter.npass_each_dir[idim] = static_cast<unsigned int>(hall_filter_npass[idim]);
+        m_use_hall_filter = m_use_hall_filter || (hall_filter_npass[idim] > 0);
+    }
+    if (m_use_hall_filter) {
+#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
+        WARPX_ABORT_WITH_MESSAGE(
+            "hybrid_pic_model.hall_filter_npass_each_dir is only implemented in Cartesian geometry.");
+#endif
+        m_hall_filter.ComputeStencils();
+    }
+
     // edge | node | cell (see VacuumSeamSwitchMode); an unknown value aborts
     // naming the accepted values.
     pp_hybrid.query_enum_case_insensitive("vacuum_seam_switch_mode", m_vacuum_seam_switch_mode);
