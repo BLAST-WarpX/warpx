@@ -125,7 +125,10 @@ if __name__ == "__main__":
     )
 
     # add arguments: relative tolerance
-    default_tolerance = 1e-12
+    # On GPUs, atomic additions in the deposition make the restarted and the
+    # original run differ at round-off level.
+    compute_backend = os.getenv("WARPX_COMPUTE", "").upper()
+    default_tolerance = 1e-8 if compute_backend in {"CUDA", "HIP", "SYCL"} else 1e-12
     parser.add_argument(
         "--rtol",
         help="relative tolerance between restart and original",
