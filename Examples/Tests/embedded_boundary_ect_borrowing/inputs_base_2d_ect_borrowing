@@ -1,0 +1,47 @@
+# Remi Lehe reproducer: https://github.com/BLAST-WarpX/warpx/pull/7104#issuecomment-7493432106
+# Both one-way and eight-way borrowing overdraw donor (9,12) across boxes.
+max_step = 4000
+amr.n_cell = 16 16
+amr.max_grid_size = 4
+amr.blocking_factor = 4
+amr.max_level = 0
+
+geometry.dims = 2
+geometry.prob_lo     = -0.8 -0.8
+geometry.prob_hi     =  0.8  0.8
+warpx.cfl = 1
+
+boundary.field_lo = pec pec
+boundary.field_hi = pec pec
+
+algo.maxwell_solver = ect
+
+my_constants.theta = pi/8
+
+warpx.eb_implicit_function = "max(cos(3.2478568417840172)*(x-(0.09999999999999998))+sin(3.2478568417840172)*(z-(0.30000000000000004)), cos(5.949297441791279)*(x-(0.09999999999999998))+sin(5.949297441791279)*(z-(0.30000000000000004)))"
+
+my_constants.m = 0
+my_constants.p = 1
+my_constants.Lx = 1.06
+my_constants.Lz = 1.06
+my_constants.x_cent = 0.
+my_constants.z_cent = 0.
+
+warpx.B_ext_grid_init_style = parse_B_ext_grid_function
+
+warpx.Bx_external_grid_function(x,y,z) = 0
+warpx.By_external_grid_function(x,y,z) = "mu0 *
+                                          cos(m * pi / Lx * (x*cos(-theta)+z*sin(-theta) - Lx / 2 - x_cent)) *
+                                          cos(p * pi / Lz * (-x*sin(-theta)+z*cos(-theta) - Lz / 2 - z_cent))"
+warpx.Bz_external_grid_function(x,y,z) = 0
+
+diagnostics.diags_names = diag1
+diag1.intervals = 4000
+diag1.diag_type = Full
+diag1.fields_to_plot = Ex Ey Ez Bx By Bz
+diag1.format = plotfile
+# Check finalized ECT areas at initialization; save energy at every step.
+warpx.verbose = 2
+warpx.reduced_diags_names = energy
+energy.type = FieldEnergy
+energy.intervals = 1

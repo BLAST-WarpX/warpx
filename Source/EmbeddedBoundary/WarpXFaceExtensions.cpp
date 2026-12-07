@@ -13,12 +13,16 @@
 
 #include <ablastr/warn_manager/WarnManager.H>
 #include <ablastr/fields/MultiFabRegister.H>
+#include <ablastr/utils/Communication.H>
 
 #include <AMReX_Functional.H>
 #include <AMReX_GpuAtomic.H>
+#include <AMReX_Math.H>
 #include <AMReX_Scan.H>
 #include <AMReX_iMultiFab.H>
 #include <AMReX_MultiFab.H>
+
+#include <limits>
 
 using namespace ablastr::fields;
 
@@ -224,12 +228,13 @@ namespace
                 borrowing_dir.size.resize(box);
                 borrowing_dir.size.setVal<amrex::RunOn::Device>(0);
                 const amrex::Long ncells = box.numPts();
-                // inds, neigh_faces and area are extended to their largest possible size here, but they are
-                // resized to a much smaller size later on, based on the actual number of neighboring
-                // intruded faces for each unstable face.
-                borrowing_dir.inds.resize(8*ncells);
-                borrowing_dir.neigh_faces.resize(8*ncells);
-                borrowing_dir.area.resize(8*ncells);
+                // Reserve one one-way slot and up to eight eight-way slots per face.
+                // Rejected one-way reservations remain in the vectors when a face is
+                // retried in the eight-way pass. Unused slots are not referenced by
+                // any borrowing size/pointer, and the vectors are shrunk below.
+                borrowing_dir.inds.resize(9*ncells);
+                borrowing_dir.neigh_faces.resize(9*ncells);
+                borrowing_dir.area.resize(9*ncells);
             }
         }
     }
@@ -552,6 +557,7 @@ WarpX::ComputeFaceExtensions ()
         throw std::runtime_error("ComputeFaceExtensions only works when EBs are enabled at runtime");
     }
 #ifdef AMREX_USE_EB
+    using ablastr::fields::Direction;
     using warpx::fields::FieldType;
 
     amrex::Array1D<int, 0, 2> N_ext_faces = ::CountExtFaces(m_flag_ext_face, maxLevel());
@@ -564,7 +570,272 @@ WarpX::ComputeFaceExtensions ()
 
     const auto Bfield = m_fields.get_alldirs(FieldType::Bfield_fp, maxLevel());
     ::init_borrowing(m_borrowing[maxLevel()], Bfield);
-    ComputeOneWayExtensions();
+
+    // Cross-box bookkeeping: each fab decides borrowing only for the faces it
+    // owns, but lending faces may be ghosts or non-owned copies of shared
+    // nodal planes. The lent_area must be accumulated and then reduced to
+    // owners after the 1- and 8-way passes.  Single-box non-periodic layouts
+    // skip reductions.
+    //
+    // The layout is read off the field, not off AmrMesh::boxArray(): during
+    // init from scratch, AmrMesh::MakeNewGrids calls MakeNewLevelFromScratch
+    // (-> InitLevelData -> InitializeEBGridData -> here) BEFORE SetBoxArray
+    // publishes grids[lev], so boxArray(maxLevel()) is still empty at this
+    // point and would silently skip the sync. The field's own BoxArray is
+    // always the live one.
+    m_ect_needs_seam_sync = (Bfield[0]->boxArray().size() > 1
+                             ||  Geom(maxLevel()).isAnyPeriodic());
+
+    std::array< std::unique_ptr<amrex::MultiFab>, 3 > lent_area;
+    std::array< std::unique_ptr<amrex::MultiFab>, 3 > area_before;
+    std::array< std::unique_ptr<amrex::iMultiFab>, 3 > info_before, ext_before;
+    for (int idim = 0; idim < 3; ++idim) {
+        auto const& Bmf = *m_fields.get(FieldType::Bfield_fp, Direction{idim}, maxLevel());
+        lent_area[idim] = std::make_unique<amrex::MultiFab>(
+            Bmf.boxArray(), Bmf.DistributionMap(), 1, amrex::IntVect(1));
+        lent_area[idim]->setVal(0.0);
+        if (m_ect_needs_seam_sync) {
+            area_before[idim] = std::make_unique<amrex::MultiFab>(
+                Bmf.boxArray(), Bmf.DistributionMap(), 1, 1);
+            info_before[idim] = std::make_unique<amrex::iMultiFab>(
+                Bmf.boxArray(), Bmf.DistributionMap(), 1, 1);
+            ext_before[idim] = std::make_unique<amrex::iMultiFab>(
+                Bmf.boxArray(), Bmf.DistributionMap(), 1, 0);
+        }
+    }
+
+    // Retain the committed state, including physical-boundary ghosts. Only faces
+    // that still need extension at the start of this pass can acquire new loans.
+    auto const save_pass_state = [&] () {
+        if (!m_ect_needs_seam_sync) { return; }
+        for (int idim = 0; idim < 3; ++idim) {
+            amrex::MultiFab::Copy(*area_before[idim],
+                *m_fields.get(FieldType::area_mod, Direction{idim}, maxLevel()), 0, 0, 1, 1);
+            amrex::iMultiFab::Copy(*info_before[idim],
+                *m_flag_info_face[maxLevel()][idim], 0, 0, 1, 1);
+            amrex::iMultiFab::Copy(*ext_before[idim],
+                *m_flag_ext_face[maxLevel()][idim], 0, 0, 1, 0);
+        }
+    };
+
+    // Reduce the lent-area records to the owners: apply only the remote part
+    // (total minus this fab's own records, which were already subtracted
+    // directly), mark the lenders that a remote fab borrowed from, then make
+    // all copies of area_mod and of the flag fields owner-consistent and
+    // ghost-fresh for the next pass.
+    //
+    // A face is marked intruded exactly when the remote part is non-zero.
+    // Both passes record a lent area only once the borrow is known to have
+    // succeeded, so a face that a rolled-back extension had briefly taken
+    // area from contributes exactly zero here, and is neither charged nor
+    // marked. Marking between the passes is safe because FaceInfo::available
+    // and FaceInfo::intruded are both lendable, so it changes no availability
+    // decision in the pass that follows.
+    auto const sync_lent_areas = [&] (char const* phase) {
+        if (!m_ect_needs_seam_sync) { return; }
+        const auto& period = Geom(maxLevel()).periodicity();
+        for (int idim = 0; idim < 3; ++idim) {
+            auto& lent = *lent_area[idim];
+            amrex::MultiFab lent_local(lent.boxArray(), lent.DistributionMap(), 1,
+                                       amrex::IntVect(0));
+            amrex::MultiFab::Copy(lent_local, lent, 0, 0, 1, 0);
+            lent.SumBoundary(0, 1, lent.nGrowVect(), amrex::IntVect(0), period);
+            auto* S_mod_mf = m_fields.get(FieldType::area_mod, Direction{idim}, maxLevel());
+            auto* info_mf = m_flag_info_face[maxLevel()][idim].get();
+            for (amrex::MFIter mfi(lent); mfi.isValid(); ++mfi) {
+                const amrex::Box bx = mfi.validbox();
+                auto const& tot = lent.const_array(mfi);
+                auto const& loc = lent_local.const_array(mfi);
+                auto const& S_mod = S_mod_mf->array(mfi);
+                auto const& info = info_mf->array(mfi);
+                amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k){
+                    const amrex::Real rem = tot(i, j, k) - loc(i, j, k);
+                    // only-touch-if-changed keeps untouched faces bit-identical
+                    if (rem != amrex::Real(0.)) {
+                        S_mod(i, j, k) -= rem;
+                        // The borrower set the intruded flag in its own copy
+                        // of this face, which is a ghost entry or a non-owned
+                        // copy of a shared nodal plane; record it here on the
+                        // owner
+                        if (info(i, j, k) == FaceInfo::available) {
+                            info(i, j, k) = FaceInfo::intruded;
+                        }
+                    }
+                });
+            }
+            S_mod_mf->OverrideSync(period);
+            S_mod_mf->FillBoundary(period);
+
+            // Local atomic reservations cannot prevent different fabs from spending
+            // the same donor budget. Freeze the conflicts before rejecting borrowers:
+            // otherwise an early refund could hide a conflict from a later borrower.
+            amrex::iMultiFab conflict(lent.boxArray(), lent.DistributionMap(), 1, 1);
+            conflict.setVal(0);
+            for (amrex::MFIter mfi(lent); mfi.isValid(); ++mfi) {
+                auto const& remaining = S_mod_mf->const_array(mfi);
+                auto const& before = area_before[idim]->const_array(mfi);
+                auto const& old_info = info_before[idim]->const_array(mfi);
+                auto const& total = lent.const_array(mfi);
+                auto const& bad = conflict.array(mfi);
+                amrex::ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) {
+                    bool const donor = old_info(i,j,k) == FaceInfo::available
+                                    || old_info(i,j,k) == FaceInfo::intruded;
+                    amrex::Real const budget = before(i,j,k) - total(i,j,k);
+                    bad(i,j,k) = donor && total(i,j,k) > 0 &&
+                        (!amrex::Math::isfinite(remaining(i,j,k)) || remaining(i,j,k) <= 0
+                         || !amrex::Math::isfinite(budget) || budget <= 0);
+                });
+            }
+            conflict.OverrideSync(period);
+            if (conflict.max(0, 0) != 0) {
+                ablastr::utils::communication::FillBoundary(conflict, period);
+                lent.setVal(0.0);
+                amrex::ReduceOps<amrex::ReduceOpSum> reject_ops;
+                amrex::ReduceData<amrex::Long> reject_data(reject_ops);
+                for (amrex::MFIter mfi(lent); mfi.isValid(); ++mfi) {
+                    auto const& bad = conflict.const_array(mfi);
+                    auto const& pending = ext_before[idim]->const_array(mfi);
+                    auto const& owner = m_ect_face_owner_mask[maxLevel()][idim]->const_array(mfi);
+                    auto const& before = area_before[idim]->const_array(mfi);
+                    auto const& remaining = S_mod_mf->array(mfi);
+                    auto const& ext = m_flag_ext_face[maxLevel()][idim]->array(mfi);
+                    auto& borrowing = (*m_borrowing[maxLevel()][idim])[mfi];
+                    auto const& size = borrowing.size.array();
+                    auto const& pointer = borrowing.inds_pointer.array();
+                    auto const* neighbors = borrowing.neigh_faces.data();
+                    auto const* patches = borrowing.area.data();
+                    // Rejection is per borrower, including every patch of an eight-way
+                    // extension. Previously committed loans are left untouched.
+                    reject_ops.eval(mfi.validbox(), reject_data,
+                        [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::GpuTuple<amrex::Long> {
+                            if (!owner(i,j,k) || !pending(i,j,k)) { return {0}; }
+                            bool reject = false;
+                            for (int n = 0; n < size(i,j,k); ++n) {
+                                int const ind = pointer(i,j,k)[n];
+                                auto const offset = FaceInfoBox::uint8_to_inds(neighbors[ind]);
+                                reject = reject || ::GetNeigh(bad, i,j,k, offset(0),offset(1),idim);
+                            }
+                            if (reject) {
+                                size(i,j,k) = 0;
+                                pointer(i,j,k) = nullptr;
+                                ext(i,j,k) = 1;
+                                remaining(i,j,k) = before(i,j,k);
+                            }
+                            return {reject};
+                        });
+
+                    auto const& surviving = lent.array(mfi);
+                    // Scatter surviving NEW loans exactly once. This is not a SIMD
+                    // loop: different borrowers can update the same donor on the CPU.
+                    amrex::For(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) {
+                        if (!owner(i,j,k) || !pending(i,j,k)) { return; }
+                        for (int n = 0; n < size(i,j,k); ++n) {
+                            int const ind = pointer(i,j,k)[n];
+                            auto const offset = FaceInfoBox::uint8_to_inds(neighbors[ind]);
+                            amrex::Gpu::Atomic::AddNoRet(
+                                ::GetNeighPtr(surviving, i,j,k, offset(0),offset(1),idim),
+                                patches[ind]);
+                        }
+                    });
+                }
+                amrex::Long rejected = amrex::get<0>(reject_data.value());
+                amrex::ParallelDescriptor::ReduceLongSum(rejected);
+                lent.SumBoundary(0, 1, lent.nGrowVect(), amrex::IntVect(0), period);
+                for (amrex::MFIter mfi(lent); mfi.isValid(); ++mfi) {
+                    auto const& surviving = lent.const_array(mfi);
+                    auto const& before = area_before[idim]->const_array(mfi);
+                    auto const& old_info = info_before[idim]->const_array(mfi);
+                    auto const& remaining = S_mod_mf->array(mfi);
+                    auto const& info = info_mf->array(mfi);
+                    // SumBoundary writes valid cells only; outside-domain ghosts
+                    // retain their local loans. FillBoundary replaces internal ghosts.
+                    amrex::ParallelFor(lent[mfi].box(), [=] AMREX_GPU_DEVICE (int i, int j, int k) {
+                        if (old_info(i,j,k) == FaceInfo::available ||
+                            old_info(i,j,k) == FaceInfo::intruded) {
+                            remaining(i,j,k) = before(i,j,k) - surviving(i,j,k);
+                            info(i,j,k) = surviving(i,j,k) > 0
+                                ? FaceInfo::intruded : old_info(i,j,k);
+                        }
+                    });
+                }
+                S_mod_mf->OverrideSync(period);
+                S_mod_mf->FillBoundary(period);
+                if (verbose > 1) {
+                    amrex::Print() << "ECT rejected extensions: phase=" << phase
+                                   << " dir=" << idim << " count=" << rejected << '\n';
+                }
+            }
+            // These are integer flag fields (iMultiFab); the shared-seam
+            // reconciliation between owners is done by OverrideSync above, so
+            // the ablastr comms Fill interface only needs to propagate ghosts.
+            // The iMultiFab overload has no nodal_sync option (no
+            // FillBoundaryAndSync for integers), hence the period-only call.
+            info_mf->OverrideSync(period);
+            ablastr::utils::communication::FillBoundary(*info_mf, period);
+            m_flag_ext_face[maxLevel()][idim]->OverrideSync(period);
+            ablastr::utils::communication::FillBoundary(
+                *m_flag_ext_face[maxLevel()][idim], period);
+            lent.setVal(0.0);
+        }
+    };
+
+    // Check the actual ECT control areas, rather than geometric volume fractions.
+    // Covered faces and duplicate nodal copies are not ECT control volumes.
+    auto const check_areas = [&] (char const* phase) {
+#ifdef WARPX_DIM_XZ
+        constexpr int first_dir = 1;
+        constexpr int last_dir = 2;
+#else
+        constexpr int first_dir = 0;
+        constexpr int last_dir = 3;
+#endif
+        for (int idim = first_dir; idim < last_dir; ++idim) {
+            auto const& areas = *m_fields.get(FieldType::area_mod, Direction{idim}, maxLevel());
+            amrex::ReduceOps<amrex::ReduceOpSum, amrex::ReduceOpSum, amrex::ReduceOpMin> ops;
+            amrex::ReduceData<amrex::Long, amrex::Long, amrex::Real> data(ops);
+            for (amrex::MFIter mfi(areas); mfi.isValid(); ++mfi) {
+                auto const& remaining = areas.const_array(mfi);
+                auto const& geometric = m_fields.get(
+                    FieldType::face_areas, Direction{idim}, maxLevel())->const_array(mfi);
+                auto const& owner = m_ect_face_owner_mask[maxLevel()][idim]->const_array(mfi);
+                ops.eval(mfi.validbox(), data,
+                    [=] AMREX_GPU_DEVICE (int i, int j, int k)
+                    -> amrex::GpuTuple<amrex::Long, amrex::Long, amrex::Real> {
+                        bool const active = owner(i,j,k) && geometric(i,j,k) > 0;
+                        amrex::Real const area = remaining(i,j,k);
+                        bool const invalid = active && (!amrex::Math::isfinite(area) || area <= 0);
+                        if (invalid) {
+                            AMREX_DEVICE_PRINTF(
+                                "Invalid ECT area: dir=%d index=(%d,%d,%d) remaining=%.17g\n",
+                                idim, i, j, k, static_cast<double>(area));
+                        }
+                        return {active, invalid, active ? area :
+                            std::numeric_limits<amrex::Real>::max()};
+                    });
+            }
+            auto result = data.value();
+            amrex::Long active = amrex::get<0>(result);
+            amrex::Long invalid = amrex::get<1>(result);
+            amrex::Real minimum = amrex::get<2>(result);
+            amrex::ParallelDescriptor::ReduceLongSum(active);
+            amrex::ParallelDescriptor::ReduceLongSum(invalid);
+            amrex::ParallelDescriptor::ReduceRealMin(minimum);
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(invalid == 0,
+                "Nonpositive or nonfinite ECT area after " + std::string(phase) +
+                " at level " + std::to_string(maxLevel()) + ", direction " +
+                std::to_string(idim));
+            if (verbose > 1) {
+                amrex::Print() << "ECT area check: phase=" << phase << " level=" << maxLevel()
+                               << " dir=" << idim << " active=" << active
+                               << " min=" << minimum << " invalid=" << invalid << '\n';
+            }
+        }
+    };
+
+    save_pass_state();
+    ComputeOneWayExtensions(lent_area);
+    sync_lent_areas("one-way");
+    check_areas("one-way");
 
     amrex::Array1D<int, 0, 2> N_ext_faces_after_one_way = ::CountExtFaces(m_flag_ext_face, maxLevel());
     ablastr::warn_manager::WMRecordWarning("Embedded Boundary",
@@ -577,7 +848,11 @@ WarpX::ComputeFaceExtensions ()
             ablastr::warn_manager::WarnPriority::low
     );
 
-    ComputeEightWaysExtensions();
+    save_pass_state();
+    ComputeEightWaysExtensions(lent_area);
+    sync_lent_areas("eight-way");
+    check_areas("eight-way");
+
     ::shrink_borrowing(m_borrowing[maxLevel()], Bfield);
 
     amrex::Array1D<int, 0, 2> N_ext_faces_after_eight_ways = ::CountExtFaces(m_flag_ext_face, maxLevel());
@@ -629,12 +904,15 @@ WarpX::ComputeFaceExtensions ()
                             ablastr::warn_manager::WarnPriority::low
         );
     }
+    check_areas("final");
 #endif
 }
 
 void
-WarpX::ComputeOneWayExtensions ()
+WarpX::ComputeOneWayExtensions (
+    std::array< std::unique_ptr<amrex::MultiFab>, 3 >& lent_area)
 {
+    amrex::ignore_unused(lent_area);
     if (!EB::enabled()) {
         throw std::runtime_error("ComputeOneWayExtensions only works when EBs are enabled at runtime");
     }
@@ -677,6 +955,9 @@ WarpX::ComputeOneWayExtensions ()
 
             auto const &S_mod = m_fields.get(FieldType::area_mod, Direction{idim}, maxLevel())->array(mfi);
 
+            auto const &owner = m_ect_face_owner_mask[maxLevel()][idim]->const_array(mfi);
+            auto const &lent = lent_area[idim]->array(mfi);
+
             const auto &lx = m_fields.get(FieldType::edge_lengths, Direction{0}, maxLevel())->array(mfi);
             const auto &ly = m_fields.get(FieldType::edge_lengths, Direction{1}, maxLevel())->array(mfi);
             const auto &lz = m_fields.get(FieldType::edge_lengths, Direction{2}, maxLevel())->array(mfi);
@@ -687,6 +968,11 @@ WarpX::ComputeOneWayExtensions ()
                 const int i = cell.x;
                 const int j = cell.y;
                 const int k = cell.z;
+                // Only the owner copy of a face decides its borrowing (faces
+                // on shared nodal planes exist in two fabs)
+                if (owner(i, j, k) == 0) {
+                    return 0;
+                }
                 // If the face doesn't need to be extended break the loop
                 if (!flag_ext_face(i, j, k)) {
                     return 0;
@@ -764,6 +1050,11 @@ WarpX::ComputeOneWayExtensions ()
                                     ::SetNeigh(flag_info_face,
                                                static_cast<int>(FaceInfo::intruded),
                                                i, j, k, i_n, j_n, idim);
+                                    // Record the lent area for the cross-box reduction
+                                    // (the lender may live in a ghost entry or a non-owned
+                                    // copy of a shared nodal plane)
+                                    amrex::Gpu::Atomic::AddNoRet(
+                                        ::GetNeighPtr(lent, i, j, k, i_n, j_n, idim), S_ext);
                                     // Add the area to the intruding face.
                                     S_mod(i, j, k) = S(i, j, k) + S_ext;
                                     flag_ext_face(i, j, k) = false;
@@ -793,8 +1084,10 @@ WarpX::ComputeOneWayExtensions ()
 
 
 void
-WarpX::ComputeEightWaysExtensions ()
+WarpX::ComputeEightWaysExtensions (
+    std::array< std::unique_ptr<amrex::MultiFab>, 3 >& lent_area)
 {
+    amrex::ignore_unused(lent_area);
     if (!EB::enabled()) {
         throw std::runtime_error("ComputeEightWaysExtensions only works when EBs are enabled at runtime");
     }
@@ -838,6 +1131,9 @@ WarpX::ComputeEightWaysExtensions ()
 
             auto const &S_mod = m_fields.get(FieldType::area_mod, Direction{idim}, maxLevel())->array(mfi);
 
+            auto const &owner = m_ect_face_owner_mask[maxLevel()][idim]->const_array(mfi);
+            auto const &lent = lent_area[idim]->array(mfi);
+
             const auto &lx = m_fields.get(FieldType::edge_lengths, Direction{0}, maxLevel())->array(mfi);
             const auto &ly = m_fields.get(FieldType::edge_lengths, Direction{1}, maxLevel())->array(mfi);
             const auto &lz = m_fields.get(FieldType::edge_lengths, Direction{2}, maxLevel())->array(mfi);
@@ -848,6 +1144,10 @@ WarpX::ComputeEightWaysExtensions ()
                 const int i = cell.x;
                 const int j = cell.y;
                 const int k = cell.z;
+                // Only the owner copy of a face decides its borrowing
+                if (owner(i, j, k) == 0) {
+                    return 0;
+                }
                 // If the face doesn't need to be extended break the loop
                 if (!flag_ext_face(i, j, k)) {
                     return 0;
@@ -987,6 +1287,24 @@ WarpX::ComputeEightWaysExtensions ()
                             }
                             count = 0;
                             S_mod(i, j, k) = S(i, j, k);
+                        } else {
+                            // Record the lent areas for the cross-box reduction, now that
+                            // the extension is known to have fully succeeded. Restoring
+                            // S_mod above is enough within this fab, but a lender owned by
+                            // another fab only ever learns of the borrow through this
+                            // ledger: its owner is charged the reduced remote total in
+                            // sync_lent_areas, and the local restore lands in a ghost entry
+                            // that OverrideSync then discards. Recording here rather than
+                            // adding and subtracting per patch also keeps the ledger of a
+                            // rolled-back face exactly zero, so it is neither charged nor
+                            // marked intruded on its owner.
+                            for (int n = 0; n < count; n++) {
+                                auto const vec =
+                                    FaceInfoBox::uint8_to_inds(borrowing_neigh_faces[ps + n]);
+                                amrex::Gpu::Atomic::AddNoRet(
+                                    ::GetNeighPtr(lent, i, j, k, vec(0), vec(1), idim),
+                                    borrowing_area[ps + n]);
+                            }
                         }
                         // The recorded size has to match the entries actually written, since
                         // the solver reads `borrowing_size` entries starting at

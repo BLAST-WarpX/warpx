@@ -42,10 +42,8 @@ jobs:
           sudo apt-get install --yes cmake openmpi-bin libopenmpi-dev libhdf5-openmpi-dev libadios-openmpi-dev ccache
 
           python -m pip install --upgrade pip
-          python -m pip install --upgrade pipx
           python -m pip install --upgrade wheel
           python -m pip install --upgrade cmake
-          python -m pipx install cmake
 
       - name: Set Up Cache
         if: ${{ matrix.language == 'cpp' }}

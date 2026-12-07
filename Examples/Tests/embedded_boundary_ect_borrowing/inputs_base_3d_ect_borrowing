@@ -1,0 +1,21 @@
+# Extruded wedge: periodicity in the extrusion direction includes shared nodal faces.
+max_step = 64
+amr.n_cell = 16 16 16
+amr.max_grid_size = 4
+amr.blocking_factor = 4
+amr.max_level = 0
+geometry.dims = 3
+geometry.prob_lo = -0.8 -0.8 -0.8
+geometry.prob_hi = 0.8 0.8 0.8
+warpx.cfl = 1
+warpx.verbose = 2
+algo.maxwell_solver = ect
+warpx.B_ext_grid_init_style = parse_B_ext_grid_function
+warpx.reduced_diags_names = energy
+energy.type = FieldEnergy
+energy.intervals = 1
+diagnostics.diags_names = diag1
+diag1.intervals = 64
+diag1.diag_type = Full
+diag1.fields_to_plot = Ex Ey Ez Bx By Bz
+diag1.format = plotfile

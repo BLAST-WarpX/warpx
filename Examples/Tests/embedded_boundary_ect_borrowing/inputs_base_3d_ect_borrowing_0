@@ -1,0 +1,7 @@
+FILE = inputs_base_3d_ect_borrowing
+boundary.field_lo = periodic pec pec
+boundary.field_hi = periodic pec pec
+warpx.eb_implicit_function = "max(cos(3.2478568417840172)*(y-0.09999999999999998)+sin(3.2478568417840172)*(z-0.30000000000000004),cos(5.949297441791279)*(y-0.09999999999999998)+sin(5.949297441791279)*(z-0.30000000000000004))"
+warpx.Bx_external_grid_function(x,y,z) = "mu0*cos(pi/1.06*(-y*sin(-pi/8)+z*cos(-pi/8)-1.06/2))"
+warpx.By_external_grid_function(x,y,z) = "0"
+warpx.Bz_external_grid_function(x,y,z) = "0"
