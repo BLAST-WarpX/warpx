@@ -136,6 +136,11 @@ class CMakeBuild(build_ext):
             # Windows: has no RPath concept, all `.dll`s must be in %PATH%
             #          or same dir as calling executable
         ]
+        # CMake's Python_FIND_ABI defaults the gil_disabled flag to OFF,
+        # so free-threaded interpreters are not matched. Requires CMake 3.30+.
+        # See https://cmake.org/cmake/help/latest/module/FindPython.html#variable:Python_FIND_ABI
+        if sysconfig.get_config_var("Py_GIL_DISABLED"):
+            cmake_args.append("-DPython_FIND_ABI=OFF;OFF;OFF;ON")
         if emscripten:
             # Pyodide cross-compile: point at the target (WASM) Python headers
             cmake_args.append(
@@ -340,7 +345,7 @@ setup(
     cmdclass=cmdclass,
     # scripts=['warpx_1d', 'warpx_2d', 'warpx_rz', 'warpx_3d'],
     zip_safe=False,
-    python_requires=">=3.8",  # left for CI, truly ">=3.11"
+    python_requires=">=3.11",
     # tests_require=['pytest'],
     install_requires=install_requires,
     # see: src/bindings/python/cli
@@ -373,6 +378,7 @@ setup(
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
+        "Programming Language :: Python :: 3.15",
         (
             "License :: OSI Approved :: BSD License"
         ),  # TODO: use real SPDX: BSD-3-Clause-LBNL
