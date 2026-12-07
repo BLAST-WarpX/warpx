@@ -42,7 +42,8 @@ jobs:
           sudo apt-get install --yes cmake openmpi-bin libopenmpi-dev libhdf5-openmpi-dev libadios-openmpi-dev ccache
 
           python -m pip install --upgrade pip
-          python -m pip install --upgrade pipx
+          # pipx 1.19.3 fails to install into the runner's shared /opt/pipx
+          python -m pip install --upgrade "pipx<1.19.3"
           python -m pip install --upgrade wheel
           python -m pip install --upgrade cmake
           python -m pipx install cmake
