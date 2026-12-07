@@ -6,10 +6,12 @@
 
 """Check the pressure tensor (P_<species>) and heat flux (Q_<species>) diagnostics.
 
-1. The gridded P, Q and T must equal the central moments computed here directly from the
+1. The gridded P, Q and T must equal the moments computed here directly from the
    particle data (nearest-grid-point cell, two passes: cell mean, then moments about it).
-   In RZ, the velocities are expressed in the local (r, theta, z) basis.
-2. trace(P) / (3 n e) must equal the scalar temperature T_<species> (in eV).
+   In RZ, the velocities are expressed in the local (r, theta, z) basis. P and Q are
+   Galilean central moments of u; T_<species> is relativistic (moments in the frame
+   moving with the cell's mean u).
+2. trace(P) / (3 n e) must equal the Galilean temperature (in eV) of the same particles.
 3. The domain-averaged P and Q must agree with the closed-form moments of the injected
    distribution (a mixture of drifting Gaussians in u = gamma*v) within the sampling error.
    For P, the expected value includes the finite-sample bias of the per-cell estimator,
@@ -155,12 +157,26 @@ def particle_moments(species, mass):
         / V
     )
     T = np.bincount(ic, w * du2, nc) * mass / (3.0 * e) / W
+    # T_<species> follows the relativistic definition: Lorentz-boost u into the
+    # frame moving with the cell's mean u, then T = m <u'^2 / gamma'> / (3 e).
+    U = um[:, ic]
+    Usq = (U**2).sum(axis=0)
+    Unorm = np.sqrt(Usq)
+    nhat = np.divide(U, Unorm, out=np.zeros_like(U), where=Unorm > 0)
+    gm1 = Usq / c**2 / (np.sqrt(1.0 + Usq / c**2) + 1.0)
+    gam = np.sqrt(1.0 + (u**2).sum(axis=0) / c**2)
+    up = u + gm1 * (u * nhat).sum(axis=0) * nhat - U * gam
+    up2 = (up**2).sum(axis=0)
+    T_rel = (
+        np.bincount(ic, w * up2 / np.sqrt(1.0 + up2 / c**2), nc) * mass / (3.0 * e) / W
+    )
     sw2_over_W = np.bincount(ic, w * w, nc) / W
     sh = tuple(ncell)
     return (
         P.reshape((6,) + sh),
         Q.reshape((3,) + sh),
         T.reshape(sh),
+        T_rel.reshape(sh),
         (W / V).reshape(sh),
         (sw2_over_W / V).reshape(sh),
     )
@@ -177,7 +193,7 @@ for species, spec in case["species"].items():
     Pg = np.stack([grid_field(f"{name}_{species}") for name in P_NAMES])
     Qg = np.stack([grid_field(f"{name}_{species}") for name in Q_NAMES])
     Tg = grid_field(f"T_{species}")
-    Pp, Qp, Tp, n, sw2_over_WV = particle_moments(species, mass)
+    Pp, Qp, Tp, Tp_rel, n, sw2_over_WV = particle_moments(species, mass)
     P_true, Q_true, ntot, cov = closed_form(mass, sources)
 
     # Finite-sample bias of the per-cell P estimator: E[P] = P_true - (m/V) sum_p w_p^2 C_p / W
@@ -206,13 +222,18 @@ for species, spec in case["species"].items():
     # 1. Gridded moments == particle moments
     err_P = np.abs(Pg - Pp).max() / P_scale
     err_Q = np.abs(Qg - Qp).max() / Q_scale
-    err_T = (np.abs(Tg - Tp) / Tp).max()
+    err_T = (np.abs(Tg - Tp_rel) / Tp_rel).max()
     print(f"{species}: grid vs particles: P {err_P:.2e}, Q {err_Q:.2e}, T {err_T:.2e}")
     assert err_P < rtol_exact and err_Q < rtol_exact and err_T < rtol_exact
 
-    # 2. trace(P) / (3 n e) == T [eV]
-    err_trace = (np.abs((Pg[0] + Pg[3] + Pg[5]) / (3.0 * n * e) - Tg) / Tg).max()
-    print(f"{species}: trace(P)/(3 n e) vs T_{species}: {err_trace:.2e}")
+    # 2. trace(P) / (3 n e) == T [eV] of the Galilean central moments. P and Q are
+    # non-relativistic; T_<species> is relativistic, so it agrees with trace(P)/(3 n e)
+    # only up to corrections of order <|du|^2>/c^2 (printed for information).
+    T_trace = (Pg[0] + Pg[3] + Pg[5]) / (3.0 * n * e)
+    err_trace = (np.abs(T_trace - Tp) / Tp).max()
+    dev_T = (np.abs(T_trace - Tg) / Tg).max()
+    print(f"{species}: trace(P)/(3 n e) vs Galilean T: {err_trace:.2e}")
+    print(f"{species}: trace(P)/(3 n e) vs T_{species} (relativistic): {dev_T:.2e}")
     assert err_trace < rtol_exact
 
     # 3. Domain averages vs closed form
