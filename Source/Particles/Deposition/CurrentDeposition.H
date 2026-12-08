@@ -2890,24 +2890,24 @@ void vayAddNoRet (amrex::Array4<amrex::Real> const& arr, int i, int j, int k, am
  */
 template <int depos_order, int components = VayArrays::all>
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-void doVayDepositionShapeNKernel ([[maybe_unused]] const long ip,
-                                  [[maybe_unused]] const GetParticlePosition<PIdx>& GetPosition,
-                                  [[maybe_unused]] const amrex::ParticleReal* const wp,
-                                  [[maybe_unused]] const amrex::ParticleReal* const uxp,
-                                  [[maybe_unused]] const amrex::ParticleReal* const uyp,
-                                  [[maybe_unused]] const amrex::ParticleReal* const uzp,
-                                  [[maybe_unused]] const int* const ion_lev,
-                                  [[maybe_unused]] amrex::Array4<amrex::Real> const& t0_arr,
-                                  [[maybe_unused]] amrex::Array4<amrex::Real> const& t1_arr,
+void doVayDepositionShapeNKernel (const long ip,
+                                  const GetParticlePosition<PIdx>& GetPosition,
+                                  const amrex::ParticleReal* const wp,
+                                  const amrex::ParticleReal* const uxp,
+                                  const amrex::ParticleReal* const uyp,
+                                  const amrex::ParticleReal* const uzp,
+                                  const int* const ion_lev,
+                                  amrex::Array4<amrex::Real> const& t0_arr,
+                                  amrex::Array4<amrex::Real> const& t1_arr,
                                   [[maybe_unused]] amrex::Array4<amrex::Real> const& t2_arr,
                                   [[maybe_unused]] amrex::Array4<amrex::Real> const& t3_arr,
                                   [[maybe_unused]] amrex::Array4<amrex::Real> const& Dy_arr,
-                                  [[maybe_unused]] const amrex::Real dt,
-                                  [[maybe_unused]] const amrex::Real relative_time,
-                                  [[maybe_unused]] const amrex::XDim3 & dinv,
-                                  [[maybe_unused]] const amrex::XDim3 & xyzmin,
-                                  [[maybe_unused]] const amrex::Dim3 lo,
-                                  [[maybe_unused]] const amrex::Real q)
+                                  const amrex::Real dt,
+                                  const amrex::Real relative_time,
+                                  const amrex::XDim3 & dinv,
+                                  const amrex::XDim3 & xyzmin,
+                                  const amrex::Dim3 lo,
+                                  const amrex::Real q)
 {
 #if !(defined WARPX_DIM_RZ || defined WARPX_DIM_1D_Z || defined WARPX_DIM_RCYLINDER || defined WARPX_DIM_RSPHERE)
     using namespace amrex::literals;
@@ -3117,6 +3117,9 @@ void doVayDepositionShapeNKernel ([[maybe_unused]] const long ip,
             }
         }
 #endif
+#else
+    amrex::ignore_unused(ip, GetPosition, wp, uxp, uyp, uzp, ion_lev,
+        t0_arr, t1_arr, dt, relative_time, dinv, xyzmin, lo, q);
 #endif // #if !(defined WARPX_DIM_RZ || defined WARPX_DIM_1D_Z ...)
 }
 
