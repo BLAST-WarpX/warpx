@@ -2323,8 +2323,11 @@ void HybridPICModel::BfieldEvolve (
     // adaptive timestepping.
     while (t < dt_half)
     {
-        // Adjust size of the last substep, so as to land exactly at t+dt_half.
-        if (t + dt_sub > dt_half) { dt_sub = dt_half - t; }
+        // Decide up front whether this is the last substep, and if so size it
+        // to land exactly at dt_half. The small tolerance prevents rounding in
+        // the accumulated t from triggering an extra, vanishingly short substep.
+        const bool last_substep = (t + dt_sub >= dt_half * (1._rt - 1.e-6_rt));
+        if (last_substep) { dt_sub = dt_half - t; }
         bool step_succeeded = true;
         amrex::Real step_change_factor = 1.0_rt;
 
@@ -2369,7 +2372,8 @@ void HybridPICModel::BfieldEvolve (
 
         if (step_succeeded) {
             // update time tracker and accepted steps number
-            t += dt_sub;
+            // set t exactly on the last substep (t + (dt_half - t) can miss by an ulp)
+            t = last_substep ? dt_half : t + dt_sub;
             ++n_accepted;
             // update B_old to the current Bfield
             for (int ii = 0; ii < 3; ii++) {
