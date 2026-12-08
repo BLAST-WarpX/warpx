@@ -113,22 +113,28 @@ namespace
 }
 
 void
+WarpX::PrepareFieldsForMomentumPush ()
+{
+    // This assumes that the particle boundary conditions have been checked
+    // so that the field gather in PushP will be correct.
+    FillBoundaryE(guard_cells.ng_FieldGather);
+    FillBoundaryB(guard_cells.ng_FieldGather);
+    if (fft_do_time_averaging)
+    {
+        FillBoundaryE_avg(guard_cells.ng_FieldGather);
+        FillBoundaryB_avg(guard_cells.ng_FieldGather);
+    }
+    UpdateAuxiliaryData();
+    FillBoundaryAux(guard_cells.ng_UpdateAux);
+}
+
+void
 WarpX::SynchronizeVelocityWithPosition () {
     using ablastr::fields::Direction;
     using warpx::fields::FieldType;
 
     if (!m_is_synchronized) {
-        // This assumes that the particle boundary conditions have been checked
-        // so that the field gather in PushP will be correct.
-        FillBoundaryE(guard_cells.ng_FieldGather);
-        FillBoundaryB(guard_cells.ng_FieldGather);
-        if (fft_do_time_averaging)
-        {
-            FillBoundaryE_avg(guard_cells.ng_FieldGather);
-            FillBoundaryB_avg(guard_cells.ng_FieldGather);
-        }
-        UpdateAuxiliaryData();
-        FillBoundaryAux(guard_cells.ng_UpdateAux);
+        PrepareFieldsForMomentumPush();
         for (int lev = 0; lev <= finest_level; ++lev) {
             mypc->PushP(
                 lev,

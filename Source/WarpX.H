@@ -139,6 +139,11 @@ public:
      */
     void SynchronizeVelocityWithPosition ();
 
+    /** Fill the guard cells of E and B and update the auxiliary fields, so that
+     *  PushP can gather the fields at the end of a time step.
+     */
+    void PrepareFieldsForMomentumPush ();
+
     //
     // Functions used by implicit solvers
     //

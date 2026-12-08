@@ -186,6 +186,16 @@ add_warpx_test(
 )
 
 add_warpx_test(
+    test_2d_theta_implicit_jfnk_vandb_jspecies  # name
+    2  # dims
+    2  # nprocs
+    inputs_test_2d_theta_implicit_jfnk_vandb_jspecies  # inputs
+    "analysis_jspecies.py diags/diag1000010 diags/diag1000011 --tolerance 5e-3"  # analysis
+    OFF  # checksum
+    OFF  # dependency
+)
+
+add_warpx_test(
     test_2d_theta_implicit_jfnk_vandb_picmi  # name
     2  # dims
     2  # nprocs

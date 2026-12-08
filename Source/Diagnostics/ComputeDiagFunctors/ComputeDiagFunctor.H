@@ -9,6 +9,8 @@
 #include <AMReX.H>
 #include <AMReX_MultiFab.H>
 
+#include <optional>
+
 /**
  * \brief Functor to compute a diagnostic and store the result in existing
  * MultiFab
@@ -66,16 +68,23 @@ public:
                                       }
     virtual void InitData() {}
 
+    /** \brief Coarsen mf_src into components [dcomp, dcomp + ncomp) of mf_dst.
+     *
+     * \param[in] ncomp number of components to write; defaults to nComp(), for
+     *            functors that write a single field
+     */
     void InterpolateMFForDiag (
         amrex::MultiFab& mf_dst, const amrex::MultiFab& mf_src, int dcomp,
-        const amrex::DistributionMapping& dm, bool convertRZmodes2cartesian ) const
+        const amrex::DistributionMapping& dm, bool convertRZmodes2cartesian,
+        std::optional<int> ncomp = std::nullopt ) const
     {
+        const int nc = ncomp.value_or(nComp());
 #ifdef WARPX_DIM_RZ
         if (convertRZmodes2cartesian) {
             // In cylindrical geometry, sum real part of all modes of mf_src in
             // temporary MultiFab mf_dst_stag, and cell-center it to mf_dst
             WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-                nComp()==1,
+                nc==1,
                 "The RZ averaging over modes must write into one single component");
             amrex::MultiFab mf_dst_stag( mf_src.boxArray(), dm, 1, mf_src.nGrowVect() );
             // Mode 0
@@ -84,14 +93,14 @@ public:
                 // Real part of all modes > 0
                 amrex::MultiFab::Add( mf_dst_stag, mf_src, ic, 0, 1, mf_src.nGrowVect() );
             }
-            ablastr::coarsen::sample::Coarsen( mf_dst, mf_dst_stag, dcomp, 0, nComp(), 0, m_crse_ratio );
+            ablastr::coarsen::sample::Coarsen( mf_dst, mf_dst_stag, dcomp, 0, nc, 0, m_crse_ratio );
         } else {
-            ablastr::coarsen::sample::Coarsen( mf_dst, mf_src, dcomp, 0, nComp(), 0, m_crse_ratio );
+            ablastr::coarsen::sample::Coarsen( mf_dst, mf_src, dcomp, 0, nc, 0, m_crse_ratio );
         }
 #else
         // In Cartesian geometry, coarsen and interpolate from temporary MultiFab mf_src
         // to output diagnostic MultiFab mf_dst
-        ablastr::coarsen::sample::Coarsen(mf_dst, mf_src, dcomp, 0, nComp(), mf_dst.nGrowVect(), m_crse_ratio );
+        ablastr::coarsen::sample::Coarsen(mf_dst, mf_src, dcomp, 0, nc, mf_dst.nGrowVect(), m_crse_ratio );
         amrex::ignore_unused(convertRZmodes2cartesian, dm);
 #endif
     }
