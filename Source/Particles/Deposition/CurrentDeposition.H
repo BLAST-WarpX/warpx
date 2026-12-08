@@ -3339,17 +3339,19 @@ struct VayParticleDeposit
         // which relies on t0 to t3 being bits 0 to 3
         static_assert(VayArrays::t0 == 1 && VayArrays::t1 == 2 &&
                       VayArrays::t2 == 4 && VayArrays::t3 == 8);
-        // The arrays not in the bitmask are not accessed: pass A[0] for them
+        // The arrays that are not used in this dimension are not accessed: pass empty Array4s
+        // (with a null data pointer) for them, so that any access fails immediately
+        const amrex::Array4<amrex::Real> unused{};
 #if defined(WARPX_DIM_3D)
         doVayDepositionShapeNKernel<depos_order, arrays>(
-            ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, A[0], A[1], A[2], A[3], A[0],
+            ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, A[0], A[1], A[2], A[3], unused,
             dt, relative_time, dinv, xyzmin, lo, q);
 #else
         // In 2D, A[2] is Dy: map bit 2 of `arrays` to VayArrays::Dy
         constexpr int components = (arrays & (VayArrays::t0 | VayArrays::t1)) |
                                    ((arrays & 4) ? VayArrays::Dy : 0);
         doVayDepositionShapeNKernel<depos_order, components>(
-            ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, A[0], A[1], A[0], A[0], A[2],
+            ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, A[0], A[1], unused, unused, A[2],
             dt, relative_time, dinv, xyzmin, lo, q);
 #endif
     }
