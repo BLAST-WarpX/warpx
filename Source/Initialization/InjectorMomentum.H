@@ -297,13 +297,11 @@ struct InjectorMomentumJuttner
         // of mean zero and variance theta_prop = theta / (1 - 5*theta/4).
         // This proposal variance is finite and positive only for 0 < theta < 0.8.
         // Accept the trial kinetic energy E = |g|^2/2 with probability
-        // A(E) = (1+E)*sqrt(1+E/2)*exp(-5*E/4).
+        // A(E) = (1+E)*sqrt(1+E/2)*exp(-5*E/4). This acceptance rate tends to 1
+        // as theta -> 0.
         //
         // Both methods sample the exact Maxwell-Juttner distribution within their
-        // respective validity ranges. We choose the cutoff for sampling efficiency.
-        // The Gaussian proposal accepts more draws below theta ~= 0.493, and
-        // Sobol accepts more above it. For simplicity, we switch at theta = 0.5, where
-        // the acceptance rates are 48.6% for the Gaussian proposal and 50.8% for Sobol.
+        // respective validity ranges. Their acceptance rates cross at theta ~= 0.5.
         if (theta < 0.5_rt) {
             amrex::Real const sigma = std::sqrt(theta / (1._rt - 1.25_rt*theta));
             amrex::Real energy, scale;
