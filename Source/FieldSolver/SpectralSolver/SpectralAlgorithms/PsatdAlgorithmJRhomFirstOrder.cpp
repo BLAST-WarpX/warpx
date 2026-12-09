@@ -80,7 +80,7 @@ PsatdAlgorithmJRhomFirstOrder::pushSpectralFields (SpectralFieldData& f) const
         const amrex::Real* modified_kz_arr = modified_kz_vec[mfi].dataPtr();
 
         // Loop over indices within one box
-        amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        amrex::ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Record old values of the fields to be updated
             const Complex Ex_old = fields(i,j,k,Idx.Ex);

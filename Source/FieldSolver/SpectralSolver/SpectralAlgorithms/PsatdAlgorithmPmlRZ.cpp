@@ -67,7 +67,7 @@ PsatdAlgorithmPmlRZ::pushSpectralFields (SpectralFieldDataRZ & f)
         // Loop over indices within one box
         // Note that k = 0
         int const modes = f.n_rz_azimuthal_modes;
-        amrex::ParallelFor(bx, modes,
+        amrex::ParallelForOMP(bx, modes,
         [=] AMREX_GPU_DEVICE(int i, int j, int k, int mode) noexcept
         {
 
@@ -136,7 +136,7 @@ void PsatdAlgorithmPmlRZ::InitializeSpectralCoefficients (SpectralFieldDataRZ co
 
         // Loop over indices within one box
         int const modes = f.n_rz_azimuthal_modes;
-        amrex::ParallelFor(bx, modes,
+        amrex::ParallelForOMP(bx, modes,
         [=] AMREX_GPU_DEVICE(int i, int j, int k, int mode) noexcept
         {
             // Calculate norm of vector

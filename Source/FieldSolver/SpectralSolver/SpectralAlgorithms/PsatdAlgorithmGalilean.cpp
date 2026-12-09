@@ -162,7 +162,7 @@ PsatdAlgorithmGalilean::pushSpectralFields (SpectralFieldData& f) const
         const amrex::Real vgz = m_v_galilean[2];
 
         // Loop over indices within one box
-        ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Record old values of the fields to be updated
             const Complex Ex_old = fields(i,j,k,Idx.Ex);
@@ -338,7 +338,7 @@ void PsatdAlgorithmGalilean::InitializeSpectralCoefficients (
         const amrex::Real vg_z = m_v_galilean[2];
 
         // Loop over indices within one box
-        ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Calculate norm of k vector
             const amrex::Real knorm_s = std::sqrt(
@@ -486,7 +486,7 @@ void PsatdAlgorithmGalilean::InitializeSpectralCoefficientsAveraging (
         const amrex::Real vg_z = m_v_galilean[2];
 
         // Loop over indices within one box
-        ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Calculate norm of k vector
             const amrex::Real knorm_s = std::sqrt(
@@ -665,7 +665,7 @@ void PsatdAlgorithmGalilean::CurrentCorrection (SpectralFieldData& field_data)
         const amrex::Real vgz = m_v_galilean[2];
 
         // Loop over indices within one box
-        ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Shortcuts for the values of J and rho
             const Complex Jx = fields(i,j,k,Idx.Jx_mid);
@@ -754,7 +754,7 @@ PsatdAlgorithmGalilean::VayDeposition (SpectralFieldData& field_data)
         const amrex::Real* const modified_kz_arr = modified_kz_vec[mfi].dataPtr();
 
         // Loop over indices within one box
-        ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Shortcuts for the values of D
             const Complex Dx = fields(i,j,k,Idx.Jx_mid);

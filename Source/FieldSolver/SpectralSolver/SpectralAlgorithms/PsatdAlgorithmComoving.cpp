@@ -97,7 +97,7 @@ PsatdAlgorithmComoving::pushSpectralFields (SpectralFieldData& f) const
         const amrex::Real* modified_kz_arr = modified_kz_vec[mfi].dataPtr();
 
         // Loop over indices within one box
-        amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        amrex::ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Record old values of the fields to be updated
             const Complex Ex_old = fields(i,j,k,Idx.Ex);
@@ -198,7 +198,7 @@ void PsatdAlgorithmComoving::InitializeSpectralCoefficients (const SpectralKSpac
         const amrex::Real vz = m_v_comoving[2];
 
         // Loop over indices within one box
-        amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        amrex::ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Calculate norm of finite-order k vector
             const amrex::Real knorm_mod = std::sqrt(
@@ -449,7 +449,7 @@ void PsatdAlgorithmComoving::CurrentCorrection (SpectralFieldData& field_data)
         const amrex::Real vz = m_v_comoving[2];
 
         // Loop over indices within one box
-        amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        amrex::ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Shortcuts for the values of J and rho
             const Complex Jx = fields(i,j,k,Idx.Jx_mid);

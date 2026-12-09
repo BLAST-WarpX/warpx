@@ -86,7 +86,7 @@ SpectralBaseAlgorithm::ComputeSpectralDivE (
         const Real* modified_kz_arr = modified_kz_vec[mfi].dataPtr();
 
         // Loop over indices within one box
-        ParallelFor(bx,
+        ParallelForOMP(bx,
         [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Shortcuts for the components of E

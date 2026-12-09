@@ -87,7 +87,7 @@ PsatdAlgorithmGalileanRZ::pushSpectralFields (SpectralFieldDataRZ & f)
         // Loop over indices within one box
         // Note that k = 0
         int const modes = f.n_rz_azimuthal_modes;
-        amrex::ParallelFor(bx, modes,
+        amrex::ParallelForOMP(bx, modes,
         [=] AMREX_GPU_DEVICE(int i, int j, int k, int mode) noexcept
         {
 
@@ -205,7 +205,7 @@ void PsatdAlgorithmGalileanRZ::InitializeSpectralCoefficients (SpectralFieldData
 
         // Loop over indices within one box
         int const modes = f.n_rz_azimuthal_modes;
-        amrex::ParallelFor(bx, modes,
+        amrex::ParallelForOMP(bx, modes,
         [=] AMREX_GPU_DEVICE(int i, int j, int k, int mode) noexcept
         {
             constexpr amrex::Real c = PhysConst::c;
@@ -314,7 +314,7 @@ PsatdAlgorithmGalileanRZ::CurrentCorrection (SpectralFieldDataRZ& field_data)
 
         // Loop over indices within one box
         int const modes = field_data.n_rz_azimuthal_modes;
-        ParallelFor(bx, modes,
+        ParallelForOMP(bx, modes,
         [=] AMREX_GPU_DEVICE(int i, int j, int k, int mode) noexcept
         {
             // All of the fields of each mode are grouped together
