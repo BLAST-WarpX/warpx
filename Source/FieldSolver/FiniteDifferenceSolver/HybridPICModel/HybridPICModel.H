@@ -487,7 +487,7 @@ public:
      *  hybrid_pic_model.hall_filter_npass_each_dir). */
     amrex::IntVect m_hall_filter_npass = amrex::IntVect(0);
     /** Largest supported number of Hall-term filter passes per direction. */
-    static constexpr int hall_filter_max_npass = 8;
+    static constexpr int hall_filter_max_npass = 4;
     /** Whether the Hall-term filter has at least one pass in some direction. */
     [[nodiscard]] bool UseHallFilter () const { return m_hall_filter_npass.max() > 0; }
 
