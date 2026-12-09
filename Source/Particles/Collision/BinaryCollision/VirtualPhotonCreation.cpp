@@ -90,8 +90,6 @@ void GenerateVirtualPhotons (MultiParticleContainer* mypc){
                 amrex::Long const num = ptile.numParticles();
 
                 // Vector that will contain the number of virtual photons for each primary particle
-                // (AsyncVector: its memory is not handed to the next tile, which runs on
-                // another GPU stream, until the kernels of this tile have finished)
                 amrex::Gpu::AsyncVector<amrex::Long> num_vp(num, 0);
                 auto* num_vp_data = num_vp.dataPtr();
 
