@@ -1520,6 +1520,10 @@ WarpXParticleContainer::DepositCurrent (
     const amrex::Real dt, const amrex::Real relative_time,
     const PushType push_type, const std::optional<int> particle_shape)
 {
+    // Particles that are not pushed do not move and thus carry no current
+    // (consistent with the deposition in PhysicalParticleContainer::Evolve)
+    if (do_not_push) { return; }
+
     const int shape = particle_shape.value_or(WarpX::nox);
 
     // Loop over the refinement levels
