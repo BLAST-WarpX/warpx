@@ -301,7 +301,8 @@ struct InjectorMomentumJuttner
         // as theta -> 0.
         //
         // Both methods sample the exact Maxwell-Juttner distribution within their
-        // respective validity ranges. Their acceptance rates cross at theta ~= 0.5.
+        // respective validity ranges. Their acceptance rates cross at theta ~= 0.5,
+        // where the acceptance rate of both methods is also ~= 0.5.
         if (theta < 0.5_rt) {
             amrex::Real const sigma = std::sqrt(theta / (1._rt - 1.25_rt*theta));
             amrex::Real energy, scale;
