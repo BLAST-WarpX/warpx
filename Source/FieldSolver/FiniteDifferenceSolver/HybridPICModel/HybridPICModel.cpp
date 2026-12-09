@@ -78,9 +78,8 @@ void HybridPICModel::ReadParameters ()
             "hybrid_pic_model.hall_filter_npass_each_dir must be between 0 and "
             + std::to_string(hall_filter_max_npass) + ".");
         m_hall_filter_npass[idim] = hall_filter_npass[idim];
-        m_use_hall_filter = m_use_hall_filter || (hall_filter_npass[idim] > 0);
     }
-    if (m_use_hall_filter) {
+    if (UseHallFilter()) {
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
         WARPX_ABORT_WITH_MESSAGE(
             "hybrid_pic_model.hall_filter_npass_each_dir is only implemented in Cartesian geometry.");

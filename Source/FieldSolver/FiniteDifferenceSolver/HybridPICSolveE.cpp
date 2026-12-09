@@ -186,10 +186,13 @@ namespace
         }
 
         /** Factor of component n from the tangential factor t of direction d. */
+        template <int NC = 3>
         [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
         amrex::Real ComponentFactor (int d, int n, amrex::Real t) const noexcept
         {
-            return (n == normal[d]) ? 1._rt : t;
+            // A scalar field (NC == 1) is even about every boundary
+            if constexpr (NC == 1) { amrex::ignore_unused(d, n, t); return 1._rt; }
+            else { return (n == normal[d]) ? 1._rt : t; }
         }
 
         /** Whether node (i, j, k) lies inside the domain or in guard nodes of
@@ -236,81 +239,53 @@ namespace
             else { return weight[d][am]; }
         }
 
-        /** out = (S src)(i, j, k), summing the rows direction by direction, so
-         *  that each node of the stencil is read once per component. With
-         *  mirror, nodes outside the domain are read as mirror images. */
-        template <int N, bool mirror>
+        /** out = (S src)(i, j, k) for NC components, summing the rows direction
+         *  by direction, so that each node of the stencil is read once per
+         *  component. NC == 3: vector field, mirrored with the symmetry set up
+         *  in MakeHallFilterStencil; NC == 1: scalar field, even about every
+         *  boundary. With mirror, nodes outside the domain are read as mirror
+         *  images. */
+        template <int N, bool mirror, int NC>
         AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
         void Sum (amrex::Array4<amrex::Real const> const& src, int i, int j, int k,
-                  amrex::Real (&out)[3]) const noexcept
+                  amrex::Real (&out)[NC]) const noexcept
         {
             int const n0 = NumPasses<N>(0);
             int const n1 = NumPasses<N>(1);
             int const n2 = NumPasses<N>(2);
-            for (int n = 0; n < 3; ++n) { out[n] = 0._rt; }
+            for (int n = 0; n < NC; ++n) { out[n] = 0._rt; }
             for (int mk = -n2; mk <= n2; ++mk) {
                 int kk = k + mk;
                 amrex::Real tk = 1._rt;
                 if constexpr (mirror) { tk = MapNode(2, kk); }
-                amrex::Real sk[3] = {0._rt, 0._rt, 0._rt};
+                amrex::Real sk[NC] = {};
                 for (int mj = -n1; mj <= n1; ++mj) {
                     int jj = j + mj;
                     amrex::Real tj = 1._rt;
                     if constexpr (mirror) { tj = MapNode(1, jj); }
-                    amrex::Real sj[3] = {0._rt, 0._rt, 0._rt};
+                    amrex::Real sj[NC] = {};
                     for (int mi = -n0; mi <= n0; ++mi) {
                         int ii = i + mi;
                         amrex::Real const wi = Weight<N>(0, mi);
                         if constexpr (mirror) {
                             amrex::Real const ti = MapNode(0, ii);
-                            for (int n = 0; n < 3; ++n) {
-                                sj[n] += wi * ComponentFactor(0, n, ti) * src(ii, jj, kk, n);
+                            for (int n = 0; n < NC; ++n) {
+                                sj[n] += wi * ComponentFactor<NC>(0, n, ti) * src(ii, jj, kk, n);
                             }
                         } else {
-                            for (int n = 0; n < 3; ++n) { sj[n] += wi * src(ii, jj, kk, n); }
+                            for (int n = 0; n < NC; ++n) { sj[n] += wi * src(ii, jj, kk, n); }
                         }
                     }
                     amrex::Real const wj = Weight<N>(1, mj);
-                    for (int n = 0; n < 3; ++n) {
-                        sk[n] += (mirror ? wj * ComponentFactor(1, n, tj) : wj) * sj[n];
+                    for (int n = 0; n < NC; ++n) {
+                        sk[n] += (mirror ? wj * ComponentFactor<NC>(1, n, tj) : wj) * sj[n];
                     }
                 }
                 amrex::Real const wk = Weight<N>(2, mk);
-                for (int n = 0; n < 3; ++n) {
-                    out[n] += (mirror ? wk * ComponentFactor(2, n, tk) : wk) * sk[n];
+                for (int n = 0; n < NC; ++n) {
+                    out[n] += (mirror ? wk * ComponentFactor<NC>(2, n, tk) : wk) * sk[n];
                 }
             }
-        }
-
-        /** (S src)(i, j, k) of component 0 of a scalar field, which is even
-         *  about every boundary. With mirror, nodes outside the domain are read
-         *  as mirror images. */
-        template <int N, bool mirror>
-        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-        amrex::Real SumScalar (amrex::Array4<amrex::Real const> const& src, int i, int j, int k) const noexcept
-        {
-            int const n0 = NumPasses<N>(0);
-            int const n1 = NumPasses<N>(1);
-            int const n2 = NumPasses<N>(2);
-            amrex::Real out = 0._rt;
-            for (int mk = -n2; mk <= n2; ++mk) {
-                int kk = k + mk;
-                if constexpr (mirror) { amrex::ignore_unused(MapNode(2, kk)); }
-                amrex::Real sk = 0._rt;
-                for (int mj = -n1; mj <= n1; ++mj) {
-                    int jj = j + mj;
-                    if constexpr (mirror) { amrex::ignore_unused(MapNode(1, jj)); }
-                    amrex::Real sj = 0._rt;
-                    for (int mi = -n0; mi <= n0; ++mi) {
-                        int ii = i + mi;
-                        if constexpr (mirror) { amrex::ignore_unused(MapNode(0, ii)); }
-                        sj += Weight<N>(0, mi) * src(ii, jj, kk);
-                    }
-                    sk += Weight<N>(1, mj) * sj;
-                }
-                out += Weight<N>(2, mk) * sk;
-            }
-            return out;
         }
 
         /** Whether the stencil of node (i, j, k) stays clear of the
@@ -329,27 +304,18 @@ namespace
                 && lo[2] < k - n2 && k + n2 < hi[2];
         }
 
-        /** (S src)(i, j, k) of a scalar field; see SumScalar. */
-        template <int N>
-        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-        amrex::Real ApplyScalar (amrex::Array4<amrex::Real const> const& src, int i, int j, int k) const noexcept
-        {
-            return Interior<N>(i, j, k) ? SumScalar<N, false>(src, i, j, k)
-                                        : SumScalar<N, true>(src, i, j, k);
-        }
-
         /** out = (S src)(i, j, k); see Sum. */
-        template <int N>
+        template <int N, int NC = 3>
         AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
         void Apply (amrex::Array4<amrex::Real const> const& src, int i, int j, int k,
-                    amrex::Real (&out)[3]) const noexcept
+                    amrex::Real (&out)[NC]) const noexcept
         {
             // Most nodes are far enough from the boundaries to skip the mirror
             // images
             if (Interior<N>(i, j, k)) {
-                Sum<N, false>(src, i, j, k, out);
+                Sum<N, false, NC>(src, i, j, k, out);
             } else {
-                Sum<N, true>(src, i, j, k, out);
+                Sum<N, true, NC>(src, i, j, k, out);
             }
         }
     };
@@ -375,7 +341,6 @@ namespace
         }
         for (int d = 0; d < AMREX_SPACEDIM; ++d) {
             int const n = npass[d];
-            AMREX_ALWAYS_ASSERT(0 <= n && n <= hall_filter_max_npass);
             s.npass[d] = n;
             // n passes of the 1-2-1 filter: weight C(2n, n + m) / 4^n at offset m
             amrex::Real c = 1._rt;
@@ -548,7 +513,9 @@ namespace
                         By_interp += Interp(By_ext[b], By_stag, nodal, coarsen, i, j, k, 0);
                         Bz_interp += Interp(Bz_ext[b], Bz_stag, nodal, coarsen, i, j, k, 0);
                     }
-                    amrex::Real const Srho = stencil.ApplyScalar<N>(rho_f[b], i, j, k);
+                    amrex::Real Srho_arr[1];
+                    stencil.Apply<N, 1>(rho_f[b], i, j, k, Srho_arr);
+                    amrex::Real const Srho = Srho_arr[0];
                     amrex::Real const inv_rho = 1._rt / std::max(Srho, rho_floor);
                     h[b](i, j, k, 0) = (SJe[1] * Bz_interp - SJe[2] * By_interp) * inv_rho;
                     h[b](i, j, k, 1) = (SJe[2] * Bx_interp - SJe[0] * Bz_interp) * inv_rho;
@@ -574,8 +541,6 @@ namespace
                     for (int n = 0; n < 3; ++n) { E_hall[b](i, j, k, n) = Sh[n]; }
                 });
         }
-        // Je_mf, h_mf and rho_copy are freed on return
-        amrex::Gpu::streamSynchronize();
     }
 }
 #endif
@@ -1537,7 +1502,7 @@ void FiniteDifferenceSolver::HybridPICSolveECartesian (
     // With the Hall-term filter, the Hall term is divided by rho on the nodes
     // (see CalculateFilteredHallTerm), so enE_nodal_mf holds E_Hall itself and
     // the density floor of the Hall term does not follow the vacuum-seam decision.
-    const bool hall_divided_by_rho = hybrid_model->m_use_hall_filter;
+    const bool hall_divided_by_rho = hybrid_model->UseHallFilter();
 
     auto & warpx = WarpX::GetInstance();
     amrex::Geometry const& geom = warpx.Geom(lev);
@@ -1595,7 +1560,7 @@ void FiniteDifferenceSolver::HybridPICSolveECartesian (
         eta_coef_mf = warpx.m_fields.get_alldirs("hybrid_eta_overlay_coef_fp", lev);
     }
 
-    if (hybrid_model->m_use_hall_filter) {
+    if (hybrid_model->UseHallFilter()) {
         CalculateFilteredHallTerm(
             enE_nodal_mf, Jfield, Jifield, Bfield, Bfield_external,
             include_external_fields, rhofield, rho_floor, hybrid_model, geom);

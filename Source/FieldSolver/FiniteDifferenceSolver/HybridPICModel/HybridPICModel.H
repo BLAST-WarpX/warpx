@@ -489,7 +489,7 @@ public:
     /** Largest supported number of Hall-term filter passes per direction. */
     static constexpr int hall_filter_max_npass = 8;
     /** Whether the Hall-term filter has at least one pass in some direction. */
-    bool m_use_hall_filter = false;
+    [[nodiscard]] bool UseHallFilter () const { return m_hall_filter_npass.max() > 0; }
 
     /** Density sampling for the vacuum-seam decision, see VacuumSeamSwitchMode. */
     VacuumSeamSwitchMode m_vacuum_seam_switch_mode = VacuumSeamSwitchMode::Edge;
