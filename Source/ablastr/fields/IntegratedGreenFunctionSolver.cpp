@@ -9,6 +9,7 @@
 #include <ablastr/constant.H>
 #include <ablastr/warn_manager/WarnManager.H>
 
+#include <AMReX_Arena.H>
 #include <AMReX_Array4.H>
 #include <AMReX_BaseFab.H>
 #include <AMReX_BLassert.H>
@@ -17,6 +18,7 @@
 #include <AMReX_Config.H>
 #include <AMReX_DistributionMapping.H>
 #include <AMReX_FabArray.H>
+#include <AMReX_FArrayBox.H>
 #include <AMReX_FFT.H>
 #include <AMReX_GpuControl.H>
 #include <AMReX_GpuLaunch.H>
@@ -69,34 +71,78 @@ computePhiIGF ( amrex::MultiFab const & rho,
     amrex::Real const dy = cell_size[1];
     amrex::Real const dz = cell_size[2];
 
+    // A cell corner is shared by the cells around it, so the integrated potential is
+    // computed once per corner and stored, for the cells this process needs.
+    amrex::Box corner_box = obc_solver->greensFunctionBox();
+    amrex::FArrayBox corner_potential;
+    amrex::Real const fac = 1._rt/(4._rt*ablastr::constant::math::pi*ablastr::constant::SI::epsilon_0);
+
     if (!is_igf_2d_slices){
         // fully 3D solver
+
+        // Element (i,j,k) is for the corner of cell (i,j,k) at +dx/2, +dy/2, +dz/2.
+        if (corner_box.ok()) {
+            corner_box.setSmall(corner_box.smallEnd() - 1);
+            corner_potential.resize(corner_box, 1, amrex::The_Async_Arena());
+            auto const& pot = corner_potential.array();
+            amrex::ParallelForOMP(corner_box,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k)
+            {
+                amrex::Real const x = (i - lo[0] + 0.5_rt)*dx;
+                amrex::Real const y = (j - lo[1] + 0.5_rt)*dy;
+                amrex::Real const z = (k - lo[2] + 0.5_rt)*dz;
+
+                pot(i,j,k) = IntegratedPotential3D(x, y, z);
+            });
+        }
+
+        auto const& pot = corner_potential.const_array();
         obc_solver->setGreensFunction(
         [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::Real
         {
-            int const i0 = i - lo[0];
-            int const j0 = j - lo[1];
-            int const k0 = k - lo[2];
-            amrex::Real const x = i0*dx;
-            amrex::Real const y = j0*dy;
-            amrex::Real const z = k0*dz;
-
-            return SumOfIntegratedPotential3D(x, y, z, dx, dy, dz);
+            // signed sum over the eight corners of the cell
+            return fac * (
+                  pot(i  ,j  ,k  )
+                - pot(i-1,j  ,k  )
+                - pot(i  ,j-1,k  )
+                + pot(i-1,j-1,k  )
+                - pot(i  ,j  ,k-1)
+                + pot(i-1,j  ,k-1)
+                + pot(i  ,j-1,k-1)
+                - pot(i-1,j-1,k-1)
+                );
         });
     }else{
         // 2D sliced solver
+
+        // Element (i,j,k) is for the corner of cell (i,j) at +dx/2, +dy/2.
+        // The solver's z index k does not matter here.
+        if (corner_box.ok()) {
+            corner_box.growLo(0, 1).growLo(1, 1);
+            corner_potential.resize(corner_box, 1, amrex::The_Async_Arena());
+            auto const& pot = corner_potential.array();
+            amrex::ParallelForOMP(corner_box,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k)
+            {
+                amrex::Real const x = (i - lo[0] + 0.5_rt)*dx;
+                amrex::Real const y = (j - lo[1] + 0.5_rt)*dy;
+
+                pot(i,j,k) = IntegratedPotential2D(x, y);
+            });
+        }
+
+        auto const& pot = corner_potential.const_array();
         obc_solver->setGreensFunction(
         [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::Real
         {
-            int const i0 = i - lo[0];
-            int const j0 = j - lo[1];
-            amrex::Real const x = i0*dx;
-            amrex::Real const y = j0*dy;
-            amrex::ignore_unused(k);
-
-            return SumOfIntegratedPotential2D(x, y, dx, dy);
+            // signed sum over the four corners of the cell
+            return fac * (
+                  pot(i  ,j  ,k)
+                - pot(i  ,j-1,k)
+                - pot(i-1,j  ,k)
+                + pot(i-1,j-1,k)
+                );
         });
-
     }
 
     obc_solver->solve(phi, rho);
