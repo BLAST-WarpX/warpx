@@ -80,21 +80,6 @@ namespace
         amrex::Print() << ablastr::warn_manager::GetWMInstance().PrintGlobalWarnings("FIRST STEP");
     }
 
-    [[maybe_unused]] void StoreCurrent (int lev, ablastr::fields::MultiFabRegister& fields)
-    {
-        using ablastr::fields::Direction;
-        using warpx::fields::FieldType;
-
-        for (int idim = 0; idim < 3; ++idim) {
-            const auto dir = Direction{idim};
-            if (fields.has(FieldType::current_store, dir,lev)) {
-                MultiFab::Copy(*fields.get(FieldType::current_store, dir, lev),
-                               *fields.get(FieldType::current_fp, dir, lev),
-                               0, 0, 1, fields.get(FieldType::current_store, dir, lev)->nGrowVect());
-            }
-        }
-    }
-
     void RestoreCurrent (int lev, ablastr::fields::MultiFabRegister& fields)
     {
         using ablastr::fields::Direction;
