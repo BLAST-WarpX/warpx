@@ -167,22 +167,35 @@ namespace
         // Vector component normal to the boundaries of each direction (-1 for none)
         amrex::GpuArray<int, 3> normal;
 
-        /** Map the node index p in direction d into the domain and return the
-         *  factor (1, -1 or 0) of the vector components tangential to the
-         *  boundaries of direction d. */
+        /** A node index mapped into the domain, with the factor (1, -1 or 0) of
+         *  the vector components tangential to the boundaries of its direction. */
+        struct MappedNode
+        {
+            int p;
+            amrex::Real t;
+        };
+
+        /** Map the node index p in direction d into the domain. */
         [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-        amrex::Real MapNode (int d, int& p) const noexcept
+        MappedNode MapNode (int d, int p) const noexcept
         {
             if (p < lo[d]) {
-                p = mirror_lo[d] - p;
-                return pec_lo[d] ? -1._rt : 1._rt;
+                return {mirror_lo[d] - p, pec_lo[d] ? -1._rt : 1._rt};
             }
             if (p > hi[d]) {
-                p = mirror_hi[d] - p;
-                return pec_hi[d] ? -1._rt : 1._rt;
+                return {mirror_hi[d] - p, pec_hi[d] ? -1._rt : 1._rt};
             }
-            if ((p == lo[d] && pec_lo[d]) || (p == hi[d] && pec_hi[d])) { return 0._rt; }
-            return 1._rt;
+            if ((p == lo[d] && pec_lo[d]) || (p == hi[d] && pec_hi[d])) { return {p, 0._rt}; }
+            return {p, 1._rt};
+        }
+
+        /** MapNode with mirror, the node itself otherwise. */
+        template <bool mirror>
+        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        MappedNode Locate (int d, int p) const noexcept
+        {
+            if constexpr (mirror) { return MapNode(d, p); }
+            else { amrex::ignore_unused(d); return {p, 1._rt}; }
         }
 
         /** Factor of component n from the tangential factor t of direction d. */
@@ -210,8 +223,7 @@ namespace
         {
             int const idx[3] = {i, j, k};
             for (int d = 0; d < 3; ++d) {
-                int p = idx[d];
-                amrex::Real const t = MapNode(d, p);
+                amrex::Real const t = MapNode(d, idx[d]).t;
                 for (int n = 0; n < 3; ++n) { v[n] *= ComponentFactor(d, n, t); }
             }
         }
@@ -255,35 +267,30 @@ namespace
             int const n2 = NumPasses<N>(2);
             for (int n = 0; n < NC; ++n) { out[n] = 0._rt; }
             for (int mk = -n2; mk <= n2; ++mk) {
-                int kk = k + mk;
-                amrex::Real tk = 1._rt;
-                if constexpr (mirror) { tk = MapNode(2, kk); }
+                auto const nk = Locate<mirror>(2, k + mk);
                 amrex::Real sk[NC] = {};
                 for (int mj = -n1; mj <= n1; ++mj) {
-                    int jj = j + mj;
-                    amrex::Real tj = 1._rt;
-                    if constexpr (mirror) { tj = MapNode(1, jj); }
+                    auto const nj = Locate<mirror>(1, j + mj);
                     amrex::Real sj[NC] = {};
                     for (int mi = -n0; mi <= n0; ++mi) {
-                        int ii = i + mi;
+                        auto const ni = Locate<mirror>(0, i + mi);
                         amrex::Real const wi = Weight<N>(0, mi);
                         if constexpr (mirror) {
-                            amrex::Real const ti = MapNode(0, ii);
                             for (int n = 0; n < NC; ++n) {
-                                sj[n] += wi * ComponentFactor<NC>(0, n, ti) * src(ii, jj, kk, n);
+                                sj[n] += wi * ComponentFactor<NC>(0, n, ni.t) * src(ni.p, nj.p, nk.p, n);
                             }
                         } else {
-                            for (int n = 0; n < NC; ++n) { sj[n] += wi * src(ii, jj, kk, n); }
+                            for (int n = 0; n < NC; ++n) { sj[n] += wi * src(ni.p, nj.p, nk.p, n); }
                         }
                     }
                     amrex::Real const wj = Weight<N>(1, mj);
                     for (int n = 0; n < NC; ++n) {
-                        sk[n] += (mirror ? wj * ComponentFactor<NC>(1, n, tj) : wj) * sj[n];
+                        sk[n] += (mirror ? wj * ComponentFactor<NC>(1, n, nj.t) : wj) * sj[n];
                     }
                 }
                 amrex::Real const wk = Weight<N>(2, mk);
                 for (int n = 0; n < NC; ++n) {
-                    out[n] += (mirror ? wk * ComponentFactor<NC>(2, n, tk) : wk) * sk[n];
+                    out[n] += (mirror ? wk * ComponentFactor<NC>(2, n, nk.t) : wk) * sk[n];
                 }
             }
         }
