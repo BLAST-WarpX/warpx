@@ -100,7 +100,8 @@ computePhiIGF ( amrex::MultiFab const & rho,
         obc_solver->setGreensFunction(
         [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::Real
         {
-            // signed sum over the eight corners of the cell
+            // Returns the value of the Integrated Green Function (IGF),
+            // which can be expressed as a signed sum over the eight corners of the cell
             return fac * (
                   pot(i  ,j  ,k  )
                 - pot(i-1,j  ,k  )
@@ -135,7 +136,8 @@ computePhiIGF ( amrex::MultiFab const & rho,
         obc_solver->setGreensFunction(
         [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::Real
         {
-            // signed sum over the four corners of the cell
+            // Returns the value of the Integrated Green Function (IGF),
+            // which can be expressed as a signed sum over the four corners of the cell
             return fac * (
                   pot(i  ,j  ,k)
                 - pot(i  ,j-1,k)
