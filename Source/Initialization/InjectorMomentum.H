@@ -289,16 +289,24 @@ struct InjectorMomentumJuttner
         // corresponding Lorentz factor gamma. The Maxwell-Juttner distribution is
         // isotropic in the rest frame, so u is sampled directly in the simulation
         // axes; the bulk drift is then applied along the boost direction n further below.
-        // The Sobol rejection method used below becomes inefficient at low
-        // temperature: its acceptance efficiency is K_2(1/theta)/(2 theta^2),
-        // which tends to zero as theta -> 0
-        // (Zenitani et al. Phys. Plasmas 22, 042116, 2015, Eq. 13).
-        // The Gaussian proposal has higher acceptance below theta ~= 0.493,
-        // where the two acceptance rates cross. At the rounded cutoff of 0.5,
-        // the Gaussian proposal accepts 48.6% of draws and Sobol accepts 50.8%.
+        // Choose between two rejection samplers for the rest-frame Maxwell-Juttner
+        // distribution. The Gaussian proposal has higher acceptance below theta
+        // ~= 0.493, and Sobol has higher acceptance above it. We round this
+        // crossover to 0.5 for the cutoff: at theta = 0.5 the acceptance rates
+        // are still close (48.6% for the Gaussian proposal and 50.8% for Sobol).
+        //
+        // For theta >= 0.5, use the Sobol method (Zenitani, Phys. Plasmas 22,
+        // 042116, 2015, Eq. 13). Its acceptance rate tends to zero as theta -> 0.
+        //
+        // For theta < 0.5, draw three independent Gaussian components with mean
+        // zero and variance theta_prop = theta / (1 - 5*theta/4). Half their
+        // squared norm gives a trial kinetic energy E = gamma - 1 with proposal
+        // density proportional to sqrt(E)*exp(-E/theta_prop).
+        // The target density is proportional to sqrt(E)*(1+E)*sqrt(1+E/2)*exp(-E/theta).
+        // The ratio of these unnormalized densities gives the acceptance probability
+        //     A(E) = (1+E)*sqrt(1+E/2)*exp(-5*E/4).
+        // The bound (1+E)*sqrt(1+E/2) <= exp(5*E/4) ensures A(E) <= 1.
         if (theta < 0.5_rt) {
-            // Sample kinetic energy E = gamma - 1 using a Gaussian proposal.
-            // The bound (1+E)*sqrt(1+E/2) <= exp(5*E/4) sets its variance.
             amrex::Real const sigma = std::sqrt(theta / (1._rt - 1.25_rt*theta));
             amrex::Real energy, scale;
             bool rejected = true;
