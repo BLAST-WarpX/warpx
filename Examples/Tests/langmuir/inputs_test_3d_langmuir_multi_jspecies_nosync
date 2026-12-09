@@ -1,0 +1,5 @@
+# base input parameters
+FILE = inputs_test_3d_langmuir_multi_jspecies
+
+# test input parameters
+warpx.synchronize_velocity_for_diagnostics = 0

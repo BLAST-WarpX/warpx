@@ -1,0 +1,7 @@
+# base input parameters
+FILE = inputs_base_3d
+
+# test input parameters
+my_constants.max_step = 11
+diag1.intervals = 10:11:1
+diag1.fields_to_plot = jx jy jz J_electrons J_positrons

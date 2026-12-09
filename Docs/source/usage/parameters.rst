@@ -4916,6 +4916,13 @@ In-situ capabilities can be used by turning on Sensei or Ascent (provided they a
     Possible vector field components in RSPHERE geometry: ``Er`` ``Et`` ``Ep`` ``Br`` ``Bt`` ``Bp`` ``jr`` ``jt`` ``jp``.
     Any MultiFab added to the internal registry can also be included in the list.
     The default :pp:param:`<diag_name>.fields_to_plot` is to write all possible field components for the geometry.
+    The per-species current density is requested as ``J_<species_name>`` (also in the PICMI ``data_list``), and written as ``jx_<species_name>``, ``jy_<species_name>``, ``jz_<species_name>`` (or the geometry-appropriate direction names).
+    Per-species current density is computed by depositing the current of that species again at diagnostic time, from the particle positions and momenta at the time of the diagnostic, :math:`t^n`, like the other fields.
+    With the explicit scheme, if the momenta are not synchronized with the positions (:pp:param:`warpx.synchronize_velocity_for_diagnostics` = 0), they are advanced by half a step for this deposition only.
+    In contrast, the total current density ``j*`` is the current of the last time step, centered at :math:`t^{n-1/2}`; the sum of the per-species ``j*_<species>`` is the total current density at :math:`t^n`.
+    The filter (``warpx.use_filter``) is not applied to the per-species current density.
+    With the semi-implicit Darwin scheme, the per-species current density uses the momenta at :math:`t^{n-1/2}`, because that scheme does not synchronize them.
+    This costs one extra current deposition per requested species at each diagnostic output.
     When the special value ``none`` is specified, no fields are written out.
     Note that the fields are averaged on the cell centers before they are written to file.
     Otherwise, we reconstruct a 2D Cartesian slice of the fields for output at :math:`\theta=0`.

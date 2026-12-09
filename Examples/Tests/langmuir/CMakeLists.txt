@@ -290,6 +290,26 @@ add_warpx_test(
 )
 
 add_warpx_test(
+    test_3d_langmuir_multi_jspecies  # name
+    3  # dims
+    2  # nprocs
+    inputs_test_3d_langmuir_multi_jspecies  # inputs
+    "analysis_jspecies.py diags/diag1000010 diags/diag1000011"  # analysis
+    OFF  # checksum
+    OFF  # dependency
+)
+
+add_warpx_test(
+    test_3d_langmuir_multi_jspecies_nosync  # name
+    3  # dims
+    2  # nprocs
+    inputs_test_3d_langmuir_multi_jspecies_nosync  # inputs
+    "analysis_jspecies.py diags/diag1000010 diags/diag1000011 --reference ../test_3d_langmuir_multi_jspecies/diags/diag1000010"  # analysis
+    OFF  # checksum
+    test_3d_langmuir_multi_jspecies  # dependency
+)
+
+add_warpx_test(
     test_3d_langmuir_multi_nodal  # name
     3  # dims
     2  # nprocs
@@ -497,6 +517,16 @@ if(WarpX_COMPUTE STREQUAL CUDA OR WarpX_COMPUTE STREQUAL HIP)
         test_rz_langmuir_multi_direct  # dependency
     )
 endif()
+
+add_warpx_test(
+    test_rz_langmuir_multi_jspecies  # name
+    RZ  # dims
+    2  # nprocs
+    inputs_test_rz_langmuir_multi_jspecies  # inputs
+    "analysis_jspecies.py diags/diag1000010 diags/diag1000011"  # analysis
+    OFF  # checksum
+    OFF  # dependency
+)
 
 add_warpx_test(
     test_rz_langmuir_multi_picmi  # name

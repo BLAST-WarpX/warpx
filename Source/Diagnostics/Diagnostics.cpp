@@ -1,6 +1,7 @@
 #include "Diagnostics.H"
 
 #include "Diagnostics/ComputeDiagFunctors/ComputeDiagFunctor.H"
+#include "Diagnostics/ComputeDiagFunctors/JFunctor.H"
 #include "ComputeDiagFunctors/BackTransformParticleFunctor.H"
 #include "Diagnostics/FlushFormats/FlushFormat.H"
 #include "Diagnostics/ParticleDiag/ParticleDiag.H"
@@ -212,7 +213,33 @@ Diagnostics::BaseReadParameters ()
         m_varnames_fields.clear();
     }
 
-    m_varnames = m_varnames_fields;
+    // m_varnames holds one name per output component. A per-species current density
+    // J_<species> is one entry of m_varnames_fields (one functor), written as three
+    // components j<dir>_<species>.
+    m_varnames.clear();
+    for (const auto& var : m_varnames_fields) {
+        if (var.starts_with("J_")) {
+            const std::string species = var.substr(2);
+            const auto it = std::find(m_all_species_names.begin(), m_all_species_names.end(), species);
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                it != m_all_species_names.end(),
+                "Input error: string " + var + " in " + m_diag_name
+                + ".fields_to_plot does not match any species");
+            m_J_per_species_index.push_back(static_cast<int>(it - m_all_species_names.begin()));
+            for (const auto& dir : JFunctor::DirectionNames()) {
+                m_varnames.push_back("j" + dir + "_" + species);
+            }
+        } else {
+            for (const auto& dir : JFunctor::DirectionNames()) {
+                const std::string prefix = "j" + dir + "_";
+                WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                    !(var.starts_with(prefix) && utils::algorithms::is_in(m_all_species_names, var.substr(prefix.size()))),
+                    "Input error: " + var + " in " + m_diag_name + ".fields_to_plot: request the per-species "
+                    "current density as J_" + var.substr(prefix.size()) + ", which writes all three directions");
+            }
+            m_varnames.push_back(var);
+        }
+    }
     // Generate names of averaged particle fields and append to m_varnames
     for (const auto& fname : m_pfield_varnames) {
         for (const auto& sname : m_pfield_species) {
