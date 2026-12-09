@@ -2326,7 +2326,9 @@ void HybridPICModel::BfieldEvolve (
         // Decide up front whether this is the last substep, and if so size it
         // to land exactly at dt_half. The small tolerance prevents rounding in
         // the accumulated t from triggering an extra, vanishingly short substep.
-        const bool last_substep = (t + dt_sub >= dt_half * (1._rt - 1.e-6_rt));
+        const bool last_substep = use_rkf45
+            ? (t + dt_sub >= dt_half * (1._rt - 1.e-6_rt))   // adaptive: count unknown
+            : (n_accepted + 1 == m_substeps / 2);            // fixed step: count known
         if (last_substep) { dt_sub = dt_half - t; }
         bool step_succeeded = true;
         amrex::Real step_change_factor = 1.0_rt;
