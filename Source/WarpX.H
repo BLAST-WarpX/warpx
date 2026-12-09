@@ -991,6 +991,12 @@ public:
      */
     void InitializeEBGridData(int lev);
 
+    /**
+     * \brief Guard cells of the EB factory data: cell flags, volume fractions and
+     * cut-cell geometry (the widths passed to amrex::makeEBFabFactory)
+     */
+    [[nodiscard]] amrex::Vector<int> EBFactoryGuardCells () const;
+
     /** \brief adds particle and cell contributions in cells to compute heuristic
      * cost in each box on each level, and records in `costs`
      * @param[in] costs vector of (`unique_ptr` to) vectors; expected to be initialized
