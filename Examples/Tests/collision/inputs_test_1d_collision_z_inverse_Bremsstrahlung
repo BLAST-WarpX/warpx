@@ -14,19 +14,22 @@ my_constants.n_i = 5.47e31     # ion density, m^-3, for rho = 1000 g/cm^3
 my_constants.Np_i = 1024       # ions per cell
 my_constants.T_i = 2.0         # ion temperature, eV
 
+my_constants.n_p = 5.47e28     # photon density, m^-3
+my_constants.Np_p = 1024       # photons per cell
+
 my_constants.m_B11 = 20065.0*m_e  # 11.01*amu/me - 5, Boron
 my_constants.q_B11 = 5.*q_e
 
 #################################
 ####### GENERAL PARAMETERS ######
 #################################
-max_step = 100
-amr.n_cell = 100
+max_step = 10
+amr.n_cell = 8
 amr.max_level = 0
 amr.blocking_factor = 4
 geometry.dims = 1
 geometry.prob_lo = 0.
-geometry.prob_hi = 1.e-6
+geometry.prob_hi = 1.e-7
 
 #################################
 ###### Boundary Condition #######
@@ -39,7 +42,7 @@ boundary.field_hi = periodic
 #################################
 warpx.serialize_initial_conditions = 1
 warpx.verbose = 1
-warpx.const_dt = 1.e-2*1.e-15
+warpx.const_dt = 1.e-17
 warpx.use_filter = 0
 
 # Do not evolve the E and B fields
@@ -55,6 +58,7 @@ particles.species_names = electrons ions photons
 
 electrons.species_type = electron
 electrons.do_not_deposit = 1
+electrons.do_not_push = 1
 
 electrons.injection_style = "NUniformPerCell"
 electrons.num_particles_per_cell_each_dim = Np_e
@@ -69,6 +73,7 @@ electrons.uz_mean = gamma_beta
 ions.charge = q_B11
 ions.mass = m_B11
 ions.do_not_deposit = 1
+ions.do_not_push = 1
 
 ions.injection_style = "NUniformPerCell"
 ions.num_particles_per_cell_each_dim = Np_i
@@ -80,34 +85,33 @@ ions.uy_th = sqrt(T_i*q_e/m_B11)/clight
 ions.uz_th = sqrt(T_i*q_e/m_B11)/clight
 
 photons.species_type = photon
-photons.injection_style = none
+photons.do_not_push = 1
+photons.injection_style = "NUniformPerCell"
+photons.num_particles_per_cell_each_dim = Np_p
+photons.profile = "constant"
+photons.density = n_p
+photons.momentum_distribution_type = "constant"
+photons.uz = 0.02 # ~1 keV, normalized by m_e*c^2
 
 #################################
 ############ COLLISION ##########
 #################################
-collisions.collision_names = bremsstrahlung inverse_bremsstrahlung
-bremsstrahlung.type = bremsstrahlung
-bremsstrahlung.species = electrons ions
-bremsstrahlung.Z = 5
-bremsstrahlung.product_species = photons
-bremsstrahlung.multiplier = 100.
-
+collisions.collision_names = inverse_bremsstrahlung
 inverse_bremsstrahlung.type = inverse_bremsstrahlung
-#inverse_bremsstrahlung.species = photons electrons
 inverse_bremsstrahlung.energy_fraction = 0.05
 
 # Diagnostics
 diagnostics.diags_names = diag1
-diag1.intervals = 100
+diag1.intervals = 10
 diag1.diag_type = Full
 
 warpx.reduced_diags_names = particle_energy particle_momentum particle_number
 particle_energy.type = ParticleEnergy
-particle_energy.intervals = 10
+particle_energy.intervals = 1
 particle_energy.precision = 18
 particle_momentum.type = ParticleMomentum
-particle_momentum.intervals = 10
+particle_momentum.intervals = 1
 particle_momentum.precision = 18
 particle_number.type = ParticleNumber
-particle_number.intervals = 10
+particle_number.intervals = 1
 particle_number.precision = 18
