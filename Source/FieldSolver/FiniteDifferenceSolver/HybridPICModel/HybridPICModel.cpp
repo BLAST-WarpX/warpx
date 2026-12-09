@@ -2983,8 +2983,8 @@ void HybridPICModel::FieldPush (
     // guard cells outside the domain that mirror guard cells of a neighboring
     // box (e.g., where a PEC wall meets a box boundary) still hold values from
     // before the exchange. Apply the boundary conditions again to update them.
-    // This is safe because the boundary conditions available with the hybrid
-    // solver only fill guard cells from values inside the domain.
+    // This is safe because the boundary conditions allowed with the hybrid
+    // solver give the same result when applied twice at the same time.
     for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
         warpx.ApplyBfieldBoundary(lev, PatchType::fine, subcycling_half, t_old + dt);
     }
