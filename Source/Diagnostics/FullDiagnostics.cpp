@@ -515,9 +515,9 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
             const std::string suffix = "_" + species_name;
             m_all_field_functors[lev][comp] = std::make_unique<PressureTensorFunctor>(lev, m_crse_ratio, m_P_per_species_index[i_P_species], 6);
             if (update_varnames) {
-                // Pressure tensor is particle-based (no RZ modes); push 6 component names directly
+                // computed on the r-z grid: only the m=0 component of each tensor component
                 for (auto const& name : PressureTensorFunctor::ComponentNames()) {
-                    m_varnames.push_back(name + suffix);
+                    AddRZModesToOutputNames(name + suffix, 1);
                 }
             }
             i_P_species++;
@@ -527,9 +527,9 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
             const std::string suffix = "_" + species_name;
             m_all_field_functors[lev][comp] = std::make_unique<HeatFluxFunctor>(lev, m_crse_ratio, m_Q_per_species_index[i_Q_species], 3);
             if (update_varnames) {
-                // Heat flux is particle-based (no RZ modes); push 3 component names directly
+                // computed on the r-z grid: only the m=0 component of each vector component
                 for (auto const& name : HeatFluxFunctor::ComponentNames()) {
-                    m_varnames.push_back(name + suffix);
+                    AddRZModesToOutputNames(name + suffix, 1);
                 }
             }
             i_Q_species++;
