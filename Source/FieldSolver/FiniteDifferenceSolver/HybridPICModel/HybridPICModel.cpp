@@ -2966,9 +2966,11 @@ void HybridPICModel::FieldPush (
 
     // Calculate J = curl x B / mu0 - J_ext
     CalculatePlasmaCurrent(Bfield, eb_update_E);
+
     // Calculate the E-field from Ohm's law
     HybridPICSolveE(Efield, Jfield, Bfield, rhofield, eb_update_E, true);
-    // Call FillBoundary if a collocated grid is used
+    // Call FillBoundary if a collocated grid is used followed by the boundary
+    // application (for the same reason as with the B-field below)
     if (Bz_IndexType[0] == Ez_IndexType[0]) {
         warpx.FillBoundaryE(ng, nodal_sync);
         for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
@@ -2984,7 +2986,7 @@ void HybridPICModel::FieldPush (
     // box (e.g., where a PEC wall meets a box boundary) still hold values from
     // before the exchange. Apply the boundary conditions again to update them.
     // This is safe because the boundary conditions allowed with the hybrid
-    // solver give the same result when applied twice at the same time.
+    // solver give the same result when applied twice.
     for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
         warpx.ApplyBfieldBoundary(lev, PatchType::fine, subcycling_half, t_old + dt);
     }
