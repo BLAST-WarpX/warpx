@@ -149,12 +149,16 @@ void VelocityCoincidenceThinning::operator() (
             velocityBinCalculator.uy_max = amrex::get<4>(hv);
         }
 
+        // Bin indices along x go from 0 to floor((ux_max - ux_min)/dux)
+        // (inclusive), so floor(...) + 1 bins are needed. Using ceil(...)
+        // gives 0 bins when all particles have the same ux, which makes the
+        // bin number ignore uy and uz.
         velocityBinCalculator.n1 = static_cast<int>(
-            std::ceil((velocityBinCalculator.ux_max - velocityBinCalculator.ux_min) / m_delta_u[0])
-        );
+            std::floor((velocityBinCalculator.ux_max - velocityBinCalculator.ux_min) / m_delta_u[0])
+        ) + 1;
         velocityBinCalculator.n2 = static_cast<int>(
-            std::ceil((velocityBinCalculator.uy_max - velocityBinCalculator.uy_min) / m_delta_u[1])
-        );
+            std::floor((velocityBinCalculator.uy_max - velocityBinCalculator.uy_min) / m_delta_u[1])
+        ) + 1;
     }
     auto heapSort = HeapSort();
 
@@ -268,9 +272,10 @@ void VelocityCoincidenceThinning::operator() (
                         auto vy = v_perp * std::sin(phi);
 
                         // calculate rotation angles to parallel coord. frame
-                        auto cos_theta = (cluster_u_mag > 0._prt) ? cluster_uz / cluster_u_mag : 0._prt;
+                        // (no rotation, i.e. angle 0, if the angle is undefined)
+                        auto cos_theta = (cluster_u_mag > 0._prt) ? cluster_uz / cluster_u_mag : 1._prt;
                         auto sin_theta = (cluster_u_mag > 0._prt) ? u_perp / cluster_u_mag : 0._prt;
-                        auto cos_phi = (u_perp > 0._prt) ? cluster_ux / u_perp : 0._prt;
+                        auto cos_phi = (u_perp > 0._prt) ? cluster_ux / u_perp : 1._prt;
                         auto sin_phi = (u_perp > 0._prt) ? cluster_uy / u_perp : 0._prt;
 
                         // rotate new velocity vector to labframe
