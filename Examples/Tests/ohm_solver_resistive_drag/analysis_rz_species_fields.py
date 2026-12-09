@@ -13,15 +13,22 @@ v_drift = u_drift / np.sqrt(1.0 + (u_drift / c) ** 2)
 ts = OpenPMDTimeSeries("diags/field_diags")
 iteration = ts.iterations[-1]
 
-rho_species, _ = ts.get_field(field="rho_ions", iteration=iteration)
-rho_species_sum, _ = ts.get_field(
-    field="hybrid_rho_species_sum_fp", iteration=iteration
-)
 
-# openPMD arrays are (z, r). The outer radial boundary is excluded because the
-# internal coupling field and a diagnostic-time particle deposit apply their
-# boundary fills at different points. Everywhere else they represent the same
-# physical species charge density.
+# openPMD-viewer returns RZ fields on the full plane, -r_max..r_max.
+def get_field_r_positive(**kwargs):
+    """Return the field on the r > 0 half-plane, as a (z, r) array whose
+    column 0 is the cell next to the axis."""
+    field, info = ts.get_field(iteration=iteration, **kwargs)
+    return field[:, info.r > 0]
+
+
+rho_species = get_field_r_positive(field="rho_ions")
+rho_species_sum = get_field_r_positive(field="hybrid_rho_species_sum_fp")
+
+# Arrays are (z, r), from the axis outward. The outer radial boundary is
+# excluded because the internal coupling field and a diagnostic-time particle
+# deposit apply their boundary fills at different points. Everywhere else they
+# represent the same physical species charge density.
 rho_species = rho_species[:, :-1]
 rho_species_sum = rho_species_sum[:, :-1]
 
@@ -51,8 +58,8 @@ assert axis_error < 1.0e-8
 # J_s shares the rho_s deposit convention so that the reconstructed bulk
 # velocity V_s = J_s / rho_s (consumed by the resistive drag and the
 # electron-energy sources) is exact on the axis -- which is asserted next.
-jz, _ = ts.get_field(field="j", coord="z", iteration=iteration)
-jz_species, _ = ts.get_field(field="current_fp_ions[dir=z]", iteration=iteration)
+jz = get_field_r_positive(field="j", coord="z")
+jz_species = get_field_r_positive(field="current_fp_ions[dir=z]")
 
 jz_off = jz[:, 1:-1]
 jz_species_off = jz_species[:, 1:-1]
@@ -74,9 +81,7 @@ assert max_error_j < 1.0e-8
 # scaling, i.e. the bulk velocity J_s / rho_s of the uniformly drifting ions
 # must equal the drift everywhere, including the axis cells. An inconsistent
 # axis factor in either deposit would break this by O(1).
-rho_species_full, _ = ts.get_field(
-    field="hybrid_rho_species_sum_fp", iteration=iteration
-)
+rho_species_full = get_field_r_positive(field="hybrid_rho_species_sum_fp")
 vz = jz_species[:, :-1] / rho_species_full[:, :-1]
 relative_error_v = np.abs(vz - v_drift) / v_drift
 
