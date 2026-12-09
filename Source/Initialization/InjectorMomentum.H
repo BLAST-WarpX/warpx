@@ -285,27 +285,25 @@ struct InjectorMomentumJuttner
             ny = u_mean.y/umean_mag;
             nz = u_mean.z/umean_mag;
         }
-        // Sample the rest-frame momentum vector u = (u[0],u[1],u[2]) and the
+        // Use rejection sampling to draw the rest-frame momentum vector u and the
         // corresponding Lorentz factor gamma. The Maxwell-Juttner distribution is
         // isotropic in the rest frame, so u is sampled directly in the simulation
         // axes; the bulk drift is then applied along the boost direction n further below.
-        // Choose between two rejection samplers for the rest-frame Maxwell-Juttner
-        // distribution. The Gaussian proposal has higher acceptance below theta
-        // ~= 0.493, and Sobol has higher acceptance above it. We round this
-        // crossover to 0.5 for the cutoff: at theta = 0.5 the acceptance rates
-        // are still close (48.6% for the Gaussian proposal and 50.8% for Sobol).
         //
         // For theta >= 0.5, use the Sobol method (Zenitani, Phys. Plasmas 22,
         // 042116, 2015, Eq. 13). Its acceptance rate tends to zero as theta -> 0.
         //
-        // For theta < 0.5, draw three independent Gaussian components with mean
-        // zero and variance theta_prop = theta / (1 - 5*theta/4). Half their
-        // squared norm gives a trial kinetic energy E = gamma - 1 with proposal
-        // density proportional to sqrt(E)*exp(-E/theta_prop).
-        // The target density is proportional to sqrt(E)*(1+E)*sqrt(1+E/2)*exp(-E/theta).
-        // The ratio of these unnormalized densities gives the acceptance probability
-        //     A(E) = (1+E)*sqrt(1+E/2)*exp(-5*E/4).
-        // The bound (1+E)*sqrt(1+E/2) <= exp(5*E/4) ensures A(E) <= 1.
+        // For theta < 0.5, draw a vector g with independent Gaussian components
+        // of mean zero and variance theta_prop = theta / (1 - 5*theta/4).
+        // This proposal variance is finite and positive only for 0 < theta < 0.8.
+        // Accept the trial kinetic energy E = |g|^2/2 with probability
+        // A(E) = (1+E)*sqrt(1+E/2)*exp(-5*E/4).
+        //
+        // Both methods sample the exact Maxwell-Juttner distribution within their
+        // respective validity ranges. We choose the cutoff for sampling efficiency.
+        // The Gaussian proposal accepts more draws below theta ~= 0.493, and
+        // Sobol accepts more above it. For simplicity, we switch at theta = 0.5, where
+        // the acceptance rates are 48.6% for the Gaussian proposal and 50.8% for Sobol.
         if (theta < 0.5_rt) {
             amrex::Real const sigma = std::sqrt(theta / (1._rt - 1.25_rt*theta));
             amrex::Real energy, scale;
