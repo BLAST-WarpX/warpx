@@ -506,11 +506,10 @@ public:
                 std::vector<std::string> const & real_names1 = species_1.GetRealSoANames();
                 auto const pos1 = std::ranges::find(real_names1, "ux_n");
                 if (pos1 != real_names1.end()) {
-                    auto const u1x_ni = static_cast<int>(std::distance(real_names1.begin(), pos1));
                     auto& soa_tile_1 = ptile_1.GetStructOfArrays();
-                    u1x_before_ptr = soa_tile_1.GetRealData(u1x_ni).dataPtr();
-                    u1y_before_ptr = soa_tile_1.GetRealData(u1x_ni + 1).dataPtr();
-                    u1z_before_ptr = soa_tile_1.GetRealData(u1x_ni + 2).dataPtr();
+                    u1x_before_ptr = soa_tile_1.GetRealData("ux_n").dataPtr();
+                    u1y_before_ptr = soa_tile_1.GetRealData("uy_n").dataPtr();
+                    u1z_before_ptr = soa_tile_1.GetRealData("uz_n").dataPtr();
                 } else {
                     u1x_before.resize(np1);
                     u1y_before.resize(np1);
@@ -934,11 +933,10 @@ public:
                 std::vector<std::string> const & real_names1 = species_1.GetRealSoANames();
                 auto const pos1 = std::ranges::find(real_names1, "ux_n");
                 if (pos1 != real_names1.end()) {
-                    auto const u1x_ni = static_cast<int>(std::distance(real_names1.begin(), pos1));
                     auto& soa_tile_1 = ptile_1.GetStructOfArrays();
-                    u1x_before_ptr = soa_tile_1.GetRealData(u1x_ni).dataPtr();
-                    u1y_before_ptr = soa_tile_1.GetRealData(u1x_ni + 1).dataPtr();
-                    u1z_before_ptr = soa_tile_1.GetRealData(u1x_ni + 2).dataPtr();
+                    u1x_before_ptr = soa_tile_1.GetRealData("ux_n").dataPtr();
+                    u1y_before_ptr = soa_tile_1.GetRealData("uy_n").dataPtr();
+                    u1z_before_ptr = soa_tile_1.GetRealData("uz_n").dataPtr();
                 } else {
                     u1x_before.resize(np1);
                     u1y_before.resize(np1);
@@ -960,11 +958,10 @@ public:
                 std::vector<std::string> const & real_names2 = species_2.GetRealSoANames();
                 auto const pos2 = std::ranges::find(real_names2, "ux_n");
                 if (pos2 != real_names2.end()) {
-                    auto const u2x_ni = static_cast<int>(std::distance(real_names2.begin(), pos2));
                     auto& soa_tile_2 = ptile_2.GetStructOfArrays();
-                    u2x_before_ptr = soa_tile_2.GetRealData(u2x_ni).dataPtr();
-                    u2y_before_ptr = soa_tile_2.GetRealData(u2x_ni + 1).dataPtr();
-                    u2z_before_ptr = soa_tile_2.GetRealData(u2x_ni + 2).dataPtr();
+                    u2x_before_ptr = soa_tile_2.GetRealData("ux_n").dataPtr();
+                    u2y_before_ptr = soa_tile_2.GetRealData("uy_n").dataPtr();
+                    u2z_before_ptr = soa_tile_2.GetRealData("uz_n").dataPtr();
                 } else {
                     u2x_before.resize(np2);
                     u2y_before.resize(np2);
