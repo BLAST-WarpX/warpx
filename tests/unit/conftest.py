@@ -99,6 +99,15 @@ def rtol():
     )
 
 
+# The shared-memory deposition kernels in Source/Particles/Deposition are
+# compiled only for CUDA, HIP and SYCL, and WarpX.cpp asserts against enabling
+# them on any other backend. A CPU build therefore cannot run these at all.
+requires_shared_mem_deposition = pytest.mark.skipif(
+    Config.gpu_backend not in ("CUDA", "HIP", "SYCL"),
+    reason="shared-memory deposition is only compiled for CUDA, HIP and SYCL",
+)
+
+
 # autouse: pytest wraps every test_* function under tests/unit in this, once per
 # parametrized case, without the test having to ask for it. What is before the
 # yield runs as setup, what is after it as teardown, also when the test fails.
@@ -119,3 +128,10 @@ def warpx_lifecycle(tmp_path, monkeypatch):
     yield
 
     pywarpx.warpx.finalize()
+    # These are process-wide statics that tests set directly; reset them so a
+    # test enabling shared-mem deposition cannot leak the flag into later tests
+    # (observed on CUDA: leaked flag made an unrelated conservation test run
+    # the shared-mem kernel and fail). finalize() removes the Python-side
+    # attribute, so set unconditionally rather than guarding on hasattr.
+    for flag in ("do_shared_mem_charge_deposition", "do_shared_mem_current_deposition"):
+        setattr(pywarpx.warpx, flag, False)
