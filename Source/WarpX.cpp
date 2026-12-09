@@ -94,6 +94,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -2457,6 +2458,16 @@ WarpX::AllocLevelData (int lev, const BoxArray& ba, const DistributionMapping& d
 
     if (n_current_deposition_buffer < 0) {
         n_current_deposition_buffer = guard_cells.ng_alloc_J.max();
+        // Round up to a multiple of the refinement ratio, so that the buffer edge lies on a
+        // coarse-grid node.
+        int ref_ratio_lcm = 1;  // lcm = least common multiple
+        for (int ilev = 0; ilev < maxLevel(); ++ilev) {
+            for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+                ref_ratio_lcm = std::lcm(ref_ratio_lcm, refRatio(ilev)[idim]);
+            }
+        }
+        n_current_deposition_buffer =
+            ((n_current_deposition_buffer + ref_ratio_lcm - 1) / ref_ratio_lcm) * ref_ratio_lcm;
     }
     if (n_field_gather_buffer < 0) {
         // Field gather buffer should be larger than current deposition buffers
