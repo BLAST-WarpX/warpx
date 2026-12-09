@@ -98,6 +98,8 @@ namespace warpx::fields
         global_debye_length, // Plasma Debye length including all charged species
         global_plasma_frequency, // Plasma frequency including all charged species
         global_nuei, // Coulomb collision frequency summed over all electron-ion species pairs, for inverse Bremsstrahlung
+        photon_absorption, // Energy and momentum absorbed from photons, for inverse Bremsstrahlung
+        nuei, // Coulomb collision frequency summed over ion species, for inverse Bremsstrahlung
         dA_fp,   /**< Used by the Darwin solver; the change in vector potential over one step */
         effective_potential_sigma  /**< Only used with effective potential ES solver. Stores the Poisson equation dressing */
     );

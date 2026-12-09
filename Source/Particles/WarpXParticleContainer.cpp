@@ -2329,8 +2329,8 @@ WarpXParticleContainer::GetDebyeLength (int lev)
  * \param lev Level of box that contains particles
  */
 void
-WarpXParticleContainer::CalculateNuei(amrex::MultiFab & species_nuei,
-                                      WarpXParticleContainer const & electron_species, int lev)
+WarpXParticleContainer::AddNuei(amrex::MultiFab & species_nuei,
+                                WarpXParticleContainer const & electron_species, int lev)
 {
     using ablastr::fields::Direction;
 
@@ -2536,20 +2536,13 @@ WarpXParticleContainer::GetNumberDensity (int lev)
     return number_density;
 }
 
-std::unique_ptr<amrex::MultiFab>
-WarpXParticleContainer::GetPlasmaFrequency (int lev)
+void
+WarpXParticleContainer::AddPlasmaFrequency (int lev, amrex::MultiFab & plasma_frequency)
 {
-
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(m_mass*m_charge != 0.,
         "The plasma frequency can not be calculated for a massless or neutral species.");
 
     std::unique_ptr<amrex::MultiFab> number_density = GetNumberDensity(lev);
-
-    amrex::BoxArray const & ba = number_density->boxArray();
-    amrex::DistributionMapping const & dm = number_density->DistributionMap();
-    int const ncomps = 1;
-    int const ng = 0;
-    auto plasma_frequency = std::make_unique<amrex::MultiFab>(ba, dm, ncomps, ng);
 
     auto const rmass = (amrex::Real)(m_mass);
     auto const rcharge = (amrex::Real)(m_charge);
@@ -2558,12 +2551,12 @@ WarpXParticleContainer::GetPlasmaFrequency (int lev)
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
-    for (amrex::MFIter mfi(*plasma_frequency, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
+    for (amrex::MFIter mfi(plasma_frequency, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
     {
         const amrex::Box& box = mfi.tilebox();
 
         amrex::Array4<amrex::Real> const& num_array = number_density->array(mfi);
-        amrex::Array4<amrex::Real> const& omegap_array = plasma_frequency->array(mfi);
+        amrex::Array4<amrex::Real> const& omegap_array = plasma_frequency.array(mfi);
 
         amrex::ParallelFor(box,
             [=] AMREX_GPU_DEVICE (int i, int j, int k) {
@@ -2573,12 +2566,10 @@ WarpXParticleContainer::GetPlasmaFrequency (int lev)
                 // plasma frequency squared
                 amrex::Real const ompegap_sq = Aconst*N;
 
-                omegap_array(i,j,k) = std::sqrt(ompegap_sq);
+                omegap_array(i,j,k) = std::sqrt(omegap_array(i,j,k)*omegap_array(i,j,k) + ompegap_sq);
 
             });
     }
-
-    return plasma_frequency;
 }
 
 std::pair<amrex::ParticleReal, amrex::ParticleReal> WarpXParticleContainer::sumParticleWeightAndEnergy (bool local) const {

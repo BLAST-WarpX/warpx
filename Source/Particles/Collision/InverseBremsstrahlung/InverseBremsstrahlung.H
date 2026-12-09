@@ -38,11 +38,7 @@ public:
     InverseBremsstrahlung ( InverseBremsstrahlung&& )                  = delete;
     InverseBremsstrahlung& operator= ( InverseBremsstrahlung&& )       = delete;
 
-    /** \brief Calculate the global collision frequency
-     *
-     * This sums the nuei for each electron-ion species pair
-     */
-    void CalculateGlobalNuei (MultiParticleContainer const * mypc);
+    void AllocData () override;
 
     /** \brief Perform the collisions
      *
@@ -52,31 +48,30 @@ public:
      */
     void doCollisions (amrex::Real cur_time, amrex::Real dt, MultiParticleContainer* mypc) override;
 
-    /** \brief Perform inverse Bremsstrahlung within the tile,
-     *         adding impulse to ions and electrons
+    /** \brief Calculate the absorption rate of photons and either gather the data
+     *         of absorb the photons
      *
      * @param dt time step size
      * @param lev refinement lev
-     * @param mfi the MFIter for the tile
      * @param photons the photons particle container
-     * @param electrons the electrons particle container
+     * @tparam do_absorption whether absorption is done or gathering of the absorption data
+     */
+    template <bool do_absorption>
+    void handlePhotonAbsorption (amrex::Real dt, int lev, WarpXParticleContainer & photons) const;
+
+    /** \brief Distribute a fraction of the absorbed momentum to the ion species
+     *
+     * @param lev refinement lev
      * @param ions the ions particle container
      */
-    void doInverseBremsstrahlungWithinTile (amrex::Real dt, int lev, amrex::MFIter const& mfi,
-                                            WarpXParticleContainer& photons,
-                                            WarpXParticleContainer& electrons,
-                                            WarpXParticleContainer& ions) const;
+    void distributeMomentumToIons (int lev, WarpXParticleContainer & ions) const;
 
-    /** \brief Absorbs the photons after all of the impulse has been
-     *         added to the ions and electrons
+    /** \brief Distribute the absorbed energy to the electron species
      *
-     * @param dt time step size
      * @param lev refinement lev
-     * @param mfi the MFIter for the tile
-     * @param photons the photons particle container
+     * @param electons the electons particle container
      */
-    void absorbPhotonsWithinTile (amrex::Real dt, int lev, amrex::MFIter const& mfi,
-                                  WarpXParticleContainer & photons) const;
+    void distributeEnergyToElectrons (int lev, WarpXParticleContainer & electrons) const;
 
     [[nodiscard]] bool uses_global_debye_length () const override { return true; }
 

@@ -758,26 +758,8 @@ MultiParticleContainer::GenerateGlobalPlasmaFrequency ()
             if (pc->getMass() == 0. || pc->getCharge() == 0.) {
                 continue;
             }
+            pc->AddPlasmaFrequency(lev, global_plasma_frequency_mf);
 
-            std::unique_ptr<amrex::MultiFab> plasma_frequency = pc->GetPlasmaFrequency(lev);
-
-#ifdef AMREX_USE_OMP
-#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
-#endif
-            for (amrex::MFIter mfi(global_plasma_frequency_mf, TilingIfNotGPU()); mfi.isValid(); ++mfi )
-            {
-                const amrex::Box box = mfi.tilebox();
-
-                amrex::Array4<amrex::Real> const& omegap_array = plasma_frequency->array(mfi);
-                amrex::Array4<amrex::Real> const& global_omegap_array = global_plasma_frequency_mf.array(mfi);
-
-                amrex::ParallelFor(box,
-                    [=] AMREX_GPU_DEVICE (int i, int j, int k) {
-                        amrex::Real const omegap = omegap_array(i,j,k);
-                        amrex::Real const global_omegap = global_omegap_array(i,j,k);
-                        global_omegap_array(i,j,k) = std::sqrt(global_omegap*global_omegap + omegap*omegap);
-                    });
-            }
         }
     }
 }
