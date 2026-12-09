@@ -760,6 +760,10 @@ public:
                 ABLASTR_PROFILE_VAR_STOP(prof_correctEnergyMomentum);
             }
 
+            // bins_1 and the other per-tile vectors are freed when they go out of scope,
+            // and their memory may then be reused by the next tile (on another GPU stream)
+            // while the kernels above are still running
+            amrex::Gpu::streamSynchronize();
         }
         else // species_1 != species_2
         {
@@ -1339,6 +1343,10 @@ public:
                 ABLASTR_PROFILE_VAR_STOP(prof_correctEnergyMomentum);
             }
 
+            // bins_1, bins_2 and the other per-tile vectors are freed when they go out of scope,
+            // and their memory may then be reused by the next tile (on another GPU stream)
+            // while the kernels above are still running
+            amrex::Gpu::streamSynchronize();
         } // end if ( m_isSameSpecies)
 
     }

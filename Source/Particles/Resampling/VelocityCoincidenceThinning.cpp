@@ -341,4 +341,9 @@ void VelocityCoincidenceThinning::operator() (
             }
         }
     );
+
+    // bins and the per-tile vectors are freed when they go out of scope, and their memory
+    // may then be reused by the next tile (on another GPU stream) while the kernel above
+    // is still running
+    amrex::Gpu::streamSynchronize();
 }

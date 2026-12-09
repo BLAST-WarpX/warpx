@@ -90,7 +90,9 @@ void GenerateVirtualPhotons (MultiParticleContainer* mypc){
                 amrex::Long const num = ptile.numParticles();
 
                 // Vector that will contain the number of virtual photons for each primary particle
-                amrex::Gpu::DeviceVector<amrex::Long> num_vp(num, 0);
+                // (AsyncVector: its memory is not handed to the next tile, which runs on
+                // another GPU stream, until the kernels of this tile have finished)
+                amrex::Gpu::AsyncVector<amrex::Long> num_vp(num, 0);
                 auto* num_vp_data = num_vp.dataPtr();
 
                 // First pass: compute the number of virtual photons for each primary particle
@@ -124,7 +126,7 @@ void GenerateVirtualPhotons (MultiParticleContainer* mypc){
                 // i.e., offsets[i] = sum_{j=0}^{i-1} num_vp[j],
                 // and return the total number of virtual photons to be generated in the current tile
                 // (which is the last element of the offsets vector)
-                amrex::Gpu::DeviceVector<amrex::Long> offsets_vp(num);
+                amrex::Gpu::AsyncVector<amrex::Long> offsets_vp(num);
                 const amrex::Long total_num_vp = amrex::Scan::ExclusiveSum(num_vp.size(), num_vp.data(), offsets_vp.data());
                 auto *const offset_vp_data = offsets_vp.dataPtr();
 
