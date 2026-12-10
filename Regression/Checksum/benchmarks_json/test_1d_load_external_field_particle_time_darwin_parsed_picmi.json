@@ -1,0 +1,10 @@
+{
+  "lev=0": {},
+  "proton": {
+    "particle_momentum_x": 1.6107747686743128e-23,
+    "particle_momentum_y": 4.506315033049717e-24,
+    "particle_momentum_z": 0.0,
+    "particle_position_x": 0.5,
+    "particle_weight": 1.0
+  }
+}
