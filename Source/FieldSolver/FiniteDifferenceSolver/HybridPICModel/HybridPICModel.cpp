@@ -650,7 +650,7 @@ void HybridPICModel::InitData (const ablastr::fields::MultiFabRegister& fields)
                 m_J_external[1],
                 m_J_external[2],
                 lev, PatchType::fine,
-                warpx.GetEBUpdateEFlag());
+                warpx.GetEBUpdateEFlag_fp());
         }
     }
 
@@ -664,7 +664,7 @@ void HybridPICModel::InitData (const ablastr::fields::MultiFabRegister& fields)
     // deposited density.
 
     // QDSMC: lazy-construct the fictitious-particle container and lay one
-    // particle per cell.
+    // particle per grid node.
     if (m_solve_electron_energy_equation) {
         m_qdsmc_pc = std::make_unique<QdsmcParticleContainer>(&warpx);
         for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
@@ -686,7 +686,7 @@ void HybridPICModel::GetCurrentExternal ()
             m_J_external[1],
             m_J_external[2],
             lev, PatchType::fine,
-            warpx.GetEBUpdateEFlag());
+            warpx.GetEBUpdateEFlag_fp());
     }
 }
 
@@ -808,6 +808,9 @@ void HybridPICModel::CalculateElectronPressure(const int lev, bool const floor_d
     ablastr::fields::ScalarField rho_fp = warpx.m_fields.get(FieldType::rho_fp, lev);
 
     // Calculate the electron pressure (and its implied temperature) using rho^{n+1}.
+    // No guard-cell exchange is needed afterwards: P_e and T_e are pointwise
+    // functions of rho, evaluated on all guard cells, and the guard cells of
+    // rho are already consistent with neighboring boxes after the deposition.
     FillElectronPressureMF(
         *electron_pressure_fp,
         *electron_temperature_fp,
@@ -815,23 +818,6 @@ void HybridPICModel::CalculateElectronPressure(const int lev, bool const floor_d
         floor_density
     );
     warpx.ApplyElectronPressureBoundary(lev, PatchType::fine);
-    ablastr::utils::communication::FillBoundary(
-        *electron_pressure_fp,
-        WarpX::do_single_precision_comms,
-        warpx.Geom(lev).periodicity(),
-        true);
-
-    // The resistive-drag operator gathers T_e at particle positions (for the
-    // per-species resistivity parser), so its ghosts must be exchanged too.
-    // On the energy-equation path this happens where T_e is evolved; here on
-    // the closure path it is only needed (and paid) when the drag is active.
-    if (m_need_fluid_velocities) {
-        amrex::MultiFab & Te = *warpx.m_fields.get(
-            FieldType::hybrid_electron_temperature_fp, lev);
-        ablastr::utils::communication::FillBoundary(
-            Te, WarpX::do_single_precision_comms,
-            warpx.Geom(lev).periodicity(), true);
-    }
 }
 
 void HybridPICModel::CalculateElectronFluidVelocity () const
@@ -2022,7 +2008,19 @@ void HybridPICModel::QDSMCApplyIonHeating (int const lev, amrex::Real const dt,
 }
 
 
-void HybridPICModel::QDSMCFillElectronPressureFromTe (int const lev) const
+void HybridPICModel::QDSMCFillElectronPressureFromTe (
+    ablastr::fields::MultiLevelScalarField const& rho) const
+{
+    auto & warpx = WarpX::GetInstance();
+    for (int lev = 0; lev <= warpx.finestLevel(); ++lev)
+    {
+        QDSMCFillElectronPressureFromTe(lev, *rho[lev]);
+    }
+}
+
+
+void HybridPICModel::QDSMCFillElectronPressureFromTe (
+    int const lev, amrex::MultiFab const& rho) const
 {
     ABLASTR_PROFILE("HybridPICModel::QDSMCFillElectronPressureFromTe()");
 
@@ -2030,7 +2028,6 @@ void HybridPICModel::QDSMCFillElectronPressureFromTe (int const lev) const
 
     amrex::MultiFab       & Pe  = *warpx.m_fields.get(FieldType::hybrid_electron_pressure_fp, lev);
     amrex::MultiFab const & Te  = *warpx.m_fields.get(FieldType::hybrid_electron_temperature_fp, lev);
-    amrex::MultiFab const & rho = *warpx.m_fields.get(FieldType::rho_fp, lev);
 
     auto const rho_floor = PhysConst::q_e * m_n_floor;
 
@@ -2051,6 +2048,9 @@ void HybridPICModel::QDSMCFillElectronPressureFromTe (int const lev) const
             Pe_arr(i,j,k) = ne * PhysConst::kb * Te_arr(i,j,k);
         });
     }
+    warpx.ApplyElectronPressureBoundary(lev, PatchType::fine);
+    ablastr::utils::communication::FillBoundary(
+        Pe, WarpX::do_single_precision_comms, warpx.Geom(lev).periodicity(), true);
 }
 
 
@@ -2075,7 +2075,7 @@ void HybridPICModel::AdvanceElectronEnergyQDSMC (amrex::Real const dt) const
     if (!m_qdsmc_J_plasma_valid) {
         CalculatePlasmaCurrent(
             warpx.m_fields.get_mr_levels_alldirs(FieldType::Bfield_fp, warpx.finestLevel()),
-            warpx.GetEBUpdateEFlag());
+            warpx.GetEBUpdateEFlag_fp());
         m_qdsmc_J_plasma_valid = true;
     }
 
@@ -2095,7 +2095,7 @@ void HybridPICModel::AdvanceElectronEnergyQDSMC (amrex::Real const dt) const
         amrex::MultiFab       & weights_out = *warpx.m_fields.get(FieldType::hybrid_qdsmc_weights_fp, lev);
 
         // Step 2: load each QDSMC particle with V_e and (K_e * N_e, N_e) from
-        // its home cell.
+        // its home node.
         m_qdsmc_pc->SetV(lev, Vex, Vey, Vez);
         m_qdsmc_pc->SetK(lev, Ke, rho);
 
@@ -2244,13 +2244,7 @@ void HybridPICModel::AdvanceElectronEnergyQDSMC (amrex::Real const dt) const
         // Step 7: emit P_e = n_e * k_B * T_e for the downstream Ohm's-law
         // solve, with the same boundary treatment the algebraic closure gets
         // in CalculateElectronPressure (grad P_e reads the ghost cells).
-        QDSMCFillElectronPressureFromTe(lev);
-        warpx.ApplyElectronPressureBoundary(lev, PatchType::fine);
-        ablastr::utils::communication::FillBoundary(
-            *warpx.m_fields.get(FieldType::hybrid_electron_pressure_fp, lev),
-            WarpX::do_single_precision_comms,
-            warpx.Geom(lev).periodicity(),
-            true);
+        QDSMCFillElectronPressureFromTe(lev, *warpx.m_fields.get(FieldType::rho_fp, lev));
 
         // Step 8: reset particles to home positions (and zero velocity /
         // weight / entropy) so the next step starts with a clean grid.
@@ -2376,10 +2370,15 @@ void HybridPICModel::BfieldEvolve (
             dt_sub *= std::max(0.1_rt, step_change_factor);
         }
 
-        if (++n_attempts > m_max_substep_attempts) { break; }
+        // The attempt limit only applies to the adaptive (RKF45) integrator;
+        // fixed-step RK4 takes exactly m_substeps/2 steps.
+        ++n_attempts;
+        if (use_rkf45 && n_attempts > m_max_substep_attempts) { break; }
     }
 
-    // Adjust the number of substeps for the next RKF45/RK4 half-step.
+    // After an RKF45 half-step, adjust the number of substeps used for the
+    // next half-step (RKF45 initial guess, or RK4 on steps without RKF45).
+    // A fixed-step RK4 half-step leaves it unchanged.
     // Jump up immediately when this half needed more attempts; otherwise
     // slowly relax toward target = 2*n_attempts.
     // Blend on the half-step counts M = m_substeps/2 and N = n_attempts via
@@ -2388,7 +2387,7 @@ void HybridPICModel::BfieldEvolve (
     // N < M (e.g. m=40, n_attempts=10 → 38 → … → 20). Floating-point
     // 0.95*M+0.05*N can undershoot M slightly so floor would leak even at
     // equilibrium.
-    {
+    if (use_rkf45) {
         const int target = 2 * n_attempts;
         if (m_substeps < target) {
             m_substeps = target;
@@ -2415,7 +2414,7 @@ void HybridPICModel::BfieldEvolve (
             << ", m_substeps = " << m_substeps << ")\n";
     }
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        n_attempts <= m_max_substep_attempts,
+        !use_rkf45 || n_attempts <= m_max_substep_attempts,
         "BfieldEvolve: exceeded max substep attempts;"
         "consider relaxing hybrid_pic_model.substep_rtol/substep_atol."
     );

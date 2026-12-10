@@ -29,6 +29,7 @@
 #endif
 #include <AMReX_ParmParse.H>
 
+#include <algorithm>
 #include <vector>
 
 CollisionHandler::CollisionHandler(MultiParticleContainer const * const mypc)
@@ -59,7 +60,6 @@ CollisionHandler::CollisionHandler(MultiParticleContainer const * const mypc)
                std::make_unique<BinaryCollision<PairWiseCoulombCollisionFunc>>(
                     collision_names[i], mypc
                 );
-            m_use_global_debye_length |= allcollisions[i]->use_global_debye_length();
         }
         else if (type == "background_mcc") {
             allcollisions[i] = std::make_unique<BackgroundMCCCollision>(collision_names[i]);
@@ -93,7 +93,6 @@ CollisionHandler::CollisionHandler(MultiParticleContainer const * const mypc)
         }
         else if (type == "inverse_bremsstrahlung") {
             allcollisions[i] = std::make_unique<InverseBremsstrahlung>(collision_names[i], mypc);
-            m_use_global_debye_length = true;
         }
         else if (type == "linear_breit_wheeler") {
             allcollisions[i] =
@@ -133,6 +132,21 @@ void CollisionHandler::AllocData ()
  */
 void CollisionHandler::doCollisions ( int step, amrex::Real cur_time, amrex::Real dt, MultiParticleContainer* mypc)
 {
+#ifdef WARPX_QED
+    // For QED incoherent processes (e.g. Bethe-Heitler, Landau-Lifschitz), the process is mediated by virtual photons.
+    // The virtual photons are newly generated here and participate in the collisions.
+    // Here, the virtual photons are regenerated from scratch, i.e. they are overwritten by new ones at each time step.
+    // This happens on every step, also when no collision is due: diagnostics can output them.
+    if(mypc->nSpecies() > 0) {
+        collision::binarycollision::virtualphotons::GenerateVirtualPhotons(mypc);
+    }
+#endif
+
+    // The rest is only needed on steps where a collision is due
+    // (in RZ, it rotates the momentum of every particle twice).
+    bool const any_due = std::any_of(allcollisions.begin(), allcollisions.end(),
+        [step](auto const& collision) { return collision->is_due(step); });
+    if (!any_due) { return; }
 
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
     /* In RZ and RCYLINDER geometry, macroparticles can collide with other macroparticles
@@ -147,30 +161,24 @@ void CollisionHandler::doCollisions ( int step, amrex::Real cur_time, amrex::Rea
     mypc->TransformMomentumToCurvilinear(/*forward*/true);
 #endif
 
-#ifdef WARPX_QED
-    // For QED incoherent processes (e.g. Bethe-Heitler, Landau-Lifschitz), the process is mediated by virtual photons.
-    // The virtual photons are newly generated here and participate in the collisions.
-    // Here, the virtual photons are regenerated from scratch, i.e. they are overwritten by new ones at each time step.
-    if(mypc->nSpecies() > 0) {
-        collision::binarycollision::virtualphotons::GenerateVirtualPhotons(mypc);
-    }
-#endif
+    const bool need_global_debye_length = std::any_of(
+        allcollisions.begin(), allcollisions.end(),
+        [](auto const& collision) {
+            return collision->uses_global_debye_length();
+        });
 
-    if (m_use_global_debye_length) {
+    if (need_global_debye_length) {
         // This will calculate the temperature, Vbar, and particle number that are needed by
         // the various collision algorithms
         mypc->GenerateGlobalDebyeLength();
     }
 
     for (auto& collision : allcollisions) {
-        // Skip collisions before their start step
-        const int start_step = collision->get_start_step();
-        if (step < start_step) { continue; }
+        if (!collision->is_due(step)) { continue; }
 
         const int ndt = collision->get_ndt();
-        const auto collision_stepping_mode = collision->get_collision_stepping_mode();
 
-        if (collision_stepping_mode == CollisionSteppingMode::Subcycle) {
+        if (collision->get_collision_stepping_mode() == CollisionSteppingMode::Subcycle) {
             // Subcycle: run ndt times per PIC step, each with dt_collision = dt / ndt
             const amrex::Real dt_sub = dt / ndt;
             for (int i_sub = 0; i_sub < ndt; ++i_sub) {
@@ -180,9 +188,7 @@ void CollisionHandler::doCollisions ( int step, amrex::Real cur_time, amrex::Rea
         } else {
             // Supercycle: run once every ndt PIC steps (counted from start_step),
             // with dt_collision = dt * ndt
-            if ( (step - start_step) % ndt == 0 ) {
-                collision->doCollisions(cur_time, dt*ndt, mypc);
-            }
+            collision->doCollisions(cur_time, dt*ndt, mypc);
         }
     }
 

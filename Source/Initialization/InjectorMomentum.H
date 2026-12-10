@@ -264,9 +264,10 @@ struct InjectorMomentumJuttner
         using namespace amrex::literals;
         amrex::Real x1, x2, gamma;
         amrex::Real u [3];
-        amrex::Real const theta = temperature(x,y,z);
+        amrex::Real const theta =
+            temperature(x,y,z) * temperature.m_q_e_over_mc2;
         if (theta < 0) {
-            amrex::Abort("Temperature parameter theta is less than zero, "
+            amrex::Abort("temperature_in_eV is less than zero, "
                 "which is not allowed for Maxwell-Juttner distribution.");
         }
         // The bulk drift is specified as the normalized momentum u_mean = gamma*v/c.
@@ -284,28 +285,43 @@ struct InjectorMomentumJuttner
             ny = u_mean.y/umean_mag;
             nz = u_mean.z/umean_mag;
         }
-        // Sample the rest-frame momentum vector u = (u[0],u[1],u[2]) and the
+        // Use rejection sampling to draw the rest-frame momentum vector u and the
         // corresponding Lorentz factor gamma. The Maxwell-Juttner distribution is
         // isotropic in the rest frame, so u is sampled directly in the simulation
         // axes; the bulk drift is then applied along the boost direction n further below.
-        // The Sobol rejection method used below becomes inefficient at low
-        // temperature: its acceptance efficiency is K_2(1/theta)/(2 theta^2),
-        // which tends to zero as theta -> 0
-        // (Zenitani et al. Phys. Plasmas 22, 042116, 2015, Eq. 13).
-        // For theta < 0.1 the Maxwell-Juttner distribution is indistinguishable
-        // from a non-relativistic Maxwellian, so we instead sample the
-        // momentum from a Gaussian with thermal spread
-        // u_th = sqrt(theta) per component (i.e. sqrt(kB*T/(m*c^2)),
-        // in the Lorentz frame that moves with the bulk drift
-        // where u is the normalized momentum u=gamma*beta.
-        // The flipping method and Lorentz transform below then handle
-        // the bulk drift, exactly as for the Sobol-sampled momentum.
-        if (theta < 0.1_rt) {
-            amrex::Real const u_th = std::sqrt(theta);
-            u[0] = amrex::RandomNormal(0._rt, u_th, engine);
-            u[1] = amrex::RandomNormal(0._rt, u_th, engine);
-            u[2] = amrex::RandomNormal(0._rt, u_th, engine);
-            gamma = std::sqrt(1._rt + u[0]*u[0] + u[1]*u[1] + u[2]*u[2]);
+        //
+        // For theta >= 0.5, use the Sobol method (Zenitani, Phys. Plasmas 22,
+        // 042116, 2015, Eq. 13). Its acceptance rate tends to zero as theta -> 0.
+        //
+        // For theta < 0.5, draw a vector g with independent Gaussian components
+        // of mean zero and variance theta_prop = theta / (1 - 5*theta/4).
+        // This proposal variance is finite and positive only for 0 < theta < 0.8.
+        // Accept the trial kinetic energy E = |g|^2/2 with probability
+        // A(E) = (1+E)*sqrt(1+E/2)*exp(-5*E/4). This acceptance rate tends to 1
+        // as theta -> 0.
+        //
+        // Both methods sample the exact Maxwell-Juttner distribution within their
+        // respective validity ranges. Their acceptance rates cross at theta ~= 0.5,
+        // where the acceptance rate of both methods is also ~= 0.5.
+        if (theta < 0.5_rt) {
+            amrex::Real const sigma = std::sqrt(theta / (1._rt - 1.25_rt*theta));
+            amrex::Real energy, scale;
+            bool rejected = true;
+            while (rejected) {
+                u[0] = amrex::RandomNormal(0._rt, sigma, engine);
+                u[1] = amrex::RandomNormal(0._rt, sigma, engine);
+                u[2] = amrex::RandomNormal(0._rt, sigma, engine);
+                energy = 0.5_rt * (u[0]*u[0] + u[1]*u[1] + u[2]*u[2]);
+                scale = std::sqrt(1._rt + 0.5_rt*energy);
+                amrex::Real const acceptance = (1._rt + energy) * scale * std::exp(-1.25_rt*energy);
+                rejected = amrex::Random(engine) >= acceptance;
+            }
+
+            // Keep the isotropic direction and set |u|^2 = E*(2+E).
+            gamma = 1._rt + energy;
+            u[0] *= scale;
+            u[1] *= scale;
+            u[2] *= scale;
         } else {
             // Sobol method for sampling MJ Speeds,
             // from Zenitani et al. Phys. Plasmas 22, 042116, 2015, Eq. 13.

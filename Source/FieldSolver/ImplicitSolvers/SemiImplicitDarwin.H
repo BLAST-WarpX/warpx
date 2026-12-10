@@ -51,6 +51,10 @@ public:
                   int          a_step,
                   bool verbose_step) override;
 
+    int DoSolve (amrex::Real  /* start_time */,
+                 int          /* a_step */,
+                 bool /* verbose_step */) override { return 0; }
+
     /**
      * \brief Not implemented for this solver.
      *
@@ -81,26 +85,39 @@ public:
                                    const ablastr::fields::MultiLevelVectorField& dA);
 
     /**
-     * \brief Fill a cell-centered MultiFab with the scalar susceptibility
-     *  chi(x): the (2 mu0/dt)-scaled row-sum of the diagonal mass-matrix
-     *  bands, averaged over the three diagonal blocks and interpolated from
-     *  their native (E-type) staggering to cell centers. This is the local
-     *  chi scale the curl(chi curl Z) operator term applies to a uniform dA,
-     *  used by the pc_darwin_mlmg preconditioner's Helmholtz factor. Must be
-     *  called after the mass matrices have been deposited and synced for the
-     *  current step.
+     * \brief Fill three cell-centered MultiFabs with the diagonal
+     *  susceptibility components chi_xx(x), chi_yy(x), chi_zz(x): the
+     *  (2 mu0/dt)-scaled row-sum of each diagonal mass-matrix block,
+     *  collocated from its native (E-type) staggering onto cell centers by
+     *  index identification. These are the local chi scales the
+     *  curl(chi curl Z) operator term applies to a uniform dA, used by the
+     *  pc_darwin_mlmg preconditioner's per-component Helmholtz factors. Must
+     *  be called after the mass matrices have been deposited and synced for
+     *  the current step.
      *
      *  The full mass matrix is a 3x3 block tensor (one block per Jx/Jy/Jz
      *  row/column pair) at every point of each block's native E-type
      *  staggering, and each block is itself stored sparsely as several
      *  components representing the deposition-stencil bands rather than as
-     *  a dense matrix. a_chi_cc collapses all of that to a single scalar per
-     *  cell: it keeps only the 3 diagonal blocks (xx, yy, zz), sums each
-     *  block's stencil-band components into a per-point row-sum, averages
-     *  that row-sum over the 3 diagonal blocks, and interpolates the result
-     *  from the staggered points onto the cell center.
+     *  a dense matrix. a_chi_xx_cc, a_chi_yy_cc, a_chi_zz_cc each collapse
+     *  one diagonal block to a single scalar per cell: sum that block's
+     *  stencil-band components into a per-point row-sum at (i,j,k), then
+     *  read that same (i,j,k) index into the cell-centered array (a plain
+     *  index identification, not an average of neighboring staggered
+     *  points). This is the same convention DarwinMLMGPC uses to collocate
+     *  the B-staggered Z components, so chi_dd(x) ends up collocated with
+     *  where curl(Z)_d itself lands under that convention.
      */
-    void ComputeScaledMassMatrixCC ( amrex::MultiFab& a_chi_cc ) const;
+    void ComputeScaledMassMatrixCC ( amrex::MultiFab& a_chi_xx_cc,
+                                     amrex::MultiFab& a_chi_yy_cc,
+                                     amrex::MultiFab& a_chi_zz_cc ) const;
+
+    /**
+     * \brief Domain mean of the (2 mu0/dt)-scaled row sums of the diagonal
+     *  mass-matrix blocks (see ComputeScaledMassMatrixCC), averaged over the
+     *  three blocks, computed in a single reduction without storing them
+     */
+    [[nodiscard]] amrex::Real ComputeMeanScaledMassMatrix () const;
 
     void PrepareVelocitiesForCurrentDeposition ();
     void AccumulateCurrentAndMassMatrices ();
@@ -108,6 +125,21 @@ public:
     void ComputeInductiveEfromdA( int astep );
     void ClearParticleVelocities ();
     void FinishVelocityUpdate ();
+
+    /**
+     * \brief Add the grad-div (Coulomb-gauge penalty) term
+     *  -grad(alpha div(Z)) to the operator output `a_rhs`, on its valid cells.
+     *  The curl(chi curl(Z)) term annihilates curl-free Z modes, which are then
+     *  only constrained by the bilaplacian (eigenvalues ~k^4, many orders of
+     *  magnitude below the k^4 + chi k^2 of the solenoidal modes in domains
+     *  large compared to the electron skin depth), and this term lifts them to
+     *  k^4 + alpha k^2. With alpha spatially uniform, the term is discretely
+     *  curl-free, so it does not change dA = curl(Z). No-op if
+     *  implicit_evolve.graddiv_factor is zero.
+     */
+    void AddGradDivZTerm ( const ablastr::fields::VectorField& a_rhs,
+                           const ablastr::fields::VectorField& a_Z,
+                           int lev );
 
     // This parameter is used for the time-step fraction in the PC for implicit
     // treatment of light waves in the curl-curl MLMG solver.
@@ -122,6 +154,25 @@ private:
     WarpXSolverVec m_Z, m_source;
 
     /**
+     * \brief Multiplier of the grad-div penalty coefficient
+     *  (implicit_evolve.graddiv_factor; 0, the default, disables the term)
+     */
+    amrex::Real m_graddiv_factor = 0.0;
+
+    /**
+     * \brief Grad-div penalty coefficient alpha, refreshed every step from
+     *  the mass matrices: m_graddiv_factor times the domain mean of the
+     *  (2 mu0/dt)-scaled row sums of the diagonal mass-matrix blocks, i.e.,
+     *  the mean chi that curl(chi curl(Z)) applies to solenoidal modes
+     */
+    amrex::Real m_graddiv_alpha = 0.0;
+
+    /**
+     * \brief Cell-centered scratch holding div(Z) in AddGradDivZTerm()
+     */
+    amrex::MultiFab m_divZ;
+
+    /**
      * \brief The linear operator whose action on a vector the linear solver
      *  evaluates, i.e. the left-hand side of the magnetoinductive equation
      *
@@ -133,12 +184,21 @@ private:
     std::unique_ptr<DarwinLinearFieldOperator> m_linear_function;
 
     /**
-     * \brief Whether the predictor velocity push in OneStep() should
-     *  temporarily override the global galerkin_interpolation flag to true.
+     * \brief Whether the predictor velocity push in OneStep() should gather
+     *  the electrostatic E-field with the Galerkin scheme.
      *  Set once in Define(); false if the user explicitly selected
      *  momentum-conserving gathering, to avoid silently overriding that choice.
      */
     bool m_predictor_use_galerkin = false;
+
+    /**
+     * \brief Order of the particle shape factors used for the magnetostatic part
+     *  of the solve: the current and mass matrices deposition, the E-field gather
+     *  in the corrector push and the B-field gather in both pushes. Must not
+     *  exceed algo.particle_shape, which is used for the electrostatic part
+     *  and is the default.
+     */
+    int m_magnetostatic_particle_shape;
 
     /**
      * \brief Choice of linear solver
