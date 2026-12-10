@@ -6,6 +6,7 @@ my_constants.nppcz = 10          # number of particles/cell in each dim
 
 max_step = 20
 amr.n_cell = 40 40
+amr.max_grid_size = 16           # more than base's 8 to stay under boxes per GPU threshold
 geometry.dims = 2
 geometry.prob_lo = 0.0  0.0  # physical domain
 geometry.prob_hi = 10.0*de0  10.0*de0
