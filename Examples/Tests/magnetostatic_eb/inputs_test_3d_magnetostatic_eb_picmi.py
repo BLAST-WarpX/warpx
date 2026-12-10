@@ -91,6 +91,7 @@ embedded_boundary = picmi.EmbeddedBoundary(
     implicit_function="(x**2+y**2-radius**2)",
     potential=V_embedded_boundary,
     radius=r_pipe,
+    particle_boundary_condition="Absorbing",
 )
 
 
