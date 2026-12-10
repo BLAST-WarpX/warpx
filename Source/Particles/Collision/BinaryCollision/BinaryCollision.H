@@ -1047,14 +1047,16 @@ public:
 
             ABLASTR_PROFILE_VAR_STOP(prof_setupDepositedQuantities);
 
-            // shuffle - we launch 2*n_cells threads to compute both species simultaneously
+            // Shuffle both species before pairing particles within each cell.
             ABLASTR_PROFILE_VAR("BinaryCollision::doCollisionsWithinTile::shuffle", prof_shuffle);
             if (m_shuffling_method == ParticleShufflingMethod::Modulus) {
                 ModulusShuffle(n_cells, np1, m_modulus_rounds, cell_offsets_1, indices_1);
+                ModulusShuffle(n_cells, np2, m_modulus_rounds, cell_offsets_2, indices_2);
             } else if (m_shuffling_method == ParticleShufflingMethod::FisherYates) {
+                // Launch 2*n_cells threads to shuffle both species in parallel.
                 FisherYatesShuffle(n_cells, cell_offsets_1, indices_1,
                                             cell_offsets_2, indices_2);
-        }
+            }
             ABLASTR_PROFILE_VAR_STOP(prof_shuffle);
 
             // Loop over independent particle pairs
