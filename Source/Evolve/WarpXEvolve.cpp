@@ -1261,9 +1261,16 @@ WarpX::OneStep_sub1 (Real cur_time)
     // ii) Push particles on the coarse patch and mother grid.
     // Push the fields on the coarse patch and mother grid
     // by only half a coarse step (first half)
-    // Skip the full-step coarse current only when no charge is deposited
-    bool const skip_coarse_current_deposition = !m_fields.has(FieldType::rho_fp, coarse_lev);
-    PushParticlesandDeposit(coarse_lev, cur_time, SubcyclingHalf::None, skip_coarse_current_deposition);
+    // The push does not deposit current or charge: the current over the full coarse step
+    // would not be used, and the charge is deposited separately before and after the push.
+    bool const has_rho_coarse = m_fields.has(FieldType::rho_fp, coarse_lev);
+    ablastr::fields::MultiLevelScalarField const rho_lev0 {
+        has_rho_coarse ? m_fields.get(FieldType::rho_fp, coarse_lev) : nullptr };
+    // rho at x^{n}, in component 0 (old)
+    if (has_rho_coarse) { mypc->DepositCharge(rho_lev0, 0._rt, /*icomp=*/0); }
+    PushParticlesandDeposit(coarse_lev, cur_time, SubcyclingHalf::None, /*skip_deposition=*/true);
+    // rho at x^{n+1}, in component 1 (new)
+    if (has_rho_coarse) { mypc->DepositCharge(rho_lev0, 0._rt, /*icomp=*/1); }
     // The coarse-level particles are pushed once over the full coarse step, while the
     // fine-level particles are pushed twice. Deposit the coarse-particle current
     // separately for each half so each matches the fine current over the same interval.
