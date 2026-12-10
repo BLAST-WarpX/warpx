@@ -67,6 +67,25 @@ void HybridPICModel::ReadParameters ()
 
     utils::parser::queryWithParser(pp_hybrid, "holmstrom_vacuum_region", m_holmstrom_vacuum_region);
 
+    // Binomial filter in the Hall term, E = S[(S J_e) x B] / (n e), to slow
+    // down grid-scale whistler waves (see HybridPICSolveECartesian).
+    amrex::Vector<int> hall_filter_npass(AMREX_SPACEDIM, 0);
+    utils::parser::queryArrWithParser(
+        pp_hybrid, "hall_filter_npass_each_dir", hall_filter_npass, 0, AMREX_SPACEDIM);
+    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            hall_filter_npass[idim] >= 0 && hall_filter_npass[idim] <= hall_filter_max_npass,
+            "hybrid_pic_model.hall_filter_npass_each_dir must be between 0 and "
+            + std::to_string(hall_filter_max_npass) + ".");
+        m_hall_filter_npass[idim] = hall_filter_npass[idim];
+    }
+    if (UseHallFilter()) {
+#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
+        WARPX_ABORT_WITH_MESSAGE(
+            "hybrid_pic_model.hall_filter_npass_each_dir is only implemented in Cartesian geometry.");
+#endif
+    }
+
     // edge | node | cell (see VacuumSeamSwitchMode); an unknown value aborts
     // naming the accepted values.
     pp_hybrid.query_enum_case_insensitive("vacuum_seam_switch_mode", m_vacuum_seam_switch_mode);
@@ -2971,9 +2990,21 @@ void HybridPICModel::FieldPush (
     // Call FillBoundary if a collocated grid is used
     if (Bz_IndexType[0] == Ez_IndexType[0]) {
         warpx.FillBoundaryE(ng, nodal_sync);
+        for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
+            warpx.ApplyEfieldBoundary(lev, PatchType::fine, t_old + warpx.getdt(0));
+        }
     }
 
     // Push forward the B-field using Faraday's law
     warpx.EvolveB(dt, subcycling_half, t_old);
     warpx.FillBoundaryB(ng, nodal_sync);
+    // EvolveB applied the field boundary conditions before the exchange, so
+    // guard cells outside the domain that mirror guard cells of a neighboring
+    // box (e.g., where a PEC wall meets a box boundary) still hold values from
+    // before the exchange. Apply the boundary conditions again to update them.
+    // This is safe because the boundary conditions available with the hybrid
+    // solver only fill guard cells from values inside the domain.
+    for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
+        warpx.ApplyBfieldBoundary(lev, PatchType::fine, subcycling_half, t_old + dt);
+    }
 }
