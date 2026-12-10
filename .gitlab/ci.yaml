@@ -73,17 +73,23 @@ NVIDIA-H200:
           -DAMReX_CUDA_ERROR_CAPTURE_THIS=ON
     - ctest --test-dir build -D ExperimentalBuild -V
     - cmake --build build  # authoritative pass/fail (no-op if the build above succeeded)
+    # Currently, the runner can be shared with other jobs. Log host memory,
+    # GPU memory use and GPU processes before testing.
+    - free -g || true
+    - nvidia-smi || true
     - export OMPI_ALLOW_RUN_AS_ROOT=1
     - export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
     - export AMREX_DEFAULT_INIT="amrex.the_arena_init_size=0"
     - |
       GPU_TESTS=(
         test_1d_langmuir_multi
-        test_2d_langmuir_multi_shared_mem_esirkepov
         test_2d_langmuir_multi_mr_direct
         test_2d_langmuir_multi_mr_direct_shared_mem
+        test_2d_langmuir_multi_psatd_vay_deposition_shared_mem
+        test_2d_langmuir_multi_shared_mem_esirkepov
         test_2d_langmuir_multi_shared_mem_villasenor
         test_2d_refined_injection
+        test_3d_langmuir_multi_psatd_vay_deposition_shared_mem
         test_3d_langmuir_multi_shared_mem_esirkepov
         test_3d_langmuir_multi_shared_mem_villasenor
         test_3d_laser_acceleration_btd
@@ -141,17 +147,23 @@ AMD-MI300:
           -DWarpX_FFT=ON
     - ctest --test-dir build -D ExperimentalBuild -V
     - cmake --build build  # authoritative pass/fail (no-op if the build above succeeded)
+    # The MI300A is an APU: GPU memory is the node's system memory and is shared
+    # with other jobs on the runner. Log memory use and GPU processes before testing.
+    - free -g || true
+    - amd-smi process || true
     - export OMPI_ALLOW_RUN_AS_ROOT=1
     - export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
     - export AMREX_DEFAULT_INIT="amrex.the_arena_init_size=0"
     - |
       GPU_TESTS=(
         test_1d_langmuir_multi
-        test_2d_langmuir_multi_shared_mem_esirkepov
         test_2d_langmuir_multi_mr_direct
         test_2d_langmuir_multi_mr_direct_shared_mem
+        test_2d_langmuir_multi_psatd_vay_deposition_shared_mem
+        test_2d_langmuir_multi_shared_mem_esirkepov
         test_2d_langmuir_multi_shared_mem_villasenor
         test_2d_refined_injection
+        test_3d_langmuir_multi_psatd_vay_deposition_shared_mem
         test_3d_langmuir_multi_shared_mem_esirkepov
         test_3d_langmuir_multi_shared_mem_villasenor
         test_3d_laser_acceleration_btd
@@ -207,6 +219,12 @@ Intel-PVC:
           -DWarpX_PARTICLE_PRECISION=DOUBLE
     - ctest --test-dir build -D ExperimentalBuild -V
     - cmake --build build  # authoritative pass/fail (no-op if the build above succeeded)
+    # Currently, the runner can be shared with other jobs. Log host memory and
+    # GPU processes before testing. xpu-smi is not in the image, but the Intel
+    # GPU apt repository configured in the image provides it.
+    - apt-get install -y xpu-smi || true
+    - free -g || true
+    - xpu-smi ps || true
     - export AMREX_DEFAULT_INIT="amrex.the_arena_init_size=0"
     - |
       if [[ "${CI_COMMIT_BRANCH}" == "development" ]]; then

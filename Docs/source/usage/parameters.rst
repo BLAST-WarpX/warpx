@@ -469,6 +469,10 @@ Overall simulation parameters
           **not** disable the electromagnetic solver, since the magnetic field is still evolved.
         - The electromagnetic solver must be the Yee solver, i.e. :pp:param:`algo.maxwell_solver` = ``yee``
           (the default). No other Maxwell solver is compatible with the Darwin scheme.
+        - External particle fields read from file (``particles.E/B_ext_particle_init_style = read_from_file``)
+          and momentum-conserving field gathering (:pp:param:`algo.field_gathering` ``= momentum-conserving``)
+          are not yet supported, and the code aborts if either is used
+          (see `issue #7543 <https://github.com/BLAST-WarpX/warpx/issues/7543>`__).
         - Mesh refinement is not supported, i.e. ``amr.max_level`` must be 0.
 
       - **Particle shapes:**
@@ -3084,6 +3088,7 @@ Several accelerator lattice elements can be defined as described below.
 The elements are defined relative to the ``z`` axis and in the lab frame, starting at ``z = 0``.
 They are described using a simplified MAD like syntax.
 Note that elements of the same type cannot overlap each other.
+The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries.
 
 .. pp:param:: lattice.elements
     :type: ``list of strings``
@@ -3319,17 +3324,7 @@ Details about the collision models can be found in the :ref:`theory section <mul
     :math:`A` is the mass number.
     If this is not provided, or if a non-positive value is provided,
     a Coulomb logarithm will be computed automatically according to the algorithm in
-    :cite:t:`param-PerezPOP2012`.
-
-.. pp:param:: <collision_name>.use_global_debye_length
-    :type: ``bool``
-    :optional:
-
-    Only for ``pairwisecoulomb``. When set, the Debye length used in the Coulomb log
-    is calculated including all species in the simulation. The lengths are combined
-    using the square root of one over the sum of one over the squares of the Debye lengths
-    of each species. By default, this is turned off. Note that if :pp:param:`<collision_name>.CoulombLog`
-    is specified, this Debye length is not used.
+    :cite:t:`param-PerezPOP2012`, including all species.
 
 .. pp:param:: <collision_name>.event_multiplier
     :type: ``float``
@@ -4362,6 +4357,8 @@ Maxwell solver: kinetic-fluid hybrid
 
     If :pp:param:`hybrid_pic_model.use_rkf45` is active, this sets the maximum number of substep attempts
     (accepted and rejected combined) per half-step before the simulation aborts.
+    It also caps the substep count learned by the adaptive solver.
+    It does not apply to fixed-step RK4 half-steps.
 
 .. pp:param:: hybrid_pic_model.holmstrom_vacuum_region
     :type: ``bool``
@@ -4461,7 +4458,7 @@ Grid types (collocated, staggered, hybrid)
 
     Default: :pp:param:`interpolation.galerkin_scheme = 0` with collocated grids, or momentum-conserving field gathering, or when :pp:param:`algo.current_deposition = direct` ; :pp:param:`interpolation.galerkin_scheme = 1` otherwise.
 
-    With ``algo.evolve_scheme = semi_implicit_darwin``, the particle pushes of the Darwin solver do not use this parameter: the electrostatic field is always gathered with the Galerkin scheme (unless momentum-conserving field gathering is used), while the magnetic field and the inductive electric field are always gathered without it, consistent with the mass matrices.
+    With ``algo.evolve_scheme = semi_implicit_darwin``, the particle pushes of the Darwin solver do not use this parameter: the electrostatic field is always gathered with the Galerkin scheme, while the magnetic field and the inductive electric field are always gathered without it, consistent with the mass matrices.
 
     .. warning::
 
@@ -4674,7 +4671,7 @@ Additional parameters
     on AMD GPUs such as the MI250X and MI300A for greater than ~4 particles per cell,
     but not neccesarily on NVIDIA hardware such as the A100. This feature is only available
     for CUDA and HIP, and is only recommended for 3D or 2D. It supports the ``direct``,
-    ``esirkepov`` and ``villasenor`` values of :pp:param:`algo.current_deposition` with the
+    ``esirkepov``, ``villasenor`` and ``vay`` values of :pp:param:`algo.current_deposition` with the
     explicit particle push, and cannot be used with more than one azimuthal mode in RZ.
 
 .. pp:param:: warpx.shared_tilesize
