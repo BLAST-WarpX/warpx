@@ -398,25 +398,25 @@ void doDepositionShapeNParticle (const long ip,
     // (do_ionization=1)
     const bool do_ionization = ion_lev;
 
-            amrex::ParticleReal xp, yp, zp;
-            GetPosition(ip, xp, yp, zp);
+    amrex::ParticleReal xp, yp, zp;
+    GetPosition(ip, xp, yp, zp);
 
-            // --- Get particle quantities
-            const amrex::Real gaminv = 1.0_rt/std::sqrt(1.0_rt + uxp[ip]*uxp[ip]*inv_c2
-                                                        + uyp[ip]*uyp[ip]*inv_c2
-                                                        + uzp[ip]*uzp[ip]*inv_c2);
-            const amrex::Real vx  = uxp[ip]*gaminv;
-            const amrex::Real vy  = uyp[ip]*gaminv;
-            const amrex::Real vz  = uzp[ip]*gaminv;
+    // --- Get particle quantities
+    const amrex::Real gaminv = 1.0_rt/std::sqrt(1.0_rt + uxp[ip]*uxp[ip]*inv_c2
+                                                       + uyp[ip]*uyp[ip]*inv_c2
+                                                       + uzp[ip]*uzp[ip]*inv_c2);
+    const amrex::Real vx  = uxp[ip]*gaminv;
+    const amrex::Real vy  = uyp[ip]*gaminv;
+    const amrex::Real vz  = uzp[ip]*gaminv;
 
-            amrex::Real wq  = q*wp[ip];
-            if (do_ionization){
-                wq *= ion_lev[ip];
-            }
+    amrex::Real wq  = q*wp[ip];
+    if (do_ionization){
+        wq *= ion_lev[ip];
+    }
 
-            doDepositionShapeNKernel<depos_order, components>(
-                xp, yp, zp, wq, vx, vy, vz, jx_arr, jy_arr, jz_arr, jx_type, jy_type, jz_type,
-                relative_time, dinv, xyzmin, invvol, lo, n_rz_azimuthal_modes);
+    doDepositionShapeNKernel<depos_order, components>(
+        xp, yp, zp, wq, vx, vy, vz, jx_arr, jy_arr, jz_arr, jx_type, jy_type, jz_type,
+        relative_time, dinv, xyzmin, invvol, lo, n_rz_azimuthal_modes);
 }
 
 /**
