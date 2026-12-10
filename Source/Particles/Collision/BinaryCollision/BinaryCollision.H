@@ -703,14 +703,16 @@ public:
                 // The particles are sorted by weight in decreasing order. This gives more of the correction
                 // to the heavier particles, having a smallar effect on their momenta, and typically
                 // requiring fewer particles to absorb or give off the extra energy.
-                const int energy_correction_sort_by_weight_flag = m_energy_correction_sort_by_weight ? sort : no_sort;
-                auto heapSortDecreasing = ParticleUtils::HeapSortDecreasing();
+                // This is done for all cells at once with a segmented sort (on GPU), rather than with
+                // a serial sort per cell inside the loop over cells below.
+                if (m_energy_correction_sort_by_weight) {
+                    ParticleUtils::SortIndicesByDecreasingWeightInEachCell(
+                        n_cells, static_cast<index_type>(np1), cell_offsets_1, indices_1, w1);
+                }
 
                 // amrex::For: iterations share the failed-corrections counter (no SIMD pragma, see issue #7097)
-                amrex::For(amrex::TypeList<amrex::CompileTimeOptions<no_sort,sort>>{},
-                           {energy_correction_sort_by_weight_flag},
-                           n_cells,
-                    [=] AMREX_GPU_DEVICE (int i_cell, auto energy_correction_sort_by_weight_control) noexcept
+                amrex::For(n_cells,
+                    [=] AMREX_GPU_DEVICE (int i_cell) noexcept
                     {
 
                         index_type const cell_start_1 = cell_offsets_1[i_cell];
@@ -722,14 +724,6 @@ public:
                         amrex::ParticleReal deltaEp1 = -KE_in_each_cell[i_cell];
 
                         if (deltaEp1 != 0.) {
-
-                            // The ignore_unused is needed to fix the error "An extended __device__
-                            // lambda cannot first-capture variable in constexpr-if context"
-                            amrex::ignore_unused(heapSortDecreasing, indices_1, w1);
-                            if constexpr (energy_correction_sort_by_weight_control == sort) {
-                                int const numCell1 = (cell_stop_1 - cell_start_1);
-                                heapSortDecreasing(indices_1, w1, cell_start_1, numCell1);
-                            }
 
                             // Adjust species 1 particles to absorb deltaEp1.
                             const bool correction_failed =
@@ -1190,7 +1184,20 @@ public:
                     }
                 );
 
-                amrex::ParallelFor( std::max(np1, np2),
+                // Per-cell sums of the weights and of the kinetic energies after the momentum
+                // correction, for each species. These are accumulated with atomics in the loop over
+                // particles below, rather than by a serial loop over the particles of each cell.
+                amrex::Gpu::DeviceVector<amrex::ParticleReal> w1_sum_vec(n_cells, 0.0_prt);
+                amrex::Gpu::DeviceVector<amrex::ParticleReal> w2_sum_vec(n_cells, 0.0_prt);
+                amrex::Gpu::DeviceVector<amrex::ParticleReal> KE1_after_vec(n_cells, 0.0_prt);
+                amrex::Gpu::DeviceVector<amrex::ParticleReal> KE2_after_vec(n_cells, 0.0_prt);
+                amrex::ParticleReal* AMREX_RESTRICT w1_sum_in_each_cell = w1_sum_vec.dataPtr();
+                amrex::ParticleReal* AMREX_RESTRICT w2_sum_in_each_cell = w2_sum_vec.dataPtr();
+                amrex::ParticleReal* AMREX_RESTRICT KE1_after_in_each_cell = KE1_after_vec.dataPtr();
+                amrex::ParticleReal* AMREX_RESTRICT KE2_after_in_each_cell = KE2_after_vec.dataPtr();
+
+                // amrex::For: iterations scatter-add into shared per-cell sums (no SIMD pragma, see issue #7097)
+                amrex::For( std::max(np1, np2),
                     [=] AMREX_GPU_DEVICE (int ip) noexcept
                     {
                         if (ip < np1) {
@@ -1202,6 +1209,10 @@ public:
                             u1x[i1] += w_factor*px_in_each_cell[i_cell]/ww_weighted_sum;
                             u1y[i1] += w_factor*py_in_each_cell[i_cell]/ww_weighted_sum;
                             u1z[i1] += w_factor*pz_in_each_cell[i_cell]/ww_weighted_sum;
+
+                            amrex::ParticleReal const KE1 = Algorithms::KineticEnergy(u1x[i1], u1y[i1], u1z[i1], m1);
+                            amrex::Gpu::Atomic::AddNoRet(&w1_sum_in_each_cell[i_cell], w1[i1]);
+                            amrex::Gpu::Atomic::AddNoRet(&KE1_after_in_each_cell[i_cell], w1[i1]*KE1);
                         }
 
                         if (ip < np2) {
@@ -1213,6 +1224,10 @@ public:
                             u2x[i2] += w_factor*px_in_each_cell[i_cell]/ww_weighted_sum;
                             u2y[i2] += w_factor*py_in_each_cell[i_cell]/ww_weighted_sum;
                             u2z[i2] += w_factor*pz_in_each_cell[i_cell]/ww_weighted_sum;
+
+                            amrex::ParticleReal const KE2 = Algorithms::KineticEnergy(u2x[i2], u2y[i2], u2z[i2], m2);
+                            amrex::Gpu::Atomic::AddNoRet(&w2_sum_in_each_cell[i_cell], w2[i2]);
+                            amrex::Gpu::Atomic::AddNoRet(&KE2_after_in_each_cell[i_cell], w2[i2]*KE2);
                         }
                     }
                 );
@@ -1224,14 +1239,18 @@ public:
                 // The particles are sorted by weight in decreasing order. This gives more of the correction
                 // to the heavier particles, having a smallar effect on their momenta, and typically
                 // requiring fewer particles to absorb or give off the extra energy.
-                const int energy_correction_sort_by_weight_flag = m_energy_correction_sort_by_weight ? sort : no_sort;
-                auto heapSortDecreasing = ParticleUtils::HeapSortDecreasing();
+                // This is done for all cells at once with a segmented sort (on GPU), rather than with
+                // a serial sort per cell inside the loop over cells below.
+                if (m_energy_correction_sort_by_weight) {
+                    ParticleUtils::SortIndicesByDecreasingWeightInEachCell(
+                        n_cells, static_cast<index_type>(np1), cell_offsets_1, indices_1, w1);
+                    ParticleUtils::SortIndicesByDecreasingWeightInEachCell(
+                        n_cells, static_cast<index_type>(np2), cell_offsets_2, indices_2, w2);
+                }
 
                 // amrex::For: iterations share the failed-corrections counter (no SIMD pragma, see issue #7097)
-                amrex::For(amrex::TypeList<amrex::CompileTimeOptions<no_sort,sort>>{},
-                           {energy_correction_sort_by_weight_flag},
-                           n_cells,
-                    [=] AMREX_GPU_DEVICE (int i_cell, auto energy_correction_sort_by_weight_control) noexcept
+                amrex::For(n_cells,
+                    [=] AMREX_GPU_DEVICE (int i_cell) noexcept
                     {
                         // The particles from species1 that are in the cell `i_cell` are
                         // given by the `indices_1[cell_start_1:cell_stop_1]`.
@@ -1249,22 +1268,10 @@ public:
                                                         py_in_each_cell[i_cell]*py_in_each_cell[i_cell] +
                                                         pz_in_each_cell[i_cell]*pz_in_each_cell[i_cell];
                         if (psq > 0.) {
-                            amrex::ParticleReal w1_sum = 0.0_prt;
-                            amrex::ParticleReal w2_sum = 0.0_prt;
-                            amrex::ParticleReal KE1_after = 0._prt;
-                            amrex::ParticleReal KE2_after = 0._prt;
-                            for (index_type i1=cell_start_1; i1<cell_stop_1; ++i1) {
-                                w1_sum += w1[ indices_1[i1] ];
-                                KE1_after += w1[ indices_1[i1] ]*Algorithms::KineticEnergy(u1x[ indices_1[i1] ],
-                                                                                           u1y[ indices_1[i1] ],
-                                                                                           u1z[ indices_1[i1] ], m1);
-                            }
-                            for (index_type i2=cell_start_2; i2<cell_stop_2; ++i2) {
-                                w2_sum += w2[ indices_2[i2] ];
-                                KE2_after += w2[ indices_2[i2] ]*Algorithms::KineticEnergy(u2x[ indices_2[i2] ],
-                                                                                           u2y[ indices_2[i2] ],
-                                                                                           u2z[ indices_2[i2] ], m2);
-                            }
+                            amrex::ParticleReal const w1_sum = w1_sum_in_each_cell[i_cell];
+                            amrex::ParticleReal const w2_sum = w2_sum_in_each_cell[i_cell];
+                            amrex::ParticleReal const KE1_after = KE1_after_in_each_cell[i_cell];
+                            amrex::ParticleReal const KE2_after = KE2_after_in_each_cell[i_cell];
 
                             const amrex::ParticleReal KE_after = KE1_after + KE2_after;
                             const amrex::ParticleReal deltaE = KE_after - KE_in_each_cell[i_cell];
@@ -1283,16 +1290,9 @@ public:
                                 deltaEp2 = w2_sum*KE2_after/Etotdenom*deltaE/numCell2;
                             }
 
-                            // The ignore_unused is needed to fix the error "An extended __device__
-                            // lambda cannot first-capture variable in constexpr-if context"
-                            amrex::ignore_unused(heapSortDecreasing);
-
                             bool correction1_failed = false;
                             bool correction2_failed = false;
                             if (deltaEp1 != 0. && numCell1 > 1) {
-                                if constexpr (energy_correction_sort_by_weight_control == sort) {
-                                    heapSortDecreasing(indices_1, w1, cell_start_1, numCell1);
-                                }
                                 // Adjust species 1 particles to absorb deltaEp1.
                                 correction1_failed =
                                      ParticleUtils::ModifyEnergyPairwise(u1x, u1y, u1z, w1, indices_1,
@@ -1301,9 +1301,6 @@ public:
                             }
 
                             if (deltaEp2 != 0. && numCell2 > 1) {
-                                if constexpr (energy_correction_sort_by_weight_control == sort) {
-                                    heapSortDecreasing(indices_2, w2, cell_start_2, numCell2);
-                                }
                                 // Adjust species 2 particles to absorb deltaEp2.
                                 correction2_failed =
                                      ParticleUtils::ModifyEnergyPairwise(u2x, u2y, u2z, w2, indices_2,
@@ -1370,8 +1367,6 @@ private:
 
     amrex::ParticleReal m_beta_weight_exponent = 1.;
     amrex::ParticleReal m_energy_fraction = 0.05;
-
-    enum energy_correction_sort_by_weight_flags : int { no_sort, sort };
 
     amrex::Vector<std::string> m_product_species;
     // functor that performs collisions within a cell
