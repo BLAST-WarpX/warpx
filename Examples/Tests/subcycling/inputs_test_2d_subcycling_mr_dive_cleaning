@@ -1,0 +1,7 @@
+# base input parameters
+FILE = inputs_test_2d_subcycling_mr
+
+# test input parameters
+# Divergence cleaning requires rho, which is then deposited separately from the
+# current of the coarse-level particles
+warpx.do_dive_cleaning = 1

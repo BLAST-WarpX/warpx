@@ -1,0 +1,56 @@
+{
+  "beam": {
+    "particle_momentum_x": 2.02853637395027e-19,
+    "particle_momentum_y": 0.0,
+    "particle_momentum_z": 5.13498128584438e-17,
+    "particle_position_x": 0.000605560213509264,
+    "particle_position_y": 0.08497689395399308,
+    "particle_weight": 62415090744607.625
+  },
+  "driver": {
+    "particle_momentum_x": 7.163519750152617e-20,
+    "particle_momentum_y": 0.0,
+    "particle_momentum_z": 2.730916040182602e-12,
+    "particle_position_x": 0.023941822863135648,
+    "particle_position_y": 0.16528121075812152,
+    "particle_weight": 208050302482025.44
+  },
+  "lev=0": {
+    "Bx": 0.0,
+    "By": 1062884.948865785,
+    "Bz": 0.0,
+    "Ex": 418257176446961.0,
+    "Ey": 0.0,
+    "Ez": 346826026531148.9,
+    "jx": 3.935761262256615e+17,
+    "jy": 0.0,
+    "jz": 5.389973413379105e+17
+  },
+  "lev=1": {
+    "Bx": 0.0,
+    "By": 1838512.0965174392,
+    "Bz": 0.0,
+    "Ex": 791186075647133.9,
+    "Ey": 0.0,
+    "Ez": 667312994167682.2,
+    "jx": 1.542440908047461e+17,
+    "jy": 0.0,
+    "jz": 4.6327971385107405e+17
+  },
+  "plasma_e": {
+    "particle_momentum_x": 1.0909762748013345e-18,
+    "particle_momentum_y": 0.0,
+    "particle_momentum_z": 1.1338475666913036e-18,
+    "particle_position_x": 0.25337974227470506,
+    "particle_position_y": 0.2999943487388708,
+    "particle_weight": 5711608886718750.0
+  },
+  "plasma_p": {
+    "particle_momentum_x": 1.2340284467349138e-18,
+    "particle_momentum_y": 0.0,
+    "particle_momentum_z": 1.9148257298974747e-18,
+    "particle_position_x": 0.23903356010353127,
+    "particle_position_y": 0.31002750083598585,
+    "particle_weight": 5835937500000000.0
+  }
+}
