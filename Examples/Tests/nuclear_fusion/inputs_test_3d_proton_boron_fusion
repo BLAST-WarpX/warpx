@@ -192,6 +192,7 @@ PBF2.product_species = alpha2
 PBF2.type = nuclearfusion
 PBF2.event_multiplier = 1.e15
 PBF2.probability_target_value = 0.02
+PBF2.shuffling_method = Hybrid
 
 PBF3.species = proton3 boron3
 PBF3.product_species = alpha3
