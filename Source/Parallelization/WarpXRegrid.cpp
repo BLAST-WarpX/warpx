@@ -207,6 +207,10 @@ WarpX::RemakeLevel (int lev, Real /*time*/, const BoxArray& ba, const Distributi
                         RemakeMultiFab( m_eb_update_B_cp[lev][idim] );
                     }
                     if (WarpX::electromagnetic_solver_id == ElectromagneticSolverAlgo::ECT) {
+                        // InitializeEBGridData (called below) writes these flag fields through
+                        // MFIters over the new layout, so they must be on the new DistributionMapping first.
+                        RemakeMultiFab( m_flag_info_face[lev][idim] );
+                        RemakeMultiFab( m_flag_ext_face[lev][idim] );
                         m_borrowing[lev][idim] = std::make_unique<amrex::LayoutData<FaceInfoBox>>(amrex::convert(ba, Bfield_fp[lev][idim]->ixType().toIntVect()), dm);
                     }
                 }
@@ -215,10 +219,9 @@ WarpX::RemakeLevel (int lev, Real /*time*/, const BoxArray& ba, const Distributi
 
         if (eb_enabled) {
 #ifdef AMREX_USE_EB
-            int const max_guard = guard_cells.ng_FieldSolver.max();
             auto const* eb_index_space = GetEBIndexSpace(lev);
             m_field_factory[lev] = amrex::makeEBFabFactory(eb_index_space, Geom(lev), ba, dm,
-                                                           {max_guard, max_guard, max_guard},
+                                                           EBFactoryGuardCells(),
                                                            amrex::EBSupport::full);
 #endif
             InitializeEBGridData(lev);

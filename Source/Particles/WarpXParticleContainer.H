@@ -59,7 +59,7 @@
  *  ux uy uz : momentum components, stored as proper velocity, i.e. gamma*v
  *  w        : weight
  *  theta    : azimuthal angle
- *  phi      : polar angle, relative to the x-y plane
+ *  phi      : elevation angle, relative to the x-y plane
  *  nattribs : number of compile-time attributes
  */
 struct PIdx
@@ -531,8 +531,8 @@ public:
 
     /**
      * \brief Map the momentum of the particles to and from the curvilinear frame.
-     *        This is equivalent to mapping to the X-axis, i.e. theta = 0
-     *        cylinderical and theta = phi = 0 for spherical. This mapping is used
+     *        This is equivalent to mapping to the X-axis, i.e. theta = 0 for
+     *        cylindrical and theta = phi = 0 for spherical. This mapping is used
      *        for binary collisions to put the colliding particles in a spatially local
      *        frame.
      *

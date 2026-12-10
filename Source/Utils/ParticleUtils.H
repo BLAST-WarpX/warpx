@@ -18,11 +18,15 @@
 #include <AMReX_GpuContainers.H>
 #include <AMReX_Particles.H>
 #include <AMReX_Math.H>
+#include <AMReX_Scan.H> // brings in cub (CUDA) or rocprim (HIP)
 
 #include <AMReX_BaseFwd.H>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <type_traits>
 
 namespace ParticleUtils {
 
@@ -681,6 +685,94 @@ namespace ParticleUtils {
             }
         }
     };
+
+    /**
+     * \brief Sort, within each cell, the particle indices in decreasing order of weight.
+     *
+     * On entry, `indices[cell_offsets[i]:cell_offsets[i+1]]` holds the indices of the
+     * particles in cell `i` (in any order). On exit, each of those ranges is ordered so
+     * that `w[indices[j]]` is decreasing (stable for equal weights on GPU).
+     *
+     * On CUDA and HIP this is one segmented radix sort over all the particles of the tile
+     * (cub / rocprim). This replaces a serial heap sort done by a single GPU thread per cell,
+     * which leaves the GPU almost idle and is latency bound when there are many particles
+     * per cell. On other backends, the per-cell heap sort is used.
+     *
+     * \param[in] n_cells number of cells (segments)
+     * \param[in] np number of particles, i.e. length of `indices`
+     * \param[in] cell_offsets cell offsets into `indices`, of length `n_cells+1`
+     * \param[in,out] indices particle indices, grouped by cell
+     * \param[in] w particle weights, indexed by particle index
+     */
+    template <typename T_index>
+    void SortIndicesByDecreasingWeightInEachCell (int n_cells, T_index np,
+                                                  T_index const * cell_offsets,
+                                                  T_index * indices,
+                                                  amrex::ParticleReal const * w)
+    {
+        if (n_cells <= 0 || np <= 1) { return; }
+
+#if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP)
+        static_assert(std::is_integral_v<T_index>, "SortIndicesByDecreasingWeightInEachCell: T_index must be integral");
+
+        amrex::Gpu::DeviceVector<amrex::ParticleReal> keys_in_vec(np);
+        amrex::Gpu::DeviceVector<amrex::ParticleReal> keys_out_vec(np);
+        amrex::Gpu::DeviceVector<T_index> values_in_vec(np);
+        amrex::ParticleReal * const AMREX_RESTRICT keys_in = keys_in_vec.dataPtr();
+        amrex::ParticleReal * const AMREX_RESTRICT keys_out = keys_out_vec.dataPtr();
+        T_index * const AMREX_RESTRICT values_in = values_in_vec.dataPtr();
+
+        // Gather the weights in cell order, and copy the indices (the sort is out of place)
+        amrex::ParallelFor(np, [=] AMREX_GPU_DEVICE (T_index j) noexcept
+        {
+            T_index const ip = indices[j];
+            values_in[j] = ip;
+            keys_in[j] = w[ip];
+        });
+
+        auto const num_items = static_cast<int>(np);
+        std::size_t temp_bytes = 0;
+#   if defined(AMREX_USE_CUDA)
+        AMREX_CUDA_SAFE_CALL(cub::DeviceSegmentedRadixSort::SortPairsDescending(
+            nullptr, temp_bytes, keys_in, keys_out, values_in, indices,
+            num_items, n_cells, cell_offsets, cell_offsets + 1,
+            0, static_cast<int>(8*sizeof(amrex::ParticleReal)), amrex::Gpu::gpuStream()));
+#   else
+        AMREX_HIP_SAFE_CALL(rocprim::segmented_radix_sort_pairs_desc(
+            nullptr, temp_bytes, keys_in, keys_out, values_in, indices,
+            static_cast<unsigned int>(num_items), static_cast<unsigned int>(n_cells),
+            cell_offsets, cell_offsets + 1,
+            0, static_cast<unsigned int>(8*sizeof(amrex::ParticleReal)), amrex::Gpu::gpuStream()));
+#   endif
+
+        void * temp_storage = amrex::The_Arena()->alloc(std::max(temp_bytes, std::size_t(1)));
+
+#   if defined(AMREX_USE_CUDA)
+        AMREX_CUDA_SAFE_CALL(cub::DeviceSegmentedRadixSort::SortPairsDescending(
+            temp_storage, temp_bytes, keys_in, keys_out, values_in, indices,
+            num_items, n_cells, cell_offsets, cell_offsets + 1,
+            0, static_cast<int>(8*sizeof(amrex::ParticleReal)), amrex::Gpu::gpuStream()));
+#   else
+        AMREX_HIP_SAFE_CALL(rocprim::segmented_radix_sort_pairs_desc(
+            temp_storage, temp_bytes, keys_in, keys_out, values_in, indices,
+            static_cast<unsigned int>(num_items), static_cast<unsigned int>(n_cells),
+            cell_offsets, cell_offsets + 1,
+            0, static_cast<unsigned int>(8*sizeof(amrex::ParticleReal)), amrex::Gpu::gpuStream()));
+#   endif
+
+        // The temporaries must outlive the asynchronous sort
+        amrex::Gpu::streamSynchronize();
+        amrex::The_Arena()->free(temp_storage);
+#else
+        auto heapSortDecreasing = HeapSortDecreasing();
+        amrex::ParallelFor(n_cells, [=] AMREX_GPU_DEVICE (int i_cell) noexcept
+        {
+            T_index const cell_start = cell_offsets[i_cell];
+            T_index const n = cell_offsets[i_cell+1] - cell_start;
+            if (n > 1) { heapSortDecreasing(indices, w, cell_start, n); }
+        });
+#endif
+    }
 
     /**
      * \brief Check if particle position (for gather/deposit) is within the local nodal field domain
