@@ -26,6 +26,7 @@
 #include <AMReX_Geometry.H>
 #include <AMReX_IndexType.H>
 #include <AMReX_MFIter.H>
+#include <AMReX_MultiFab.H>
 #include <AMReX_RealVect.H>
 #include <AMReX_VisMF.H>
 
@@ -207,6 +208,20 @@ PML_RZ::PushPSATD (int lev, ablastr::fields::MultiFabRegister& fields, SpectralS
     // Perform backward Fourier transforms
     spec_solver.BackwardTransform(lev, *pml_Er, Idx.Er_pml, *pml_Et, Idx.Et_pml);
     spec_solver.BackwardTransform(lev, *pml_Br, Idx.Br_pml, *pml_Bt, Idx.Bt_pml);
+
+    // The PML split fields are only used in the PML (see ApplyDamping), but the spectral
+    // push above advances them over the whole radial range. Inside the domain they would
+    // build up, undamped, from the regular fields, and the Hankel transform, which couples
+    // all radii, would feed them back into the PML at the next step. Keep them zero there.
+    int const nr_domain = m_geom->Domain().bigEnd(0);
+    int const nr_damp_min = (m_do_pml_in_domain)?(nr_domain - m_ncell):(nr_domain);
+    for (amrex::MultiFab* mf : {pml_Er, pml_Et, pml_Br, pml_Bt}) {
+        // All cells outside the PML, i.e. those not damped in ApplyDamping
+        amrex::Box region = amrex::convert(m_geom->Domain(), mf->ixType());
+        region.grow(mf->nGrowVect());
+        region.setBig(0, nr_damp_min);
+        mf->setVal(0._rt, region, mf->nGrowVect());
+    }
 }
 
 #endif
