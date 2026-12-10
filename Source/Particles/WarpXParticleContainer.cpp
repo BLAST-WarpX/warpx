@@ -712,7 +712,8 @@ WarpXParticleContainer::DepositCurrent (WarpXParIter& pti,
                 amrex::AnyCTO(
                     amrex::TypeList<amrex::CompileTimeOptions<1,2,3,4>>{}, {WarpX::nox},
                     [&](auto depos_order) {
-                        doVillasenorDepositionSharedShapeNImplicit<depos_order.value>(
+                        doChargeConservingDepositionSharedShapeNImplicit<
+                            depos_order.value, CurrentDepositionAlgo::Villasenor>(
                             xp_n_data, yp_n_data, zp_n_data, GetPosition, wp.dataPtr() + offset,
                             uxp_n_data, uyp_n_data, uzp_n_data, uxp.dataPtr() + offset,
                             uyp.dataPtr() + offset, uzp.dataPtr() + offset, ion_lev_offset,
@@ -728,7 +729,8 @@ WarpXParticleContainer::DepositCurrent (WarpXParIter& pti,
                 amrex::AnyCTO(
                     amrex::TypeList<amrex::CompileTimeOptions<1,2,3,4>>{}, {WarpX::nox},
                     [&](auto depos_order) {
-                        doChargeConservingDepositionSharedShapeNImplicit<depos_order.value>(
+                        doChargeConservingDepositionSharedShapeNImplicit<
+                            depos_order.value, CurrentDepositionAlgo::Esirkepov>(
                             xp_n_data, yp_n_data, zp_n_data, GetPosition, wp.dataPtr() + offset,
                             uxp_n_data, uyp_n_data, uzp_n_data, uxp.dataPtr() + offset,
                             uyp.dataPtr() + offset, uzp.dataPtr() + offset, ion_lev_offset,

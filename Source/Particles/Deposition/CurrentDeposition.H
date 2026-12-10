@@ -2899,7 +2899,8 @@ void doVillasenorDepositionSharedShapeN (
  * \brief Villasenor and Buneman current deposition of a single particle, for the implicit
  *        scheme.
  *
- * Kernel of doVillasenorDepositionShapeNImplicit and doVillasenorDepositionSharedShapeNImplicit.
+ * Kernel of doVillasenorDepositionShapeNImplicit and
+ * doChargeConservingDepositionSharedShapeNImplicit.
  * Computes the positions at time levels n and n+1 and gamma of the particle, then calls
  * VillasenorDepositionShapeNKernel.
  *
@@ -3815,13 +3816,22 @@ struct DirectImplicitParticleDeposit
 };
 
 /**
- * \brief Functor that deposits the current of one particle with the Esirkepov implicit
- *        deposition, for doSharedDeposition. See
- *        doChargeConservingDepositionShapeNImplicitKernel for the members.
+ * \brief Functor that deposits the current of one particle with a charge-conserving
+ *        (Esirkepov or Villasenor) implicit deposition, for doSharedDeposition. The particles
+ *        that move by more than a cell deposit into the global arrays (see
+ *        implicitParticleMovesAtMostOneCell). See doChargeConservingDepositionShapeNImplicitKernel
+ *        and doVillasenorDepositionShapeNImplicitKernel for the members.
+ *
+ * \tparam depos_order  deposition order
+ * \tparam algo         current deposition algorithm, Esirkepov or Villasenor
  */
-template <int depos_order>
-struct EsirkepovImplicitParticleDeposit
+template <int depos_order, CurrentDepositionAlgo algo>
+struct ChargeConservingImplicitParticleDeposit
 {
+    static_assert(algo == CurrentDepositionAlgo::Esirkepov ||
+                  algo == CurrentDepositionAlgo::Villasenor,
+                  "Only the Esirkepov and Villasenor depositions are charge-conserving");
+
     const amrex::ParticleReal* xp_n;
     const amrex::ParticleReal* yp_n;
     const amrex::ParticleReal* zp_n;
@@ -3854,65 +3864,22 @@ struct EsirkepovImplicitParticleDeposit
     AMREX_GPU_DEVICE AMREX_FORCE_INLINE
     void deposit (const long ip, amrex::GpuArray<amrex::Array4<amrex::Real>, 3> const& J) const
     {
-        const bool in_shared_memory =
-            implicitParticleMovesAtMostOneCell(ip, GetPosition, xp_n, yp_n, zp_n, dinv);
-        doChargeConservingDepositionShapeNImplicitKernel<depos_order, components>(
-            ip, xp_n, yp_n, zp_n, GetPosition, wp, uxp_n, uyp_n, uzp_n, uxp_nph, uyp_nph,
-            uzp_nph, ion_lev, in_shared_memory ? J[0] : J_global[0],
-            in_shared_memory ? J[1] : J_global[1], in_shared_memory ? J[2] : J_global[2],
-            dt, dinv, xyzmin, domain_double,
-            do_cropping, lo, q, n_rz_azimuthal_modes, nodal_lo, nodal_hi, position_error_count);
-    }
-};
-
-/**
- * \brief Functor that deposits the current of one particle with the Villasenor implicit
- *        deposition, for doSharedDeposition. See
- *        doVillasenorDepositionShapeNImplicitKernel for the members.
- */
-template <int depos_order>
-struct VillasenorImplicitParticleDeposit
-{
-    const amrex::ParticleReal* xp_n;
-    const amrex::ParticleReal* yp_n;
-    const amrex::ParticleReal* zp_n;
-    GetParticlePosition<PIdx> GetPosition;
-    const amrex::ParticleReal* wp;
-    const amrex::ParticleReal* uxp_n;
-    const amrex::ParticleReal* uyp_n;
-    const amrex::ParticleReal* uzp_n;
-    const amrex::ParticleReal* uxp_nph;
-    const amrex::ParticleReal* uyp_nph;
-    const amrex::ParticleReal* uzp_nph;
-    const int* ion_lev;
-    amrex::Real dt;
-    amrex::XDim3 dinv;
-    amrex::XDim3 xyzmin;
-    amrex::GpuArray<amrex::GpuArray<double,2>, AMREX_SPACEDIM> domain_double;
-    amrex::GpuArray<amrex::GpuArray<bool,2>, AMREX_SPACEDIM> do_cropping;
-    amrex::Dim3 lo;
-    amrex::Real q;
-    int n_rz_azimuthal_modes;
-    amrex::Dim3 nodal_lo;
-    amrex::Dim3 nodal_hi;
-    int* position_error_count;
-    //! Global arrays of current density, for the particles that move by more than a cell
-    amrex::GpuArray<amrex::Array4<amrex::Real>, 3> J_global;
-
-    /** \brief Deposit the components of J in the bitmask \c components (see JComponents)
-     *         of particle \c ip into \c J */
-    template <int components>
-    AMREX_GPU_DEVICE AMREX_FORCE_INLINE
-    void deposit (const long ip, amrex::GpuArray<amrex::Array4<amrex::Real>, 3> const& J) const
-    {
-        const bool in_shared_memory =
-            implicitParticleMovesAtMostOneCell(ip, GetPosition, xp_n, yp_n, zp_n, dinv);
-        doVillasenorDepositionShapeNImplicitKernel<depos_order, components>(
-            ip, xp_n, yp_n, zp_n, GetPosition, wp, uxp_n, uyp_n, uzp_n, uxp_nph, uyp_nph,
-            uzp_nph, ion_lev, in_shared_memory ? J[0] : J_global[0],
-            in_shared_memory ? J[1] : J_global[1], in_shared_memory ? J[2] : J_global[2],
-            dt, dinv, xyzmin, domain_double,
-            do_cropping, lo, q, n_rz_azimuthal_modes, nodal_lo, nodal_hi, position_error_count);
+        auto const& A =
+            implicitParticleMovesAtMostOneCell(ip, GetPosition, xp_n, yp_n, zp_n, dinv)
+            ? J : J_global;
+        if constexpr (algo == CurrentDepositionAlgo::Esirkepov) {
+            doChargeConservingDepositionShapeNImplicitKernel<depos_order, components>(
+                ip, xp_n, yp_n, zp_n, GetPosition, wp, uxp_n, uyp_n, uzp_n, uxp_nph, uyp_nph,
+                uzp_nph, ion_lev, A[0], A[1], A[2], dt, dinv, xyzmin, domain_double,
+                do_cropping, lo, q, n_rz_azimuthal_modes, nodal_lo, nodal_hi,
+                position_error_count);
+        } else {
+            doVillasenorDepositionShapeNImplicitKernel<depos_order, components>(
+                ip, xp_n, yp_n, zp_n, GetPosition, wp, uxp_n, uyp_n, uzp_n, uxp_nph, uyp_nph,
+                uzp_nph, ion_lev, A[0], A[1], A[2], dt, dinv, xyzmin, domain_double,
+                do_cropping, lo, q, n_rz_azimuthal_modes, nodal_lo, nodal_hi,
+                position_error_count);
+        }
     }
 };
 
@@ -3998,12 +3965,14 @@ void doDepositionSharedShapeNImplicit (
 }
 
 /**
- * \brief Esirkepov current deposition for the implicit scheme using shared memory arrays.
- *        Same as doChargeConservingDepositionShapeNImplicit, with the particles binned as
- *        described in doSharedDeposition and implicitParticleMovesAtMostOneCell.
+ * \brief Charge-conserving (Esirkepov or Villasenor) current deposition for the implicit
+ *        scheme using shared memory arrays. Same as doChargeConservingDepositionShapeNImplicit
+ *        (Esirkepov) or doVillasenorDepositionShapeNImplicit (Villasenor), with the particles
+ *        binned as described in doSharedDeposition and implicitParticleMovesAtMostOneCell.
  *        Only available for CUDA and HIP.
  *
  * \tparam depos_order  deposition order
+ * \tparam algo         current deposition algorithm, Esirkepov or Villasenor
  * \param xp_n,yp_n,zp_n  Pointer to arrays of particle position at time level n.
  * \param GetPosition  A functor for returning the particle position.
  * \param wp           Pointer to array of particle weights.
@@ -4028,7 +3997,7 @@ void doDepositionSharedShapeNImplicit (
  * \param threads_per_block  number of threads to use per block in shared deposition
  * \param bin_size           tileSize to use for shared current deposition operations
  */
-template <int depos_order>
+template <int depos_order, CurrentDepositionAlgo algo>
 void doChargeConservingDepositionSharedShapeNImplicit (
     const amrex::ParticleReal * const xp_n,
     const amrex::ParticleReal * const yp_n,
@@ -4068,94 +4037,7 @@ void doChargeConservingDepositionSharedShapeNImplicit (
         jx_fab.array(), jy_fab.array(), jz_fab.array()};
     const amrex::GpuArray<amrex::IntVect, 3> types{
         jx_fab.box().type(), jy_fab.box().type(), jz_fab.box().type()};
-    const EsirkepovImplicitParticleDeposit<depos_order> deposit_particle{
-        xp_n, yp_n, zp_n, GetPosition, wp, uxp_n, uyp_n, uzp_n, uxp_nph, uyp_nph, uzp_nph,
-        ion_lev, dt, dinv, xyzmin, domain_double, do_cropping, lo, q, n_rz_azimuthal_modes,
-        nodal_lo, nodal_hi, position_error_count, J};
-    doSharedDeposition<3>(deposit_particle, J, types, depos_order + 1, a_bins, box,
-                          a_tbox_max_size, threads_per_block, bin_size);
-#else
-    amrex::ignore_unused(xp_n, yp_n, zp_n, GetPosition, wp, uxp_n, uyp_n, uzp_n, uxp_nph, uyp_nph,
-        uzp_nph, ion_lev, jx_fab, jy_fab, jz_fab, dt, dinv, xyzmin, domain_double, do_cropping,
-        lo, q, n_rz_azimuthal_modes, nodal_lo, nodal_hi, position_error_count, a_bins, box,
-        a_tbox_max_size, threads_per_block, bin_size);
-    WARPX_ABORT_WITH_MESSAGE("Shared memory only implemented for HIP/CUDA");
-#endif
-}
-
-/**
- * \brief Villasenor and Buneman current deposition for the implicit scheme using shared
- *        memory arrays. Same as doVillasenorDepositionShapeNImplicit, with the particles
- *        binned as described in doSharedDeposition and
- *        implicitParticleMovesAtMostOneCell.
- *        Only available for CUDA and HIP.
- *
- * \tparam depos_order  deposition order
- * \param xp_n,yp_n,zp_n  Pointer to arrays of particle position at time level n.
- * \param GetPosition  A functor for returning the particle position.
- * \param wp           Pointer to array of particle weights.
- * \param uxp_n,uyp_n,uzp_n  Pointer to arrays of particle momentum at time level n.
- * \param uxp_nph,uyp_nph,uzp_nph  Pointer to arrays of particle momentum at time level n + 1/2.
- * \param ion_lev      Pointer to array of particle ionization level, or null pointer.
- * \param jx_fab,jy_fab,jz_fab FArrayBox of current density.
- * \param dt                    Time step for particle level
- * \param dinv                  3D cell size inverse
- * \param xyzmin                Physical lower bounds of domain.
- * \param domain_double         The domain boundary indicies cast to double values
- * \param do_cropping           Whether each boundary is absorbing
- * \param lo                    Index lower bounds of domain.
- * \param q                     species charge.
- * \param n_rz_azimuthal_modes  Number of azimuthal modes when using RZ geometry; must be 1.
- * \param nodal_lo              Lower nodal field domain bounds.
- * \param nodal_hi              Upper nodal field domain bounds.
- * \param position_error_count  Device error counter for position checking.
- * \param a_bins             bins used for particle sorting
- * \param box                the current box
- * \param a_tbox_max_size    the maximum size of a tilebox
- * \param threads_per_block  number of threads to use per block in shared deposition
- * \param bin_size           tileSize to use for shared current deposition operations
- */
-template <int depos_order>
-void doVillasenorDepositionSharedShapeNImplicit (
-    const amrex::ParticleReal * const xp_n,
-    const amrex::ParticleReal * const yp_n,
-    const amrex::ParticleReal * const zp_n,
-    const GetParticlePosition<PIdx>& GetPosition,
-    const amrex::ParticleReal * const wp,
-    const amrex::ParticleReal * const uxp_n,
-    const amrex::ParticleReal * const uyp_n,
-    const amrex::ParticleReal * const uzp_n,
-    const amrex::ParticleReal * const uxp_nph,
-    const amrex::ParticleReal * const uyp_nph,
-    const amrex::ParticleReal * const uzp_nph,
-    const int * const ion_lev,
-    amrex::FArrayBox& jx_fab,
-    amrex::FArrayBox& jy_fab,
-    amrex::FArrayBox& jz_fab,
-    const amrex::Real dt,
-    const amrex::XDim3 & dinv,
-    const amrex::XDim3 & xyzmin,
-    const amrex::GpuArray<amrex::GpuArray<double,2>, AMREX_SPACEDIM> & domain_double,
-    const amrex::GpuArray<amrex::GpuArray<bool,2>, AMREX_SPACEDIM> & do_cropping,
-    const amrex::Dim3 lo,
-    const amrex::Real q,
-    const int n_rz_azimuthal_modes,
-    const amrex::Dim3 nodal_lo,
-    const amrex::Dim3 nodal_hi,
-    int* const position_error_count,
-    const amrex::DenseBins<WarpXParticleContainer::ParticleTileType::ParticleTileDataType>& a_bins,
-    const amrex::Box& box,
-    const amrex::IntVect& a_tbox_max_size,
-    const int threads_per_block,
-    const amrex::IntVect bin_size)
-{
-#if (defined(AMREX_USE_HIP) || defined(AMREX_USE_CUDA)) && \
-    !(defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE))
-    const amrex::GpuArray<amrex::Array4<amrex::Real>, 3> J{
-        jx_fab.array(), jy_fab.array(), jz_fab.array()};
-    const amrex::GpuArray<amrex::IntVect, 3> types{
-        jx_fab.box().type(), jy_fab.box().type(), jz_fab.box().type()};
-    const VillasenorImplicitParticleDeposit<depos_order> deposit_particle{
+    const ChargeConservingImplicitParticleDeposit<depos_order, algo> deposit_particle{
         xp_n, yp_n, zp_n, GetPosition, wp, uxp_n, uyp_n, uzp_n, uxp_nph, uyp_nph, uzp_nph,
         ion_lev, dt, dinv, xyzmin, domain_double, do_cropping, lo, q, n_rz_azimuthal_modes,
         nodal_lo, nodal_hi, position_error_count, J};
