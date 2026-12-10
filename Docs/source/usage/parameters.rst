@@ -1002,7 +1002,9 @@ Setting up the field mesh
     itself. See the :ref:`mesh-refinement section <theory-amr>` for more details.
     If this variable is not explicitly set in the input script,
     ``n_current_deposition_buffer`` is automatically set so as to be large
-    enough to hold the particle shape, on the fine grid
+    enough to hold the particle shape, on the fine grid, and then rounded up to
+    a multiple of the refinement ratio (so that the edge of the buffer is aligned
+    with the coarse grid).
 
 .. pp:param:: warpx.n_field_gather_buffer
     :type: ``integer``
