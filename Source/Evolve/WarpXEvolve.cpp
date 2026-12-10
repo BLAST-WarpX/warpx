@@ -80,21 +80,6 @@ namespace
         amrex::Print() << ablastr::warn_manager::GetWMInstance().PrintGlobalWarnings("FIRST STEP");
     }
 
-    void StoreCurrent (int lev, ablastr::fields::MultiFabRegister& fields)
-    {
-        using ablastr::fields::Direction;
-        using warpx::fields::FieldType;
-
-        for (int idim = 0; idim < 3; ++idim) {
-            const auto dir = Direction{idim};
-            if (fields.has(FieldType::current_store, dir,lev)) {
-                MultiFab::Copy(*fields.get(FieldType::current_store, dir, lev),
-                               *fields.get(FieldType::current_fp, dir, lev),
-                               0, 0, 1, fields.get(FieldType::current_store, dir, lev)->nGrowVect());
-            }
-        }
-    }
-
     void RestoreCurrent (int lev, ablastr::fields::MultiFabRegister& fields)
     {
         using ablastr::fields::Direction;
@@ -1276,8 +1261,29 @@ WarpX::OneStep_sub1 (Real cur_time)
     // ii) Push particles on the coarse patch and mother grid.
     // Push the fields on the coarse patch and mother grid
     // by only half a coarse step (first half)
-    PushParticlesandDeposit(coarse_lev, cur_time, SubcyclingHalf::None);
-    ::StoreCurrent(coarse_lev, m_fields);
+    // The push does not deposit current or charge: the current over the full coarse step
+    // would not be used, and the charge is deposited separately before and after the push.
+    bool const has_rho_coarse = m_fields.has(FieldType::rho_fp, coarse_lev);
+    ablastr::fields::MultiLevelScalarField const rho_lev0 {
+        has_rho_coarse ? m_fields.get(FieldType::rho_fp, coarse_lev) : nullptr };
+    // rho at x^{n}, in component 0 (old)
+    if (has_rho_coarse) { mypc->DepositCharge(rho_lev0, 0._rt, /*icomp=*/0); }
+    PushParticlesandDeposit(coarse_lev, cur_time, SubcyclingHalf::None, /*skip_deposition=*/true);
+    // rho at x^{n+1}, in component 1 (new)
+    if (has_rho_coarse) { mypc->DepositCharge(rho_lev0, 0._rt, /*icomp=*/1); }
+    // The coarse-level particles are pushed once over the full coarse step, while the
+    // fine-level particles are pushed twice. Deposit the coarse-particle current
+    // separately for each half so each matches the fine current over the same interval.
+    // Note: current_store is used by RestoreCurrent for the second half.
+    amrex::Real const dt_half = dt[fine_lev];
+    ablastr::fields::MultiLevelVectorField const J_store_lev0 {
+        m_fields.get_alldirs(FieldType::current_store, coarse_lev) };
+    ablastr::fields::MultiLevelVectorField const J_fp_lev0 {
+        m_fields.get_alldirs(FieldType::current_fp, coarse_lev) };
+    // second half: from x^{n+1/2} to x^{n+1} (particles are now at x^{n+1})
+    mypc->DepositCurrent(J_store_lev0, dt_half, -0.5_rt*dt_half);
+    // first half: from x^{n} to x^{n+1/2}
+    mypc->DepositCurrent(J_fp_lev0, dt_half, -1.5_rt*dt_half);
     AddCurrentFromFineLevelandSumBoundary(
         m_fields.get_mr_levels_alldirs(FieldType::current_fp, finest_level),
         m_fields.get_mr_levels_alldirs(FieldType::current_cp, finest_level, skip_lev0_coarse_patch),

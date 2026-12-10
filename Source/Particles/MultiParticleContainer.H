@@ -171,10 +171,14 @@ public:
      *                          current positions of the particles. When different than 0,
      *                          the particle position will be temporarily modified to match
      *                          the time of the deposition.
+     * \param[in] icomp Component of rho into which charge is deposited (0: old, 1: new);
+     *                  only this component is reset. If not given, all components are
+     *                  reset and charge is deposited into component 0.
      */
     void
     DepositCharge (const ablastr::fields::MultiLevelScalarField& rho,
-                   amrex::Real relative_time);
+                   amrex::Real relative_time,
+                   std::optional<int> icomp = std::nullopt);
 
     /**
      * \brief Deposit current density.

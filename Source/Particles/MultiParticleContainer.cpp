@@ -645,12 +645,17 @@ MultiParticleContainer::DepositCurrent (
 void
 MultiParticleContainer::DepositCharge (
     const ablastr::fields::MultiLevelScalarField& rho,
-    const amrex::Real relative_time)
+    const amrex::Real relative_time,
+    std::optional<int> icomp)
 {
-    // Reset the rho array
+    // Reset the rho array (only the requested component, if given)
     for (const auto& rho_lev : rho)
     {
-        rho_lev->setVal(0.0_rt);
+        if (icomp) {
+            rho_lev->setVal(0.0_rt, *icomp * WarpX::ncomps, WarpX::ncomps, rho_lev->nGrowVect());
+        } else {
+            rho_lev->setVal(0.0_rt);
+        }
     }
 
     // Push the particles in time, if needed
@@ -663,7 +668,7 @@ MultiParticleContainer::DepositCharge (
     for (auto& pc : allcontainers)
     {
         if (pc->do_not_deposit) { continue; }
-        pc->DepositCharge(rho, local, reset, interpolate_across_levels);
+        pc->DepositCharge(rho, local, reset, interpolate_across_levels, icomp.value_or(0));
     }
 
     // Push the particles back in time
