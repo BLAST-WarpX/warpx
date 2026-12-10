@@ -309,6 +309,61 @@ void FisherYatesShuffle (int n_cells, T_index const * cell_offsets_1, T_index *i
     );
 }
 
+// Shuffle the shorter list in each cell with Fisher-Yates and the longer with
+// Modulus. For equal counts, shuffling species 1 alone gives a uniform matching.
+template <typename T_index>
+void HybridShuffle (int n_cells, int nrounds,
+                    T_index const* offsets_1, T_index* indices_1,
+                    T_index const* offsets_2, T_index* indices_2)
+{
+    // Pack the longer lists into a single batch for the particle-parallel Modulus kernel.
+    amrex::Gpu::DeviceVector<T_index> offsets(n_cells + 1);
+    auto* packed_offsets = offsets.dataPtr();
+    const auto total = amrex::Scan::PrefixSum<T_index>(n_cells + 1,
+        [=] AMREX_GPU_DEVICE (int cell) -> T_index {
+            if (cell == n_cells) { return 0; }
+            const auto n1 = offsets_1[cell+1] - offsets_1[cell];
+            const auto n2 = offsets_2[cell+1] - offsets_2[cell];
+            if (n1 == 0 || n2 == 0 || n1 == n2) { return 0; }
+            return amrex::max(n1, n2);
+        },
+        [=] AMREX_GPU_DEVICE (int cell, T_index start) { packed_offsets[cell] = start; },
+        amrex::Scan::Type::exclusive, amrex::Scan::retSum);
+
+    amrex::Gpu::DeviceVector<T_index*> large_lists(n_cells);
+    auto* large = large_lists.dataPtr();
+    amrex::ParallelForRNG(n_cells,
+        [=] AMREX_GPU_DEVICE (int cell, amrex::RandomEngine const& engine) noexcept {
+            const auto start1 = offsets_1[cell];
+            const auto start2 = offsets_2[cell];
+            const auto n1 = offsets_1[cell+1] - start1;
+            const auto n2 = offsets_2[cell+1] - start2;
+            if (n1 == 0 || n2 == 0) { return; }
+            if (n1 <= n2) {
+                large[cell] = indices_2 + start2;
+                ShuffleFisherYates(indices_1, start1, offsets_1[cell+1], engine);
+            } else {
+                large[cell] = indices_1 + start1;
+                ShuffleFisherYates(indices_2, start2, offsets_2[cell+1], engine);
+            }
+        });
+
+    if (total == 0) { return; }
+    amrex::Gpu::DeviceVector<T_index> packed_indices(total);
+    auto* packed = packed_indices.dataPtr();
+    auto large_index = [=] AMREX_GPU_DEVICE (T_index i) noexcept -> T_index* {
+        const int cell = amrex::bisect(packed_offsets, 0, n_cells, i);
+        return large[cell] + (i - packed_offsets[cell]);
+    };
+    amrex::ParallelFor(total, [=] AMREX_GPU_DEVICE (T_index i) noexcept {
+        packed[i] = *large_index(i);
+    });
+    ModulusShuffle(n_cells, total, nrounds, packed_offsets, packed);
+    amrex::ParallelFor(total, [=] AMREX_GPU_DEVICE (T_index i) noexcept {
+        *large_index(i) = packed[i];
+    });
+}
+
 /* \brief A helper class for computing and looping over the independent pairs of
           macroparticles in each cell, for the purpose of processing collisions.
       It also has the ability to shuffle the particles in each cell for both
