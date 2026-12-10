@@ -2153,13 +2153,13 @@ Particle initialization
           and
           `RSPHERE <https://github.com/BLAST-WarpX/warpx/blob/development/Examples/Tests/initial_distribution/inputs_test_rsphere_initial_distribution_prepare.py>`__.
 
-      Sampling uses the Sobol and flipping methods described in :cite:t:`param-ZenitaniPOP2015`.
-      For :math:`\theta \lesssim 0.1`, the Sobol method becomes inefficient (its acceptance
-      efficiency tends to zero as :math:`\theta \rightarrow 0`) and, at the same time, the Maxwell-Juttner
-      distribution becomes almost indistinguishable from a non-relativistic Maxwellian.
-      Thus, for :math:`\theta < 0.1`, the code instead samples an isotropic Maxwellian with thermal spread
-      :math:`\sqrt{\theta}` per component in the drift frame, then applies the same flipping
-      method and Lorentz transform as for the Sobol-sampled momenta.
+      WarpX samples the isotropic Maxwell-Juttner distribution in the drift frame.
+      For :math:`\theta \geq 0.5`, it uses the Sobol method described in :cite:t:`param-ZenitaniPOP2015`.
+      The Sobol acceptance rate tends to zero as :math:`\theta \to 0`.
+      For :math:`\theta < 0.5`, WarpX therefore uses a Gaussian proposal with rejection sampling
+      to draw the normalized kinetic energy :math:`\gamma - 1` and retains the isotropic direction of the proposal.
+      For a nonzero bulk drift, both branches apply Zenitani's flipping method followed by a Lorentz
+      transformation to the simulation frame.
 
     * ``parse_momentum_function``: the momentum :math:`u = (u_{x},u_{y},u_{z})=(\gamma v_{x}/c,\gamma v_{y}/c,\gamma v_{z}/c)` is given by a function in the input
       file. It requires additional arguments ``<species_name>.momentum_function_ux(x,y,z)``,
@@ -4671,7 +4671,7 @@ Additional parameters
     on AMD GPUs such as the MI250X and MI300A for greater than ~4 particles per cell,
     but not neccesarily on NVIDIA hardware such as the A100. This feature is only available
     for CUDA and HIP, and is only recommended for 3D or 2D. It supports the ``direct``,
-    ``esirkepov`` and ``villasenor`` values of :pp:param:`algo.current_deposition` with the
+    ``esirkepov``, ``villasenor`` and ``vay`` values of :pp:param:`algo.current_deposition` with the
     explicit particle push, and cannot be used with more than one azimuthal mode in RZ.
 
 .. pp:param:: warpx.shared_tilesize

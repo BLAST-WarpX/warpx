@@ -16,7 +16,7 @@
 # 7 denotes maxwellian distribution w/ spatially-varying velocity
 # 8 denotes uniform distribution
 # 9 denotes maxwellian (parser mean/std) w/ spatially-varying mean and thermal spread
-# 10 denotes maxwell-juttner distribution w/ low temperature (Gaussian fallback)
+# 10 denotes maxwell-juttner distribution w/ low temperature (Gaussian proposal with rejection sampling)
 # 11 denotes maxwell-juttner distribution w/ constant diagonal bulk drift
 # 12 denotes maxwellian (from openPMD file mean/std) w/ spatially-varying mean and thermal spread
 # The distribution is obtained through reduced diagnostic ParticleHistogram.
@@ -302,7 +302,7 @@ print("Maxwell-Juttner drift-frame distribution difference:", f11_error)
 assert f11_error < tolerance
 
 # =======================================================
-# maxwell-juttner with low temperature (Gaussian fallback)
+# maxwell-juttner with low temperature (Gaussian proposal with rejection sampling)
 # =======================================================
 
 # load data
