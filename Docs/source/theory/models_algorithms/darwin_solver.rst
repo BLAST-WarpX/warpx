@@ -131,5 +131,51 @@ Note that :math:`\boldsymbol{\nabla}^4\boldsymbol{Z}` equals :math:`-\boldsymbol
 only if :math:`\boldsymbol{\nabla}\cdot\boldsymbol{Z} = 0`, which is not explicitly enforced. The update of :math:`\boldsymbol{A}` itself
 remains divergence-free by construction.
 
+.. _theory-darwin-pec:
+
+Conducting (PEC) boundaries
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Only :math:`\boldsymbol{\nabla}\times\boldsymbol{Z}^n` enters the update of the fields, so the boundary conditions on
+:math:`\boldsymbol{Z}^n` are not dictated by the physics: they are *chosen* such that the inductive field
+:math:`\boldsymbol{E}_{sol}^n` satisfies the physical condition at a perfect electric conductor (PEC), namely that its
+tangential component vanishes. For a wall normal to :math:`z`, we impose, at the wall,
+
+.. math::
+
+    Z_z = 0, \qquad \partial_z Z_x = 0, \qquad \partial_z Z_y = 0,
+
+i.e., a Dirichlet condition on the normal component and a Neumann condition on the tangential components.
+Since :math:`\boldsymbol{Z}` is stored with the staggering of :math:`\boldsymbol{B}`, this corresponds to the usual PEC image
+symmetry of :math:`\boldsymbol{B}` (normal component odd and zero on the wall, tangential components even).
+
+This choice gives the correct boundary condition for :math:`\boldsymbol{E}_{sol}`. Writing
+:math:`\delta\boldsymbol{A}^n = \boldsymbol{A}^{n+1/2} - \boldsymbol{A}^{n-1/2} = \boldsymbol{\nabla}\times\boldsymbol{Z}^n`, at the wall
+
+.. math::
+
+    \delta A_x = \partial_y Z_z - \partial_z Z_y = 0, \qquad
+    \delta A_y = \partial_z Z_x - \partial_x Z_z = 0,
+
+because :math:`Z_z` vanishes everywhere on the wall (so its tangential derivatives vanish as well), and because of the
+Neumann condition on :math:`Z_x` and :math:`Z_y`. Since :math:`\boldsymbol{E}_{sol}^n = -\delta\boldsymbol{A}^n/\Delta t`,
+the tangential components :math:`E_{sol,x}` and :math:`E_{sol,y}` vanish on the wall.
+The same holds for the discrete operators on the Yee grid: the tangential components of :math:`\boldsymbol{E}` are located on the wall plane
+and the discrete curl of :math:`\boldsymbol{Z}` evaluated there vanishes exactly.
+
+The condition on the magnetic field follows from the one on :math:`\boldsymbol{E}_{sol}`. Since
+:math:`\boldsymbol{B}^{n+1/2} - \boldsymbol{B}^{n-1/2} = \boldsymbol{\nabla}\times\delta\boldsymbol{A}^n`, we have at the wall
+
+.. math::
+
+    \delta B_z = \partial_x \delta A_y - \partial_y \delta A_x = 0,
+
+so the normal component of :math:`\boldsymbol{B}` on the wall does not change in time (it is zero if it is initially zero),
+as expected for a PEC. The tangential components of :math:`\boldsymbol{B}` are not constrained, and evolve freely.
+
+The same symmetries are applied to the other quantities of the solve: :math:`\delta\boldsymbol{A}` and :math:`\boldsymbol{E}_{sol}`
+use the image symmetry of :math:`\boldsymbol{E}`, and the guard-cell contributions of the current and mass matrices deposited
+by the particles are folded back into the domain consistently with the field gather.
+
 .. bibliography::
     :keyprefix: dw-

@@ -469,6 +469,9 @@ Overall simulation parameters
           **not** disable the electromagnetic solver, since the magnetic field is still evolved.
         - The electromagnetic solver must be the Yee solver, i.e. :pp:param:`algo.maxwell_solver` = ``yee``
           (the default). No other Maxwell solver is compatible with the Darwin scheme.
+        - The field boundary conditions must be ``periodic`` or ``pec`` (conducting walls) in each
+          direction. With PEC walls, ``particles.crop_on_PEC_boundary`` is not supported.
+          See :ref:`the theory section <theory-darwin-pec>` for how the PEC condition is imposed.
         - External particle fields read from file (``particles.E/B_ext_particle_init_style = read_from_file``)
           and momentum-conserving field gathering (:pp:param:`algo.field_gathering` ``= momentum-conserving``)
           are not yet supported, and the code aborts if either is used
