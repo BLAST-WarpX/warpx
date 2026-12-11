@@ -74,9 +74,12 @@ PsatdAlgorithmComoving::pushSpectralFields (SpectralFieldData& f) const
     const SpectralFieldIndex& Idx = m_spectral_index;
 
     // Loop over boxes
-    for (amrex::MFIter mfi(f.fields); mfi.isValid(); ++mfi){
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(f.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi){
 
-        const amrex::Box& bx = f.fields[mfi].box();
+        const amrex::Box& bx = mfi.tilebox();
 
         // Extract arrays for the fields to be updated
         const amrex::Array4<Complex> fields = f.fields[mfi].array();
@@ -167,9 +170,12 @@ void PsatdAlgorithmComoving::InitializeSpectralCoefficients (const SpectralKSpac
     const amrex::BoxArray& ba = spectral_kspace.spectralspace_ba;
 
     // Loop over boxes and allocate the corresponding coefficients for each box
-    for (amrex::MFIter mfi(ba, dm); mfi.isValid(); ++mfi) {
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(ba, dm, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
 
-        const amrex::Box& bx = ba[mfi];
+        const amrex::Box& bx = mfi.tilebox();
 
         // Extract pointers for the k vectors
         const amrex::Real* kx_mod = modified_kx_vec[mfi].dataPtr();
@@ -423,9 +429,12 @@ void PsatdAlgorithmComoving::CurrentCorrection (SpectralFieldData& field_data)
     const SpectralFieldIndex& Idx = m_spectral_index;
 
     // Loop over boxes
-    for (amrex::MFIter mfi(field_data.fields); mfi.isValid(); ++mfi){
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(field_data.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi){
 
-        const amrex::Box& bx = field_data.fields[mfi].box();
+        const amrex::Box& bx = mfi.tilebox();
 
         // Extract arrays for the fields to be updated
         const amrex::Array4<Complex> fields = field_data.fields[mfi].array();
