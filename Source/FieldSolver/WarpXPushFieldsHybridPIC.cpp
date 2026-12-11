@@ -218,6 +218,11 @@ void WarpX::HybridPICEvolveFields ()
         m_fields.get_mr_levels(FieldType::rho_fp, finest_level),
         m_eb_update_E_fp, false);
     FillBoundaryE(guard_cells.ng_FieldSolver, WarpX::sync_nodal_points);
+    // Update the guard cells outside the domain that the boundary conditions
+    // fill from guard cells refreshed by the exchange above (see FieldPush).
+    for (int lev = 0; lev <= finest_level; ++lev) {
+        ApplyEfieldBoundary(lev, PatchType::fine, gett_old(0) + getdt(0));
+    }
 
     // Update Ve_fp and per-species Vs_fp at t=n+1 for the next step's
     // particle-level drag operator and per-species resistive overlay.
