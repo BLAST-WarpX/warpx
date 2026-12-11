@@ -1550,9 +1550,9 @@ class ElectromagneticSolver(picmistandard.PICMI_ElectromagneticSolver):
         alias_generator=warpx_options(picmistandard.PICMI_ElectromagneticSolver)
     )
 
-    method: Literal["Yee", "CKC", "PSATD", "ECT"] | None = Field(
+    method: Literal["Yee", "CKC", "PSATD", "ECT", "none"] | None = Field(
         default=None,
-        description="The advance method used to solve Maxwell's equations. WarpX supports 'Yee', 'CKC', 'PSATD', and 'ECT'.",
+        description="The advance method used to solve Maxwell's equations. WarpX supports 'Yee', 'CKC', 'PSATD', and 'ECT'; 'none' skips the field solve.",
     )
     pml_ncell: int | None = Field(
         default=None, description="The depth of the PML, in number of cells"
