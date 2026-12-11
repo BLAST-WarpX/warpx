@@ -57,10 +57,7 @@ Timestep::Timestep (const std::string& rd_name)
 // end constructor
 
 // function to get current simulation timestep at all refinement levels
-void Timestep::ComputeDiags (int step) {
-    // Check if diagnostic should be done
-    if (!m_intervals.contains(step+1)) { return; }
-
+void Timestep::ComputeDiags (int /*step*/) {
     const auto& warpx = WarpX::GetInstance();
     const auto max_level = warpx.maxLevel();
     const auto dt = warpx.getdt();

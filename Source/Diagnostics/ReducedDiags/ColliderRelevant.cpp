@@ -188,15 +188,9 @@ ColliderRelevant::ColliderRelevant (const std::string& rd_name)
     }
 }
 
-void ColliderRelevant::ComputeDiags (int step)
+void ColliderRelevant::ComputeDiags (int /*step*/)
 {
-#if (defined WARPX_DIM_RZ) || (defined WARPX_DIM_RCYLINDER) || (defined WARPX_DIM_RSPHERE)
-    amrex::ignore_unused(step);
-#else
-
-    // Judge if the diags should be done
-    if (!m_intervals.contains(step+1)) { return; }
-
+#if !((defined WARPX_DIM_RZ) || (defined WARPX_DIM_RCYLINDER) || (defined WARPX_DIM_RSPHERE))
     // get MultiParticleContainer class object
     const MultiParticleContainer& mypc = WarpX::GetInstance().GetPartContainer();
 
