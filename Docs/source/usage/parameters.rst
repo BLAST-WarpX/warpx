@@ -3226,7 +3226,7 @@ Details about the collision models can be found in the :ref:`theory section <mul
     - ``bremsstrahlung`` for slowing of electrons due to Bremsstrahlung collisions with ions.
       This uses the cross sections as given by `Seltzer and Berger <https://doi.org/10.1016/0092-640X(86)90014-8>`__.
     - ``inverse_bremsstrahlung`` for inverse bremstrahlung absorption of photons from the collisions of electrons and ions.
-      The absorbed energy and momentum from the photons is distributed among the electrons in the cell so that the quantities are exactly conserved.
+      The absorbed energy and momentum from the photons is distributed among the electrons ands ions in the cell so that the quantities are exactly conserved.
     - ``linear_breit_wheeler`` for electron-positron pair creation from the annihilation of two photons, according to the linear Breit-Wheeler mechanism
       (see for example `Gould et al. (Phys. Rev. 155, 1404, 1967) <https://doi.org/10.1103/PhysRev.155.1404>`__).
       This implements the generation of electron-positron pairs based on the analytical cross-section, e.g.
@@ -3247,10 +3247,9 @@ Details about the collision models can be found in the :ref:`theory section <mul
 .. pp:param:: <collision_name>.species
     :type: ``strings``
 
-    If using ``dsmc``, ``pairwisecoulomb``, ``nuclearfusion``, ``bremsstrahlung``, or ``inverse_bremsstrahlung`` this should be the name(s) of the species,
+    If using ``dsmc``, ``pairwisecoulomb``, ``nuclearfusion``, or ``bremsstrahlung``, this should be the name(s) of the species,
     between which the collision will be considered. (Provide only one name for intra-species collisions.)
     With ``bremsstrahlung``, the electron species must be given first, followed by the target species.
-    Wtih ``inverse_bremsstrahlung``, this is the photon species being absorbed and the electron species they are colliding with, in that order.
     If using ``background_mcc`` or ``background_stopping`` type this should be the name of the
     species for which collisions with a background will be included.
     If using ``pulsed_decay`` type this should be the name of the parent species.
@@ -3612,6 +3611,24 @@ Details about the collision models can be found in the :ref:`theory section <mul
 
     Only for ``bremsstrahlung``. Minimum energy of the photons created.
     This is relative to the electron energy, defaulting to 1.e-4.
+
+.. pp:param:: <collision_name>.photon_species
+    :type: ``strings``
+
+    Only for ``inverse_bremsstrahlung``. The list of photon species to include in the inverse bremsstrahlung collision.
+    If not specified, will include all photon species.
+
+.. pp:param:: <collision_name>.electron_species
+    :type: ``strings``
+
+    Only for ``inverse_bremsstrahlung``. The list of electron species to include in the inverse bremsstrahlung collision.
+    If not specified, will include all electron species (all species with mass equal to the electron mass and/or species type electron).
+
+.. pp:param:: <collision_name>.ion_species
+    :type: ``strings``
+
+    Only for ``inverse_bremsstrahlung``. The list of ion species to include in the inverse bremsstrahlung collision.
+    If not specified, will include all ion species.
 
 .. pp:param:: collisions.correct_energy_momentum
     :type: ``bool``
