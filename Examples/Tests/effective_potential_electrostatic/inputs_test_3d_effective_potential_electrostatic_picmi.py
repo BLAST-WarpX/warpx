@@ -140,6 +140,7 @@ simulation.verbose = 1
 embedded_boundary = picmi.EmbeddedBoundary(
     implicit_function=f"(x**2+y**2+z**2-{R**2})",
     potential=0.0,
+    particle_boundary_condition="Absorbing",
 )
 simulation.embedded_boundary = embedded_boundary
 

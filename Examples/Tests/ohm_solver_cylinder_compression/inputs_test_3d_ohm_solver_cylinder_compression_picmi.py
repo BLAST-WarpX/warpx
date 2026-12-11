@@ -292,7 +292,9 @@ class PlasmaCylinderCompression(object):
         simulation.solver = self.solver
 
         simulation.embedded_boundary = picmi.EmbeddedBoundary(
-            implicit_function="(x**2+y**2-R_w**2)", R_w=self.R_c
+            implicit_function="(x**2+y**2-R_w**2)",
+            R_w=self.R_c,
+            particle_boundary_condition="Absorbing",
         )
 
         # Add field loader callback

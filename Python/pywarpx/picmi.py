@@ -3536,12 +3536,31 @@ class EmbeddedBoundary(
         default=None,
         description="Whether to cover cells with multiple cuts. (If False, this will raise an error if some cells have multiple cuts)",
     )
+    particle_boundary_condition: Literal["Absorbing", "Reflecting", "Thermal"] = Field(
+        description=(
+            "Boundary condition applied to particles reaching the embedded boundary; sets ``boundary.particle_eb``. "
+            "Required: there is no default, so the choice is always explicit. Options: "
+            "'Absorbing': particles are deleted. "
+            "'Reflecting': particles are specularly reflected back into the domain. "
+            "'Thermal': particles are re-emitted from a wall Maxwellian (per-species thermal speed set via the grid's "
+            "``warpx_boundary_u_th``)."
+        ),
+    )
     user_defined_kw: dict = Field(
         default_factory=dict,
         description="Constants referenced in the expressions, collected from otherwise-unrecognized keyword arguments.",
     )
 
     _mangle_dict: dict | None = PrivateAttr(default=None)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _require_particle_boundary_condition(cls, data):
+        if isinstance(data, dict) and data.get("particle_boundary_condition") is None:
+            raise ValueError(
+                "EmbeddedBoundary requires a particle_boundary_condition argument value."
+            )
+        return data
 
     @model_validator(mode="after")
     def _check_geometry(self) -> Self:
@@ -3578,6 +3597,8 @@ class EmbeddedBoundary(
             pywarpx.eb2.stl_reverse_normal = self.stl_reverse_normal
 
         pywarpx.eb2.cover_multiple_cuts = self.cover_multiple_cuts
+
+        pywarpx.boundary.particle_eb = self.particle_boundary_condition
 
         if self.potential is not None:
             expression = pywarpx.my_constants.mangle_expression(

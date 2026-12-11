@@ -50,7 +50,8 @@ solver = picmi.ElectrostaticSolver(
 )
 
 # embedded_boundary = picmi.EmbeddedBoundary(
-#    implicit_function="-max(max(x-12.5e-6,-12.5e-6-x),max(z+6.15e-5,-8.65e-5-z))"
+#    implicit_function="-max(max(x-12.5e-6,-12.5e-6-x),max(z+6.15e-5,-8.65e-5-z))",
+#    particle_boundary_condition="Absorbing",
 # )
 
 ##########################
