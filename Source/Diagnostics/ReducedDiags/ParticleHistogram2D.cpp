@@ -129,11 +129,8 @@ ParticleHistogram2D::ParticleHistogram2D (const std::string& rd_name)
 // end constructor
 
 // function that computes the histogram
-void ParticleHistogram2D::ComputeDiags (int step)
+void ParticleHistogram2D::ComputeDiags (int /*step*/)
 {
-    // Judge if the diags should be done at this step
-    if (!m_intervals.contains(step+1)) { return; }
-
     // resize data array
     Array<int,2> tlo{0,0}; // lower bounds
     Array<int,2> thi{m_bin_num_abs-1, m_bin_num_ord-1}; // inclusive upper bounds
