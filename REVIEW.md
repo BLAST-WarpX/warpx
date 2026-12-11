@@ -33,13 +33,17 @@ A review with no findings is a valid result.
 6. Testing: is there a test for the new feature, and is it cheap enough for CI (see `AGENTS.md`)?
 7. Project conventions in `AGENTS.md`, such as backward compatibility, auto-generated files, and style.
 8. Documentation: are new user-facing parameters or features documented?
-9. Scope: does the pull request include anything unrelated to its stated purpose?
+9. Comments and docstrings: human reviewers rely on them, so new or changed ones must be easy to understand, following the rules in `AGENTS.md`.
+   Check their language, jargon, and level of technical detail, and whether they explain *why* when the code does not make it obvious.
+10. Scope and size: does the pull request do one thing, as `AGENTS.md` asks?
+    If it is large or mixes unrelated changes, suggest how to split it into smaller pull requests that can be reviewed and merged on their own.
 
 ## What Important means here
 
 Report as Important: correctness bugs, wrong physics, data races in parallel loops, code that breaks one of the dimensionalities, missing backward-compatibility guards, and edits to files that `AGENTS.md` says never to modify.
 Updated checksums or dependency versions are expected when the pull request changes results or needs a dependency fix; raise them only if the pull request does not explain them.
-Readability and style issues are nits.
+Comments and docstrings that are wrong, misleading, or hard for a human to follow are Important, not Nits.
+Other readability and style issues are Nits.
 For everything else, use your judgment.
 
 ## Evidence
@@ -57,5 +61,6 @@ For everything else, use your judgment.
 ## Do not report
 
 - Anything CI already enforces, such as compilation without warnings, formatting, linting, and clang-tidy checks.
-- More than three readability comments that are not backed by a written rule; pick the ones that matter most.
+- More than three readability findings that are not backed by a written rule; pick the ones that matter most.
+  This limit does not apply to comments and docstrings.
 - Repeated violations of the same `AGENTS.md` style rule as separate findings: group them into one finding that lists the locations.
