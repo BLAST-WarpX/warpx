@@ -109,9 +109,16 @@ public:
 
         m_shuffling_method = ParticleShufflingMethod::Default;
         pp_collisions.query_enum_sloppy("shuffling_method", m_shuffling_method, "-_");
-        pp_collision_name.query_enum_sloppy("shuffling_method", m_shuffling_method, "-_");
+        const bool explicit_shuffle =
+            pp_collision_name.query_enum_sloppy("shuffling_method", m_shuffling_method, "-_");
 
-        if (m_shuffling_method == ParticleShufflingMethod::Modulus) {
+        if (m_shuffling_method == ParticleShufflingMethod::Hybrid && m_isSameSpecies) {
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!explicit_shuffle,
+                collision_name + ".shuffling_method = Hybrid requires two particle lists; this collision shuffles a single species.");
+            m_shuffling_method = ParticleShufflingMethod::FisherYates;
+        }
+        if (m_shuffling_method == ParticleShufflingMethod::Modulus ||
+            m_shuffling_method == ParticleShufflingMethod::Hybrid) {
             m_modulus_rounds = 5;
             pp_collisions.query("modulus_rounds", m_modulus_rounds);
             pp_collision_name.query("modulus_rounds", m_modulus_rounds);
@@ -1046,6 +1053,11 @@ public:
             if (m_shuffling_method == ParticleShufflingMethod::Modulus) {
                 ModulusShuffle(n_cells, np1, m_modulus_rounds, cell_offsets_1, indices_1);
                 ModulusShuffle(n_cells, np2, m_modulus_rounds, cell_offsets_2, indices_2);
+            } else if (m_shuffling_method == ParticleShufflingMethod::Hybrid) {
+                // Shuffle the shorter list in each cell with Fisher-Yates and the longer
+                // with Modulus. For equal counts, species 1 uses Fisher-Yates.
+                HybridShuffle(n_cells, m_modulus_rounds, cell_offsets_1, indices_1,
+                              cell_offsets_2, indices_2);
             } else if (m_shuffling_method == ParticleShufflingMethod::FisherYates) {
                 // Launch 2*n_cells threads to shuffle both species in parallel.
                 FisherYatesShuffle(n_cells, cell_offsets_1, indices_1,
