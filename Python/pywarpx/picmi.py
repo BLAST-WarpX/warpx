@@ -114,6 +114,10 @@ def warpx_options(picmi_base):
     A field whose WarpX option name is not simply ``warpx_<field name>`` (for example
     ``warpx_potential_lo_x`` maps to the ``potential_xmin`` field) still declares an
     explicit ``Field(alias=...)``, which takes precedence over this generator.
+
+    Annotate an optional field with a fixed set of options as ``Literal["a", "b", None]``
+    instead of ``Literal["a", "b"] | None``. Both accept the same values, but only the
+    former lists ``None`` as an option in the error message for an invalid value.
     """
     standard_options = set(picmi_base.model_fields)
     return lambda name: name if name in standard_options else f"warpx_{name}"
@@ -1550,9 +1554,9 @@ class ElectromagneticSolver(picmistandard.PICMI_ElectromagneticSolver):
         alias_generator=warpx_options(picmistandard.PICMI_ElectromagneticSolver)
     )
 
-    method: Literal["Yee", "CKC", "PSATD", "ECT", "none"] | None = Field(
+    method: Literal["Yee", "CKC", "PSATD", "ECT", "none", None] = Field(
         default=None,
-        description="The advance method used to solve Maxwell's equations. WarpX supports 'Yee', 'CKC', 'PSATD', and 'ECT'; 'none' skips the field solve.",
+        description="The advance method used to solve Maxwell's equations. WarpX supports 'Yee', 'CKC', 'PSATD', and 'ECT'; 'none' skips the field solve. If None (the default), WarpX uses 'Yee'.",
     )
     pml_ncell: int | None = Field(
         default=None, description="The depth of the PML, in number of cells"
@@ -1896,13 +1900,13 @@ class PETScPreconditioner(AssembledMatrixPreconditionerBase):
 
     name: ClassVar[str | None] = "pc_petsc"
 
-    type: Literal["lu", "asm", "hypre"] | None = Field(
+    type: Literal["lu", "asm", "hypre", None] = Field(
         default=None, description='PETSc solver type, one of "lu", "asm", or "hypre"'
     )
     asm_overlap: int | None = Field(
         default=None, description='Parameter for type is "asm"'
     )
-    sub_type: Literal["ilu", "lu"] | None = Field(
+    sub_type: Literal["ilu", "lu", None] = Field(
         default=None,
         description='When type is "asm", one of "ilu" or "lu", default "ilu"',
     )
@@ -2293,7 +2297,7 @@ class HybridPICSolver(
         default=None,
         description="Flag to determine handling of vacuum region (where rho < n_floor*q_e). Setting to True will solve the simplified Generalized Ohm's Law dropping the Hall and pressure terms in the vacuum region. See `Holmstrom (2013) <https://arxiv.org/abs/1301.0272v1>`_. This flag is useful for suppressing vacuum region fluctuations. A large resistivity value must be used when rho <= rho_floor. (default False)",
     )
-    vacuum_seam_switch_mode: Literal["edge", "node", "cell"] | None = Field(
+    vacuum_seam_switch_mode: Literal["edge", "node", "cell", None] = Field(
         default=None,
         description='Sampling of the density that decides the vacuum-seam treatment -- the Holmstrom vacuum branch when holmstrom_vacuum_region is True and the density-floor selection of the guarded Hall term otherwise: "edge" (legacy per-component edge average), "node" (endpoint minimum), or "cell" (adjacent-cell minimum -- one decision for all three E components of an index, removing the per-component half-cell decision offsets at the plasma/vacuum seam). Cartesian only. (default "edge")',
     )
@@ -2476,21 +2480,19 @@ class ElectrostaticSolver(picmistandard.PICMI_ElectrostaticSolver):
         description="Level of verbosity for the labframe electrostatic solver (default 2)",
     )
     # MLMG bottom solver parameters
-    self_fields_bottom_solver: (
-        Literal[
-            "default",
-            "smoother",
-            "bicgstab",
-            "cg",
-            "bicgcg",
-            "cgbicg",
-            "custom",
-            "algmg",
-            "hypre",
-            "petsc",
-        ]
-        | None
-    ) = Field(
+    self_fields_bottom_solver: Literal[
+        "default",
+        "smoother",
+        "bicgstab",
+        "cg",
+        "bicgcg",
+        "cgbicg",
+        "custom",
+        "algmg",
+        "hypre",
+        "petsc",
+        None,
+    ] = Field(
         default=None,
         description="Bottom solver used by the MLMG electrostatic solver. 'hypre' and 'petsc' require an AMReX built with HYPRE / PETSc support. (default 'default')",
     )
@@ -3618,7 +3620,7 @@ class MacroscopicProperty(
     value: float | None = Field(
         default=None, description="Value of sigma, epsilon, or mu if it is a constant"
     )
-    method: Literal["backwardeuler", "laxwendroff"] | None = Field(
+    method: Literal["backwardeuler", "laxwendroff", None] = Field(
         default=None,
         description="The algorithm for updating electric field when algo.em_solver_medium is macroscopic. Available options for name = sigma are: backwardeuler and laxwendroff",
     )
@@ -4891,7 +4893,7 @@ class LabFrameFieldDiagnostic(
     openpmd_backend: str | None = Field(
         default=None, description="Passed to <diagnostic name>.openpmd_backend"
     )
-    openpmd_encoding: Literal["f", "g"] | None = Field(
+    openpmd_encoding: Literal["f", "g", None] = Field(
         default=None,
         description="Only read if ``<diag_name>.format = openpmd``. openPMD file output encoding: 'f' (file based) or 'g' (group based). File based: one file per timestep (slower), group/variable based: one file for all steps (faster)). Default: `'f'`.",
     )
@@ -5005,7 +5007,7 @@ class LabFrameParticleDiagnostic(
     openpmd_backend: str | None = Field(
         default=None, description="Passed to <diagnostic name>.openpmd_backend"
     )
-    openpmd_encoding: Literal["f", "g"] | None = Field(
+    openpmd_encoding: Literal["f", "g", None] = Field(
         default=None,
         description="Only read if ``<diag_name>.format = openpmd``. openPMD file output encoding: 'f' (file based) or 'g' (group based). File based: one file per timestep (slower), group/variable based: one file for all steps (faster)). Default: `'f'`.",
     )
@@ -5292,9 +5294,9 @@ class ReducedDiagnostic(
         default=None,
         description="For diagnostic type 'ParticleHistogram', the minimum value of the bins",
     )
-    normalization: (
-        Literal["unity_particle_weight", "max_to_unity", "area_to_unity"] | None
-    ) = Field(
+    normalization: Literal[
+        "unity_particle_weight", "max_to_unity", "area_to_unity", None
+    ] = Field(
         default=None,
         description="For diagnostic type 'ParticleHistogram', normalization method of the histogram.",
     )
@@ -5350,7 +5352,7 @@ class ReducedDiagnostic(
         default=None,
         description="For diagnostic type 'FieldReduction', the function of the fields to evaluate",
     )
-    reduction_type: Literal["Maximum", "Minimum", "Integral"] | None = Field(
+    reduction_type: Literal["Maximum", "Minimum", "Integral", None] = Field(
         default=None,
         description="For diagnostic type 'FieldReduction', the type of reduction",
     )
@@ -5554,10 +5556,10 @@ class ParticleBoundaryScrapingDiagnostic(
     )
 
     format: str = Field(default="openpmd", description="Diagnostic file format")
-    openpmd_backend: Literal["bp", "h5", "json"] | None = Field(
+    openpmd_backend: Literal["bp", "h5", "json", None] = Field(
         default=None, description="Openpmd backend file format"
     )
-    openpmd_encoding: Literal["v", "f", "g"] | None = Field(
+    openpmd_encoding: Literal["v", "f", "g", None] = Field(
         default=None,
         description="Only read if ``<diag_name>.format = openpmd``. openPMD file output encoding: 'v' (variable based), 'f' (file based) or 'g' (group based). File based: one file per timestep (slower), group/variable based: one file for all steps (faster)). Variable based is an experimental feature with ADIOS2. Default: `'f'`.",
     )
