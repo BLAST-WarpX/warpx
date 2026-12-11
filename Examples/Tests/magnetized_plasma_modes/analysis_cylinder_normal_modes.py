@@ -54,7 +54,11 @@ a_err = a_fit - 1.0
 print(f"mode (m, n) = ({sim.m}, {sim.n}), {n_periods:.2f} mode periods fitted")
 print(f"omega_analytic / Omega_ci   = {sim.omega / sim.w_ci:.4f}")
 print(f"omega_fit / omega_analytic  = {w_fit / sim.omega:.4f}  ({100 * w_err:+.1f}%)")
-print(f"gamma_fit / gamma_analytic  = {g_fit / gamma:.4f}")
+if gamma > 0:
+    print(f"gamma_fit / gamma_analytic  = {g_fit / gamma:.4f}")
+else:
+    # no resistivity (e.g. the Darwin version of the test): no damping expected
+    print(f"amplitude change over run   = {100 * (np.exp(-g_fit * t[-1]) - 1):+.1f}%")
 print(f"starting amplitude          = {a_fit:.4f} of analytic")
 print(f"phase                       = {ph_fit:+.4f} rad")
 resid = np.sqrt(np.mean((s - model(t, *p)) ** 2))
@@ -66,7 +70,8 @@ periods = t * sim.omega / (2.0 * np.pi)
 fig, ax = plt.subplots(figsize=(6, 3), constrained_layout=True)
 ax.plot(periods, s, lw=1.0, label=f"WarpX, (m, n) = ({sim.m}, {sim.n})")
 ax.plot(periods, model(t, *p), ":", lw=1.0, color="tab:orange", label="fit")
-ax.plot(periods, np.exp(-gamma * t), "k--", lw=0.8, label=r"$\exp(-\gamma t)$")
+if gamma > 0:
+    ax.plot(periods, np.exp(-gamma * t), "k--", lw=0.8, label=r"$\exp(-\gamma t)$")
 ax.set_ylim(-1.1, 1.1)
 ax.set_xlabel("mode periods")
 ax.set_ylabel(r"$B_r / B_{r,\mathrm{analytic}}$")

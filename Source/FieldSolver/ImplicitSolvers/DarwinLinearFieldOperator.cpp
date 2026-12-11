@@ -190,6 +190,11 @@ void DarwinLinearFieldOperator::apply ( WarpXSolverVec& a_Ax, const WarpXSolverV
     // guard cells) see valid data.
     m_ops->ApplyPECtoZ(Zscratch, lev, Zscratch[0]->nGrowVect());
 
+    // At an embedded boundary, fill the masked points next to the plasma with
+    // the same image values as at PEC walls (the masked points are not
+    // unknowns: they are zero in Z and in the operator output).
+    m_ops->FillEBImageValues(Zscratch, lev);
+
     // Evaluation of the (single) 4th-order field equation:
     // bilaplacian(Z), discretized directly in a single pass over Z.
     warpx_ptr->get_pointer_fdtd_solver_fp(lev)->ComputeVectorBiLaplacian(
@@ -251,6 +256,12 @@ void DarwinLinearFieldOperator::apply ( WarpXSolverVec& a_Ax, const WarpXSolverV
     // zeroing is performed). Also remove the (roundoff-level) component of
     // the output along the constant null vectors of the operator, so that the
     // Krylov space stays orthogonal to them, as the source is.
+    // Also zero the operator output at the masked points of the embedded
+    // boundary, which are not unknowns. The masked stencils above already give
+    // zero there, except for the grad-div term, which is not masked. This has
+    // to come before the null-vector projection, which sums over the updated
+    // points only.
     m_ops->ApplyPECtoZ(rhs_vec[lev], lev, amrex::IntVect(0));
+    m_ops->ApplyEBtoZ(rhs_vec[lev], lev);
     m_ops->ProjectOutNullConstants(rhs_vec[lev], lev);
 }

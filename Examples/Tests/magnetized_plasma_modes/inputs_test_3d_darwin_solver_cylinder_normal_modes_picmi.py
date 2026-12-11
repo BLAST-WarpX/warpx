@@ -282,7 +282,7 @@ class CylindricalNormalModes(object):
         simulation.evolve_scheme = picmi.SemiImplicitDarwinEvolveScheme(
             graddiv_factor=1.0,
             linear_solver=picmi.GMRESLinearSolver(
-                relative_tolerance=1e-5,
+                relative_tolerance=1e-4,
                 max_iterations=2048,
                 restart_length=512,
                 verbose_int=2,
@@ -300,9 +300,14 @@ class CylindricalNormalModes(object):
         simulation.solver = self.solver
 
         # magnetic field of the eigenmode, on top of the uniform B0 along z
-        # (the Darwin solver computes E itself, so only B is initialized)
-        Br = f"({abs(self.E_theta) * kz / self.omega}*sin({kz}*z)*{J1})"
-        Bt = f"({abs(self.E_r) * kz / self.omega}*cos({kz}*z)*{J1})"
+        # (the Darwin solver computes E itself, so only B is initialized).
+        # The Darwin solver also sets B inside the conductor, where it then
+        # stays constant, so the eigenmode is restricted to the plasma
+        # (r < R_w) and the conductor only holds B0. B_r vanishes at R_w, so
+        # div(B) = 0 across the wall.
+        inside = f"(x**2+y**2<{self.R_w}**2)"
+        Br = f"({abs(self.E_theta) * kz / self.omega}*sin({kz}*z)*{J1}*{inside})"
+        Bt = f"({abs(self.E_r) * kz / self.omega}*cos({kz}*z)*{J1}*{inside})"
 
         init_fields = picmi.AnalyticInitialField(
             Bx_expression=f"({Br}*x-{Bt}*y)/{r_s}",
@@ -310,7 +315,7 @@ class CylindricalNormalModes(object):
             Bz_expression=(
                 f"{self.B0}"
                 f"+{self.nu_m / self.omega * abs(self.E_theta)}"
-                f"*cos({kz}*z)*jn(0,{self.nu_m}*{r_s})"
+                f"*cos({kz}*z)*jn(0,{self.nu_m}*{r_s})*{inside}"
             ),
             warpx_do_initial_div_cleaning=False,
         )
