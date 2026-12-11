@@ -109,7 +109,7 @@ laser_antenna = picmi.LaserAntenna(
 solver = picmi.ElectromagneticSolver(grid=grid, method="Yee", cfl=1.0, divE_cleaning=0)
 
 # Diagnostics
-diag_field_list = ["B", "E", "J", "rho"]
+diag_field_list = ["B", "E", "J", "rho", "T_electrons", "part_per_cell_electrons"]
 field_diag = picmi.FieldDiagnostic(
     name="diag1",
     grid=grid,
