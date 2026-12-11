@@ -62,23 +62,20 @@ First, let's setup your Git environment and GitHub account.
 
 ### Make your own fork
 
-First, fork the WarpX ["mainline" repository on GitHub](https://github.com/BLAST-WarpX/warpx) by pressing the *Fork* button on the top right of the page.
+First, fork the [main WarpX repository on GitHub](https://github.com/BLAST-WarpX/warpx) by pressing the *Fork* button on the top right of the page.
 A fork is a copy of WarpX on GitHub, which is under your full control.
 
 Then, we create local copies, for development:
 
 ```sh
-# Clone the mainline WarpX source code to your local computer.
+# Clone the main WarpX repository to your local computer.
 # You cannot write to this repository, but you can read from it.
 git clone git@github.com:BLAST-WarpX/warpx.git
 cd WarpX
 
-# Rename what we just cloned: call it "mainline"
-git remote rename origin mainline
-
 # Add your own fork. You can get this address on your fork's GitHub page.
 # Here is where you will publish new developments, so that they can be
-# reviewed and integrated into "mainline" later on.
+# reviewed and integrated into the main repository later on.
 # "myGitHubUsername" needs to be replaced with your user name on GitHub.
 git remote add myGitHubUsername git@github.com:myGitHubUsername/WarpX.git
 ```
@@ -101,7 +98,7 @@ Create a branch `branch_name` (the branch name should reflect the piece of code 
 ```sh
 # start from an up-to-date development branch
 git checkout development
-git pull mainline development
+git pull origin development
 
 # create a fresh branch
 git checkout -b branch_name
@@ -158,7 +155,7 @@ git push -u myGitHubUsername branch_name
 If you want to synchronize your branch with the `development` branch (this is useful when the `development` branch is being modified while you are working on `branch_name`), you can use
 
 ```sh
-git pull mainline development
+git pull origin development
 ```
 
 and fix any conflict that may occur.

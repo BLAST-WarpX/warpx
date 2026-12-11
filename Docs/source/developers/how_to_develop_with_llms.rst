@@ -102,9 +102,17 @@ Usage (in Claude Code):
    /code-review          # review the changes on the current branch
    /code-review 1234     # review pull request #1234
 
-``/code-review`` reads ``REVIEW.md`` from the default branch of your ``origin`` remote (``development``), as of your last fetch, not from your working tree.
+``/code-review`` reads ``REVIEW.md`` from the default branch (``development``) of the Git remote named ``origin``, as of your last fetch, not from your working tree.
 Changes to ``REVIEW.md`` therefore take effect only once they are merged into ``development``.
-If ``origin`` points to your fork, keep its ``development`` branch up to date.
+If your ``origin`` remote points to your fork rather than to the main WarpX repository, keep its ``development`` branch up to date.
+
+.. note::
+
+   Earlier versions of our :ref:`contributing guidelines <developers-contributing>` suggested renaming the ``origin`` remote to ``mainline``.
+   If you did, ``/code-review`` finds no ``origin`` remote to read ``REVIEW.md`` from.
+   Rename the remote back with ``git remote rename mainline origin``, and use ``origin`` wherever you used ``mainline`` before.
+
+Above its findings, the review says whether it followed ``REVIEW.md`` and, if not, why.
 
 With another coding agent, give it the instructions in `REVIEW.md <https://github.com/BLAST-WarpX/warpx/blob/development/REVIEW.md>`__ as a review prompt.
 ``REVIEW.md`` changes *what* the review checks and reports, not the format of its output.

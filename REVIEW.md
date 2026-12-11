@@ -19,7 +19,7 @@ Read the source at the commit listed as `commit_amrex` in `dependencies.json`, b
 Below, this commit is called `<pin>`.
 Either of these works (the second does not need a local clone):
 
-- `git -C ../amrex show <pin>:Src/...`, if that clone exists and has the commit (run `git -C ../amrex fetch origin` if it does not).
+- `git -C ../amrex show <pin>:Src/...`, if that clone exists and has the commit (if it does not, fetch from whichever of its remotes points to `AMReX-Codes/amrex`, which may not be called `origin`).
   Only read from that clone: never check out, switch branches, or pull in it, because it may contain the user's own work.
 - `https://raw.githubusercontent.com/AMReX-Codes/amrex/<pin>/Src/...`, which returns any file at that exact commit.
 
