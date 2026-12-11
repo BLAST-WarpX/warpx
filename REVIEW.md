@@ -16,14 +16,8 @@ For large diffs, spend most of your effort on code where bugs matter most (kerne
 
 When a finding depends on how AMReX behaves, check it in the AMReX source code instead of relying on memory.
 Read the source at the commit listed as `commit_amrex` in `dependencies.json`, because CI builds against that AMReX version.
-Below, this commit is called `<pin>`.
-Either of these works (the second does not need a local clone):
-
-- `git -C ../amrex show <pin>:Src/...`, if that clone exists and has the commit (if it does not, fetch from whichever of its remotes points to `AMReX-Codes/amrex`, which may not be called `origin`).
-  Only read from that clone: never check out, switch branches, or pull in it, because it may contain the user's own work.
-- `https://raw.githubusercontent.com/AMReX-Codes/amrex/<pin>/Src/...`, which returns any file at that exact commit.
-
-If you cannot reach the AMReX source at `<pin>`, use the AMReX documentation instead and say in the finding that it is not confirmed in the source.
+You can read it from a local AMReX clone, without changing what is checked out there, or from GitHub at that commit.
+If you cannot reach the AMReX source at that commit, use the AMReX documentation instead and say in the finding that it is not confirmed in the source.
 
 ## What to check
 
