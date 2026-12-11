@@ -257,11 +257,10 @@ void VelocityCoincidenceThinning::operator() (
                         auto cluster_u_mag = std::sqrt(cluster_u_mag2);
 
                         // calculate required velocity magnitude to achieve
-                        // energy conservation
-                        auto v_mag2 = total_energy / total_weight * (
-                            (total_energy / total_weight + 2._prt * mass * c2 )
-                            / (mass * mass * c2)
-                        );
+                        // energy conservation: u^2 = K*(K/c^2 + 2), with K = E/m. Written
+                        // without m^2, which easily underflows to 0 in single precision.
+                        auto const K = total_energy / total_weight / mass;
+                        auto v_mag2 = K * (K / c2 + 2._prt);
                         auto v_perp = (v_mag2 > cluster_u_mag2) ? std::sqrt(v_mag2 - cluster_u_mag2) : 0_prt;
 
                         // choose random angle for new velocity vector
