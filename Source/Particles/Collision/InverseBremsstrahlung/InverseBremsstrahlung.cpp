@@ -33,22 +33,23 @@ InverseBremsstrahlung::InverseBremsstrahlung (std::string const& collision_name,
     const amrex::ParmParse pp_collisions("collisions");
     const amrex::ParmParse pp_collision_name(collision_name);
 
-    bool const photons_specified = pp_collision_name.queryarr("species", m_photon_names);
-    bool const electrons_specified = pp_collision_name.queryarr("species", m_electron_names);
-    bool const ions_specified = pp_collision_name.queryarr("species", m_ion_names);
+    bool const photons_specified = pp_collision_name.queryarr("photon_species", m_photon_names);
+    bool const electrons_specified = pp_collision_name.queryarr("electron_species", m_electron_names);
+    bool const ions_specified = pp_collision_name.queryarr("ion_species", m_ion_names);
 
-    for (auto const & species : *mypc) {
-        if (species->AmIA<PhysicalSpecies::photon>()) {
+    for (auto const & species_name : mypc->GetSpeciesNames()) {
+        auto& species = mypc->GetParticleContainerFromName(species_name);
+        if (species.AmIA<PhysicalSpecies::photon>()) {
             if (!photons_specified) {
-                m_photon_names.push_back(species->getName());
+                m_photon_names.push_back(species_name);
             }
-        } else if (species->AmIA<PhysicalSpecies::electron>() or species->getMass() == PhysConst::m_e) {
+        } else if (species.AmIA<PhysicalSpecies::electron>() or species.getMass() == PhysConst::m_e) {
             if (!electrons_specified) {
-                m_electron_names.push_back(species->getName());
+                m_electron_names.push_back(species_name);
             }
-        } else if (species->getCharge() != 0.) {
+        } else if (species.getCharge() != 0.) {
             if (!ions_specified) {
-                m_ion_names.push_back(species->getName());
+                m_ion_names.push_back(species_name);
             }
         }
     }
@@ -250,10 +251,10 @@ void InverseBremsstrahlung::handlePhotonAbsorption (
                     // update total energy and momentum lost
                     // note that the photon upx, y, z is scaled by m_e
                     auto constexpr m_e_prt = static_cast<amrex::ParticleReal>(PhysConst::m_e);
-                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,0), global_dw*Ephoton_J);
-                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,1), global_dw*upx*m_e_prt);
-                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,2), global_dw*upy*m_e_prt);
-                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,3), global_dw*upz*m_e_prt);
+                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,0), (amrex::Real)(global_dw*Ephoton_J));
+                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,1), (amrex::Real)(global_dw*upx*m_e_prt));
+                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,2), (amrex::Real)(global_dw*upy*m_e_prt));
+                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,3), (amrex::Real)(global_dw*upz*m_e_prt));
 
                 } else {
 
@@ -357,6 +358,7 @@ void InverseBremsstrahlung::distributeMomentumToIons (int lev, WarpXParticleCont
             {
                 const int i_cell = bins_ions_ptr[ii];
                 const amrex::IntVect global_index = tilebox.atOffset(i_cell);
+                if (global_nuei(global_index) == 0.) { return; }
 
                 amrex::ParticleReal const KE_before = Algorithms::KineticEnergy(ux_ions[ii],
                                                                                 uy_ions[ii],
@@ -376,7 +378,7 @@ void InverseBremsstrahlung::distributeMomentumToIons (int lev, WarpXParticleCont
 
                 // Update the energy in the cell by subracting off the energy added to the electrons
                 amrex::ParticleReal const KE_change = KE_after - KE_before;
-                amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,0), -w_ions[ii]*KE_change);
+                amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,0), (amrex::Real)(-w_ions[ii]*KE_change));
 
             });
 

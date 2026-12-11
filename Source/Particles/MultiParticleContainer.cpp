@@ -735,9 +735,7 @@ MultiParticleContainer::GenerateGlobalPlasmaFrequency ()
 {
     WarpX & warpx = WarpX::GetInstance();
 
-    int const finest_level = allcontainers[0]->finestLevel();
-
-    for (int lev = 0; lev <= finest_level; ++lev) {
+    for (int lev = 0; lev <= warpx.finest_level(); ++lev) {
 
         if (!warpx.m_fields.has(warpx::fields::FieldType::global_plasma_frequency, lev)) {
             amrex::BoxArray const & ba = warpx.boxArray(lev);
@@ -769,13 +767,7 @@ MultiParticleContainer::GenerateGlobalDebyeLength ()
 {
     WarpX & warpx = WarpX::GetInstance();
 
-    if (allcontainers.empty()){ return; }
-
-    // Is there a nicer way to get the number of levels?
-    // This grabs it from the first species.
-    int const finest_level = allcontainers[0]->finestLevel();
-
-    for (int lev = 0 ; lev <= finest_level ; lev++) {
+    for (int lev = 0 ; lev <= warpx.finest_level() ; lev++) {
 
         if (!warpx.m_fields.has(FieldType::global_debye_length, lev)) {
             amrex::BoxArray const & ba = warpx.boxArray(lev);
