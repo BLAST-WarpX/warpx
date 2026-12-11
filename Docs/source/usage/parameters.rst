@@ -4672,7 +4672,9 @@ Additional parameters
     but not neccesarily on NVIDIA hardware such as the A100. This feature is only available
     for CUDA and HIP, and is only recommended for 3D or 2D. It supports the ``direct``,
     ``esirkepov``, ``villasenor`` and ``vay`` values of :pp:param:`algo.current_deposition` with the
-    explicit particle push, and cannot be used with more than one azimuthal mode in RZ.
+    explicit particle push, and the ``direct``, ``esirkepov`` and ``villasenor`` values with the
+    implicit particle push (it does not apply to the deposition of the mass matrices). It cannot be
+    used with more than one azimuthal mode in RZ.
 
 .. pp:param:: warpx.shared_tilesize
     :type: list of ``int``
