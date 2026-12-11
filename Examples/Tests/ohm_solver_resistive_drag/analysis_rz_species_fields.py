@@ -13,18 +13,21 @@ v_drift = u_drift / np.sqrt(1.0 + (u_drift / c) ** 2)
 ts = OpenPMDTimeSeries("diags/field_diags")
 iteration = ts.iterations[-1]
 
-rho_species, _ = ts.get_field(field="rho_ions", iteration=iteration)
-rho_species_sum, _ = ts.get_field(
-    field="hybrid_rho_species_sum_fp", iteration=iteration
-)
 
-# openPMD arrays are (z, r). The outer radial boundary is excluded because the
-# internal coupling field and a diagnostic-time particle deposit apply their
-# boundary fills at different points. Everywhere else they represent the same
-# physical species charge density.
-rho_species = rho_species[:, :-1]
-rho_species_sum = rho_species_sum[:, :-1]
+# openPMD-viewer returns RZ fields on the full plane, -r_max..r_max.
+def get_field_r_positive(**kwargs):
+    """Return the field on the r > 0 half-plane, as a (z, r) array whose
+    column 0 is the cell next to the axis."""
+    field, info = ts.get_field(iteration=iteration, **kwargs)
+    return field[:, info.r > 0]
 
+
+rho_species = get_field_r_positive(field="rho_ions")
+rho_species_sum = get_field_r_positive(field="hybrid_rho_species_sum_fp")
+
+# Arrays are (z, r), from the axis outward. The internal coupling field and the
+# diagnostic-time particle deposit represent the same physical species charge
+# density in every cell, the axis and the outer wall included.
 scale = np.maximum(np.abs(rho_species), np.finfo(float).tiny)
 relative_error = np.abs(rho_species_sum - rho_species) / scale
 
@@ -45,39 +48,33 @@ assert axis_error < 1.0e-8
 # is finite and, with a single charged species, must equal the total current
 # density deposited by the plasma. This checks the RZ inverse-volume scaling
 # of J_s: a missing or doubled scaling would be an O(1) error at every
-# radius. Off the axis the two fields must agree to round-off. The on-axis
-# cells are excluded here because they deliberately differ: the total j uses
-# the standard (Verboncoeur) on-axis volume factor of the field solve, while
-# J_s shares the rho_s deposit convention so that the reconstructed bulk
-# velocity V_s = J_s / rho_s (consumed by the resistive drag and the
-# electron-energy sources) is exact on the axis -- which is asserted next.
-jz, _ = ts.get_field(field="j", coord="z", iteration=iteration)
-jz_species, _ = ts.get_field(field="current_fp_ions[dir=z]", iteration=iteration)
+# radius. The two fields must agree to round-off in every cell, the axis and
+# the outer wall included.
+jz = get_field_r_positive(field="j", coord="z")
+jz_species = get_field_r_positive(field="current_fp_ions[dir=z]")
 
-jz_off = jz[:, 1:-1]
-jz_species_off = jz_species[:, 1:-1]
-
-scale = np.maximum(np.abs(jz_off), np.finfo(float).tiny)
-relative_error_j = np.abs(jz_species_off - jz_off) / scale
+scale = np.maximum(np.abs(jz), np.finfo(float).tiny)
+relative_error_j = np.abs(jz_species - jz) / scale
 
 median_error_j = np.median(relative_error_j)
 max_error_j = np.max(relative_error_j)
+axis_error_j = np.max(relative_error_j[:, 0])
 
 print("RZ per-species current-density analysis")
 print(f"  median relative error = {median_error_j:.4e}")
 print(f"  maximum relative error = {max_error_j:.4e}")
+print(f"  axis relative error = {axis_error_j:.4e}")
 
 assert median_error_j < 1.0e-10
 assert max_error_j < 1.0e-8
+assert axis_error_j < 1.0e-8
 
-# On-axis (and everywhere else): J_s and rho_s must share the same volume
-# scaling, i.e. the bulk velocity J_s / rho_s of the uniformly drifting ions
-# must equal the drift everywhere, including the axis cells. An inconsistent
-# axis factor in either deposit would break this by O(1).
-rho_species_full, _ = ts.get_field(
-    field="hybrid_rho_species_sum_fp", iteration=iteration
-)
-vz = jz_species[:, :-1] / rho_species_full[:, :-1]
+# J_s and rho_s must share the same volume scaling, i.e. the bulk velocity
+# V_s = J_s / rho_s of the uniformly drifting ions (consumed by the resistive
+# drag and the electron-energy sources) must equal the drift everywhere,
+# including the axis cells. An inconsistent axis factor in either deposit
+# would break this by O(1).
+vz = jz_species / rho_species_sum
 relative_error_v = np.abs(vz - v_drift) / v_drift
 
 median_error_v = np.median(relative_error_v)
