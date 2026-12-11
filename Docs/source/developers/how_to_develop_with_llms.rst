@@ -107,7 +107,8 @@ Changes to ``REVIEW.md`` therefore take effect only once they are merged into ``
 If ``origin`` points to your fork, keep its ``development`` branch up to date.
 
 To adapt the review instructions as a prompt for other assistants, see `REVIEW.md <https://github.com/BLAST-WarpX/warpx/blob/development/REVIEW.md>`__.
-``REVIEW.md`` changes *what* the review finds and reports, not the format of the review, so keep general project instructions in ``AGENTS.md``.
+``REVIEW.md`` changes *what* the review checks and reports, not the format of its output.
+Keep it short and specific to reviews, and put general project instructions in ``AGENTS.md``.
 
 
 Documentation Context via MCP Servers

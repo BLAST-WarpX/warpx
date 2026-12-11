@@ -6,9 +6,8 @@ The review is a first pass; the author or reviewer still needs to review the cod
 ## Do not build or run the code
 
 Only read the code. CI builds and tests it once the pull request is open.
-Reading commands such as `git` and fetching source files are allowed.
-Do not configure, build, install, or run project code, and do not run tests, analysis scripts, examples, benchmarks, linters, or timing commands.
-In particular, do not use `cmake`, a compiler, `pip install`, `ctest`, or `pytest`, and do not use an existing build.
+Do not configure, build, install, or run WarpX, and do not run its tests, examples, or analysis scripts, even from an existing build.
+Reading commands such as `git`, fetching source files, and short standalone scripts that do not use WarpX (e.g., to check a formula or an index range) are fine.
 Judge test coverage, portability, and likely run time by reading the source.
 This rule takes precedence over the `Build Commands` and `Testing` sections of `AGENTS.md` during a review.
 
@@ -42,14 +41,16 @@ A review with no findings is a valid result.
    Point out misuse that still compiles, e.g., wrong ghost-cell or index-type conventions.
 6. Testing: is there a test for the new feature?
    Judging from the source alone, do the test's problem size and expected cost look small enough for a 2-core CI runner?
-7. Project conventions in `AGENTS.md`: backward compatibility for renamed or removed input parameters, manual edits to auto-generated files, and C++/Python style (including reformatting of unrelated code).
+7. Project conventions in `AGENTS.md`: backward compatibility for renamed or removed input parameters, edits to auto-generated files, and C++ style (including reformatting of unrelated code).
 8. Documentation: are new user-facing parameters or features documented?
 9. Scope: does the pull request include anything unrelated to its stated purpose?
 
 ## What Important means here
 
-Report as Important: correctness bugs, wrong physics, data races from `amrex::ParallelFor`, code that breaks one of the dimensionalities, missing backward-compatibility guards, and manual edits to auto-generated files.
-Design and maintainability issues come next; readability and style issues are Nits.
+Report as Important: correctness bugs, wrong physics, data races from `amrex::ParallelFor`, code that breaks one of the dimensionalities, missing backward-compatibility guards, and edits to `.pyi` stub files.
+Changes to checksum files in `Regression/Checksum/benchmarks_json/` or to `dependencies.json` are expected when the pull request changes results or needs a dependency fix; raise them only if the pull request does not explain them.
+Readability and style issues are nits.
+For everything else, use your judgment.
 
 ## Evidence
 
@@ -65,6 +66,7 @@ Design and maintainability issues come next; readability and style issues are Ni
 
 ## Do not report
 
-- Whether the code compiles against the AMReX `<pin>`: CI checks that with `-Werror`.
+- Anything CI already enforces: Python formatting and linting (Ruff), whitespace, tabs, and JSON/YAML syntax (pre-commit), and clang-tidy warnings.
+- Speculation about whether the code compiles against the AMReX `<pin>`: CI checks that with `-Werror`.
 - More than three readability comments that are not backed by a written rule; pick the ones that matter most.
-  Report every violation of a style rule in `AGENTS.md`, but group repeated violations of the same rule into one finding that lists every location.
+- Repeated violations of the same `AGENTS.md` style rule as separate findings: group them into one finding that lists the locations.
