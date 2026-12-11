@@ -7,12 +7,11 @@
 
 #include "DielectricMaterials.H"
 
+#include "EmbeddedBoundary/ParserIF.H"
 #include "Fields.H"
 #include "Utils/Parser/ParserUtils.H"
 #include "Utils/TextMsg.H"
 #include "WarpX.H"
-
-#include <ablastr/utils/Communication.H>
 
 #include <AMReX_Array4.H>
 #include <AMReX_Box.H>
@@ -21,7 +20,6 @@
 #include <AMReX_Gpu.H>
 #include <AMReX_GpuControl.H>
 #include <AMReX_GpuQualifiers.H>
-#include <AMReX_iMultiFab.H>
 #include <AMReX_MFIter.H>
 #include <AMReX_MFParallelFor.H>
 #include <AMReX_MultiFab.H>
@@ -48,43 +46,6 @@
 
 using namespace amrex::literals;
 
-#ifdef AMREX_USE_EB
-namespace
-{
-    class DielectricParserIF
-        : public amrex::GPUable
-    {
-    public:
-        explicit
-        DielectricParserIF (amrex::ParserExecutor<3> const& parser)
-            : m_parser(parser)
-        {}
-
-        AMREX_GPU_HOST_DEVICE
-        amrex::Real operator() (AMREX_D_DECL(amrex::Real x, amrex::Real y,
-                                             amrex::Real z)) const noexcept
-        {
-#if defined(WARPX_DIM_XZ) || defined(WARPX_DIM_RZ)
-            return m_parser(x, 0.0_rt, y);
-#elif defined(WARPX_DIM_1D_Z)
-            amrex::ignore_unused(x, y);
-            return m_parser(0.0_rt, 0.0_rt, z);
-#else
-            return m_parser(x, y, z);
-#endif
-        }
-
-        amrex::Real operator() (amrex::RealArray const& p) const noexcept
-        {
-            return this->operator()(AMREX_D_DECL(p[0], p[1], p[2]));
-        }
-
-    private:
-        amrex::ParserExecutor<3> m_parser;
-    };
-}
-#endif
-
 namespace
 {
     void
@@ -108,9 +69,9 @@ namespace
     }
 
     void
-    MergeSignedDistanceAndMaskOnGrid (
+    MergeSignedDistanceAndMask (
         amrex::MultiFab& sdf,
-        amrex::iMultiFab& material_id,
+        amrex::MultiFab& material_id,
         amrex::MultiFab const& object_sdf,
         int const object_id)
     {
@@ -123,7 +84,7 @@ namespace
             amrex::Box const& bx = mfi.growntilebox();
             amrex::Array4<amrex::Real> const& s = sdf.array(mfi);
             amrex::Array4<amrex::Real const> const& os = object_sdf.const_array(mfi);
-            amrex::Array4<int> const& m = material_id.array(mfi);
+            amrex::Array4<amrex::Real> const& m = material_id.array(mfi);
 
             amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
             {
@@ -134,7 +95,7 @@ namespace
                     s(i, j, k) = amrex::min(s(i, j, k), d);
                 }
                 if (d <= 0.0_rt) {
-                    m(i, j, k) = object_id;
+                    m(i, j, k) = static_cast<amrex::Real>(object_id);
                 }
             });
         }
@@ -206,22 +167,9 @@ namespace
 
 }
 
-DielectricMaterials::DielectricMaterials (int nlevs_max)
-    : m_material_id(nlevs_max)
-{}
-
 void
 DielectricMaterials::ReadParameters ()
 {
-    amrex::ParmParse const pp_warpx("warpx");
-    std::string old_epsilon_function;
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        !pp_warpx.query("epsilon_function(x,y,z)", old_epsilon_function),
-        "warpx.epsilon_function(x,y,z) has been replaced by the dielectric "
-        "material interface. Use dielectrics.names and "
-        "<dielectric_name>.permittivity or "
-        "<dielectric_name>.permittivity_function(x,y,z).");
-
     amrex::ParmParse const pp_dielectrics("dielectrics");
     std::vector<std::string> names;
     pp_dielectrics.queryarr("names", names);
@@ -353,44 +301,8 @@ DielectricMaterials::AllocLevelData (
     amrex::BoxArray const nodal_ba = amrex::convert(ba, amrex::IntVect::TheNodeVector());
     warpx.GetMultiFabRegister().alloc_init(
         FieldType::dielectric_signed_distance, lev, nodal_ba, dm, 1, ng_sdf, 0.0_rt);
-
-    warpx.AllocInitMultiFab(
-        m_material_id[lev], nodal_ba, dm, 1, ng_sdf, lev, "dielectric_material_id", 0);
-}
-
-void
-DielectricMaterials::RemakeLevelData (
-    WarpX& warpx,
-    int const lev,
-    amrex::BoxArray const& ba,
-    amrex::DistributionMapping const& dm)
-{
-    if (!hasDielectrics()) { return; }
-
-    // Move the existing material mask to the new distribution mapping. The epsilon and
-    // signed-distance fields are redistributed by the MultiFab register, so the geometry
-    // does not need to be rebuilt.
-    auto const& old_material_id = m_material_id[lev];
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        old_material_id != nullptr && old_material_id->boxArray() ==
-            amrex::convert(ba, amrex::IntVect::TheNodeVector()),
-        "Dielectric materials only support remaking a level with the same BoxArray.");
-
-    amrex::IntVect const ng_sdf = old_material_id->nGrowVect();
-    std::unique_ptr<amrex::iMultiFab> new_material_id;
-    warpx.AllocInitMultiFab(
-        new_material_id, old_material_id->boxArray(), dm, 1, ng_sdf, lev,
-        "dielectric_material_id", 0);
-    new_material_id->Redistribute(*old_material_id, 0, 0, 1, ng_sdf);
-    m_material_id[lev] = std::move(new_material_id);
-}
-
-void
-DielectricMaterials::ClearLevel (int const lev)
-{
-    if (lev < static_cast<int>(m_material_id.size())) {
-        m_material_id[lev].reset();
-    }
+    warpx.GetMultiFabRegister().alloc_init(
+        FieldType::dielectric_mask, lev, nodal_ba, dm, 1, ng_sdf, 0.0_rt);
 }
 
 void
@@ -398,69 +310,42 @@ DielectricMaterials::InitData (WarpX& warpx)
 {
     if (!hasDielectrics()) { return; }
 
-    for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
-        InitLevelData(warpx, lev);
-    }
-}
-
-void
-DielectricMaterials::InitLevelData (WarpX& warpx, int const lev)
-{
-    if (!hasDielectrics()) { return; }
-
     using warpx::fields::FieldType;
-
     auto& fields = warpx.GetMultiFabRegister();
-    auto* sdf = fields.get(FieldType::dielectric_signed_distance, lev);
-    auto* epsilon = fields.get(FieldType::dielectric_epsilon, lev);
-    auto* material_id = m_material_id[lev].get();
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        material_id != nullptr,
-        "Dielectric material mask was not allocated before initialization.");
 
-    FillLevelFields(*sdf, *material_id, *epsilon, warpx.Geom(lev));
-}
+    for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
+        auto& sdf = *fields.get(FieldType::dielectric_signed_distance, lev);
+        auto& material_id = *fields.get(FieldType::dielectric_mask, lev);
+        auto& epsilon = *fields.get(FieldType::dielectric_epsilon, lev);
+        amrex::Geometry const& geom = warpx.Geom(lev);
 
-amrex::iMultiFab const*
-DielectricMaterials::MaterialID (int const lev) const
-{
-    if (lev >= static_cast<int>(m_material_id.size())) { return nullptr; }
-    return m_material_id[lev].get();
-}
+        sdf.setVal(0.0_rt);
+        material_id.setVal(0.0_rt);
+        epsilon.setVal(1.0_rt);
 
-void
-DielectricMaterials::FillLevelFields (
-    amrex::MultiFab& sdf,
-    amrex::iMultiFab& material_id,
-    amrex::MultiFab& epsilon,
-    amrex::Geometry const& geom) const
-{
-    sdf.setVal(0.0_rt);
-    material_id.setVal(0);
-    epsilon.setVal(1.0_rt);
+        int object_id = 1;
+        for (auto const& material : m_materials) {
+            amrex::MultiFab object_sdf(
+                sdf.boxArray(), sdf.DistributionMap(), 1, sdf.nGrowVect());
 
-    int object_id = 1;
-    for (auto const& material : m_materials) {
-        amrex::MultiFab object_sdf(
-            sdf.boxArray(), sdf.DistributionMap(), 1, sdf.nGrowVect());
+            if (material.shape_type == ShapeType::ImplicitFunction) {
+                FillParserSignedDistance(object_sdf, material, geom);
+            } else {
+                FillSTLSignedDistance(object_sdf, material, geom);
+            }
 
-        if (material.shape_type == ShapeType::ImplicitFunction) {
-            FillParserSignedDistance(object_sdf, material, geom);
-        } else {
-            FillSTLSignedDistance(object_sdf, material, geom);
+            MergeSignedDistanceAndMask(sdf, material_id, object_sdf, object_id);
+            // Derive epsilon from the same object signed distance as the mask, so that the
+            // geometry is built only once per material and the mask and epsilon agree.
+            SetMaterialPermittivity(epsilon, object_sdf, material, geom);
+            amrex::Gpu::streamSynchronize();
+            ++object_id;
         }
 
-        MergeSignedDistanceAndMask(sdf, material_id, object_sdf, object_id);
-        // Derive epsilon from the same object signed distance as the mask, so that the
-        // geometry is built only once per material and the mask and epsilon agree.
-        SetMaterialPermittivity(epsilon, object_sdf, material, geom);
-        amrex::Gpu::streamSynchronize();
-        ++object_id;
+        sdf.FillBoundary(geom.periodicity());
+        material_id.FillBoundary(geom.periodicity());
+        epsilon.FillBoundary(geom.periodicity());
     }
-
-    sdf.FillBoundary(geom.periodicity());
-    ablastr::utils::communication::FillBoundary(material_id, geom.periodicity());
-    epsilon.FillBoundary(geom.periodicity());
 }
 
 void
@@ -471,7 +356,7 @@ DielectricMaterials::FillParserSignedDistance (
 {
 #if defined(AMREX_USE_EB)
     auto parser = utils::parser::makeParser(material.implicit_function, {"x", "y", "z"});
-    DielectricParserIF const parser_if(parser.compile<3>());
+    ParserIF const parser_if(parser.compile<3>());
     auto gshop = amrex::EB2::makeShop(parser_if, parser);
 
     // getBoxType samples the implicit function at the nodes of the box
@@ -520,16 +405,6 @@ DielectricMaterials::FillSTLSignedDistance (
     amrex::ignore_unused(object_sdf, material, geom);
     WARPX_ABORT_WITH_MESSAGE("STL dielectric signed-distance generation requires 3D EB support.");
 #endif
-}
-
-void
-DielectricMaterials::MergeSignedDistanceAndMask (
-    amrex::MultiFab& sdf,
-    amrex::iMultiFab& material_id,
-    amrex::MultiFab const& object_sdf,
-    int const object_id) const
-{
-    MergeSignedDistanceAndMaskOnGrid(sdf, material_id, object_sdf, object_id);
 }
 
 void

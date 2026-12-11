@@ -456,7 +456,7 @@ WarpX::WarpX ()
 
     m_field_factory.resize(nlevs_max);
 
-    m_dielectric_materials = std::make_unique<DielectricMaterials>(nlevs_max);
+    m_dielectric_materials = std::make_unique<DielectricMaterials>();
     m_dielectric_materials->ReadParameters();
 
     if (m_em_solver_medium == MediumForEM::Macroscopic) {
@@ -2082,12 +2082,6 @@ WarpX::BackwardCompatibility ()
     );
 
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        !pp_warpx.query("epsilon_function(x,y,z)", backward_str),
-        "warpx.epsilon_function(x,y,z) has been replaced by the dielectric "
-        "material interface. Use dielectrics.names and the per-material "
-        "permittivity inputs.");
-
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
         !pp_warpx.query("plot_finepatch", backward_int),
         "warpx.plot_finepatch is not supported anymore. "
         "Please use the new syntax for diagnostics, see documentation."
@@ -2377,9 +2371,6 @@ void
 WarpX::ClearLevel (int lev)
 {
     m_fields.clear_level(lev);
-    if (m_dielectric_materials) {
-        m_dielectric_materials->ClearLevel(lev);
-    }
 
     for (int i = 0; i < 3; ++i) {
         Efield_dotMask [lev][i].reset();

@@ -236,7 +236,7 @@ ElectrostaticSolver::computePhi (
 #endif
 
     bool const is_solver_igf_on_lev0 =
-    WarpX::poisson_solver_id == PoissonSolverAlgo::IntegratedGreenFunction;
+        WarpX::poisson_solver_id == PoissonSolverAlgo::IntegratedGreenFunction;
 
     ablastr::fields::computePhi(
         sorted_rho,

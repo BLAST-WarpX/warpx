@@ -314,11 +314,13 @@ computePhi (
         // Use the Multigrid (MLMG) solver if selected or on refined patches
         // but first scale rho appropriately
         rho[lev]->mult(-1._rt / ablastr::constant::SI::epsilon_0);
+
 #ifdef WARPX_DIM_RZ
         constexpr bool is_rz = true;
 #else
         constexpr bool is_rz = false;
 #endif
+
         if (!eb_enabled && !is_rz && !has_dielectric) {
             // Determine whether to use semi-coarsening
             int max_semicoarsening_level = 0;
@@ -337,6 +339,7 @@ computePhi (
                 info.setSemicoarseningDirection(semicoarsening_direction);
             }
         }
+
         std::unique_ptr<amrex::MLNodeLinOp> linop;
         if (eb_enabled || is_rz || has_dielectric) {
             // In the presence of EB or RZ: the solver assumes that the beam is

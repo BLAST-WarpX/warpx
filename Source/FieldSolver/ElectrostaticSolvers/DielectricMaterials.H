@@ -11,11 +11,9 @@
 #include <AMReX_Array.H>
 #include <AMReX_BaseFwd.H>
 #include <AMReX_IntVect.H>
-#include <AMReX_iMultiFab.H>
 #include <AMReX_REAL.H>
 #include <AMReX_Vector.H>
 
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -30,8 +28,6 @@ class WarpX;
 class DielectricMaterials
 {
 public:
-    explicit DielectricMaterials (int nlevs_max);
-
     void ReadParameters ();
 
     [[nodiscard]] bool hasDielectrics () const noexcept { return !m_materials.empty(); }
@@ -42,18 +38,7 @@ public:
         amrex::BoxArray const& ba,
         amrex::DistributionMapping const& dm);
 
-    void RemakeLevelData (
-        WarpX& warpx,
-        int lev,
-        amrex::BoxArray const& ba,
-        amrex::DistributionMapping const& dm);
-
-    void ClearLevel (int lev);
-
     void InitData (WarpX& warpx);
-    void InitLevelData (WarpX& warpx, int lev);
-
-    [[nodiscard]] amrex::iMultiFab const* MaterialID (int lev) const;
 
 private:
     enum class ShapeType
@@ -88,12 +73,6 @@ private:
 
     void ReadMaterial (std::string const& name, int default_stl_use_bvh);
 
-    void FillLevelFields (
-        amrex::MultiFab& sdf,
-        amrex::iMultiFab& material_id,
-        amrex::MultiFab& epsilon,
-        amrex::Geometry const& geom) const;
-
     void SetMaterialPermittivity (
         amrex::MultiFab& epsilon,
         amrex::MultiFab const& object_sdf,
@@ -110,14 +89,7 @@ private:
         Material const& material,
         amrex::Geometry const& geom) const;
 
-    void MergeSignedDistanceAndMask (
-        amrex::MultiFab& sdf,
-        amrex::iMultiFab& material_id,
-        amrex::MultiFab const& object_sdf,
-        int object_id) const;
-
     std::vector<Material> m_materials;
-    amrex::Vector<std::unique_ptr<amrex::iMultiFab> > m_material_id;
 };
 
 #endif // WARPX_DIELECTRICMATERIALS_H_

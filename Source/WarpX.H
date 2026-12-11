@@ -1103,8 +1103,6 @@ public:
     // Field container
     ablastr::fields::MultiFabRegister m_fields;
     ablastr::fields::MultiFabRegister& GetMultiFabRegister() {return m_fields;}
-    [[nodiscard]] DielectricMaterials& GetDielectricMaterials () {return *m_dielectric_materials;}
-    [[nodiscard]] DielectricMaterials const& GetDielectricMaterials () const {return *m_dielectric_materials;}
     [[nodiscard]] bool HasDielectricMaterials () const;
 
     //! Use this function to override the Level 0 grids made by AMReX.
