@@ -24,17 +24,6 @@ In particular, do not use `cmake`, a compiler, `pip install`, `ctest`, or `pytes
 Judge test coverage, portability, and likely run time by reading the source.
 This rule takes precedence over the `Build Commands` and `Testing` sections of `AGENTS.md` during this review.
 
-Steps:
-
-1. Read `AGENTS.md` for the project conventions (style, portability, dimensionality, backward compatibility).
-2. Run `git remote -v` and find the remote that points to github.com/BLAST-WarpX/warpx.
-   The WarpX contributing guide calls it `mainline`, but it may also be called `origin` or `upstream`.
-   Below, it is called `<upstream>`.
-3. Run `git fetch <upstream> development`, then `git diff <upstream>/development...HEAD` to see the changes.
-4. Read the branch's commit messages (`git log <upstream>/development..HEAD`) to learn what the changes are meant to do.
-5. Use the diff to find the changes, then read the full changed files around each hunk before judging them.
-   The three lines of context in a diff are rarely enough to tell whether the code is correct.
-6. Check that the changes solve problems the same way the rest of the codebase solves similar problems.
 
 For large diffs, spend most of your effort on code where bugs matter most (kernels, solvers, particle and field updates), and less on documentation and examples.
 
