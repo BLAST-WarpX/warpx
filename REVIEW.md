@@ -9,7 +9,6 @@ Do not configure, build, install, or run WarpX, and do not run its tests, exampl
 Reading commands such as `git`, fetching source files, and short standalone scripts that do not use WarpX (e.g., to check a formula or an index range) are fine.
 Judge test coverage, portability, and likely run time by reading the source.
 This rule takes precedence over the `Build Commands` and `Testing` sections of `AGENTS.md` during a review.
-
 For large diffs, spend most of your effort on code where bugs matter most (kernels, solvers, particle and field updates), and less on documentation and examples.
 
 ## Check AMReX behavior in the AMReX source
