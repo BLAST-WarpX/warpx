@@ -85,6 +85,39 @@ The skill will:
 To add new skills, create a directory under ``.claude/skills/<skill-name>/`` containing a ``SKILL.md`` file that describes the step-by-step procedure.
 
 
+Code Review / REVIEW.md
+-----------------------
+
+The repository includes a ``REVIEW.md`` file at its root with instructions specific to code review.
+Claude Code's built-in ``/code-review`` command follows these instructions, together with ``CLAUDE.md``.
+
+Use it on your own branch to catch issues before requesting a review from other WarpX developers, or on someone else's pull request to prepare your review of it.
+In either case, it is a first pass and does not replace your own critical review.
+For best results, run it in a fresh session, not the one that wrote the code.
+
+Usage (in Claude Code):
+
+.. code-block:: text
+
+   /code-review          # review the changes on the current branch
+   /code-review 1234     # review pull request #1234
+
+``/code-review`` reads ``REVIEW.md`` from the default branch (``development``) of the Git remote named ``origin``, as of your last fetch, not from your working tree.
+Changes to ``REVIEW.md`` therefore take effect only once they are merged into ``development``.
+
+.. note::
+
+   Earlier versions of our :ref:`contributing guidelines <developers-contributing>` suggested renaming the ``origin`` remote to ``mainline``.
+   If you did, ``/code-review`` finds no ``origin`` remote to read ``REVIEW.md`` from.
+   Rename the remote back with ``git remote rename mainline origin``, and use ``origin`` wherever you used ``mainline`` before.
+
+Above its findings, the review says whether it followed ``REVIEW.md`` and, if not, why.
+
+With another coding agent, give it the instructions in `REVIEW.md <https://github.com/BLAST-WarpX/warpx/blob/development/REVIEW.md>`__ as a review prompt.
+``REVIEW.md`` changes *what* the review checks and reports, not the format of its output.
+Keep it short and specific to reviews, and put general project instructions in ``AGENTS.md``.
+
+
 Documentation Context via MCP Servers
 --------------------------------------
 
