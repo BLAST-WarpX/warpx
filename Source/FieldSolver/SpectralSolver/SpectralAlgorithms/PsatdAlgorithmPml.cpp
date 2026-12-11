@@ -84,9 +84,12 @@ void PsatdAlgorithmPml::pushSpectralFields(SpectralFieldData& f) const
     const SpectralFieldIndex& Idx = m_spectral_index;
 
     // Loop over boxes
-    for (amrex::MFIter mfi(f.fields); mfi.isValid(); ++mfi)
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(f.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
     {
-        const amrex::Box& bx = f.fields[mfi].box();
+        const amrex::Box& bx = mfi.tilebox();
 
         // Extract arrays for the fields to be updated
         const amrex::Array4<Complex> fields = f.fields[mfi].array();
@@ -112,7 +115,7 @@ void PsatdAlgorithmPml::pushSpectralFields(SpectralFieldData& f) const
         const amrex::Real dt = m_dt;
 
         // Loop over indices within one box
-        ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Record old values of the fields to be updated
             const Complex Exy = fields(i,j,k,Idx.Exy);
@@ -384,9 +387,12 @@ void PsatdAlgorithmPml::InitializeSpectralCoefficients (
 
     // Loop over boxes and allocate the corresponding coefficients
     // for each box owned by the local MPI process
-    for (amrex::MFIter mfi(ba, dm); mfi.isValid(); ++mfi)
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(ba, dm, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
     {
-        const amrex::Box& bx = ba[mfi];
+        const amrex::Box& bx = mfi.tilebox();
 
         // Extract pointers for the k vectors
         const amrex::Real* kx   = modified_kx_vec[mfi].dataPtr();
@@ -417,7 +423,7 @@ void PsatdAlgorithmPml::InitializeSpectralCoefficients (
         const amrex::Real vg_z = m_v_galilean[2];
 
         // Loop over indices within one box
-        ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Calculate norm of vector
             const amrex::Real knorm = std::sqrt(

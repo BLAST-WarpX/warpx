@@ -101,9 +101,12 @@ PsatdAlgorithmJRhomSecondOrder::pushSpectralFields (SpectralFieldData& f) const
     const SpectralFieldIndex& Idx = m_spectral_index;
 
     // Loop over boxes
-    for (amrex::MFIter mfi(f.fields); mfi.isValid(); ++mfi)
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(f.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
     {
-        const amrex::Box& bx = f.fields[mfi].box();
+        const amrex::Box& bx = mfi.tilebox();
 
         // Extract arrays for the fields to be updated
         const amrex::Array4<Complex> fields = f.fields[mfi].array();
@@ -135,7 +138,7 @@ PsatdAlgorithmJRhomSecondOrder::pushSpectralFields (SpectralFieldData& f) const
         const amrex::Real* modified_kz_arr = modified_kz_vec[mfi].dataPtr();
 
         // Loop over indices within one box
-        amrex::ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Record old values of the fields to be updated
             const Complex Ex_old = fields(i,j,k,Idx.Ex);
@@ -355,9 +358,12 @@ void PsatdAlgorithmJRhomSecondOrder::InitializeSpectralCoefficients (
     const amrex::BoxArray& ba = spectral_kspace.spectralspace_ba;
 
     // Loop over boxes and allocate the corresponding coefficients for each box
-    for (amrex::MFIter mfi(ba, dm); mfi.isValid(); ++mfi)
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(ba, dm, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
     {
-        const amrex::Box& bx = ba[mfi];
+        const amrex::Box& bx = mfi.tilebox();
 
         // Extract pointers for the k vectors
         const amrex::Real* kx_s = modified_kx_vec[mfi].dataPtr();
@@ -376,7 +382,7 @@ void PsatdAlgorithmJRhomSecondOrder::InitializeSpectralCoefficients (
         const amrex::Array4<amrex::Real> Y5 = Y5_coef[mfi].array();
 
         // Loop over indices within one box
-        amrex::ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Calculate norm of k vector
             const amrex::Real knorm_s = std::sqrt(
@@ -469,9 +475,12 @@ void PsatdAlgorithmJRhomSecondOrder::InitializeSpectralCoefficientsAveraging (
     const amrex::BoxArray& ba = spectral_kspace.spectralspace_ba;
 
     // Loop over boxes and allocate the corresponding coefficients for each box
-    for (amrex::MFIter mfi(ba, dm); mfi.isValid(); ++mfi)
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(ba, dm, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
     {
-        const amrex::Box& bx = ba[mfi];
+        const amrex::Box& bx = mfi.tilebox();
 
         // Extract pointers for the k vectors
         const amrex::Real* kx_s = modified_kx_vec[mfi].dataPtr();
@@ -488,7 +497,7 @@ void PsatdAlgorithmJRhomSecondOrder::InitializeSpectralCoefficientsAveraging (
         const amrex::Array4<amrex::Real> Y8 = Y8_coef[mfi].array();
 
         // Loop over indices within one box
-        amrex::ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Calculate norm of k vector
             const amrex::Real knorm_s = std::sqrt(
@@ -556,9 +565,12 @@ void PsatdAlgorithmJRhomSecondOrder::CurrentCorrection (SpectralFieldData& field
     const SpectralFieldIndex& Idx = m_spectral_index;
 
     // Loop over boxes
-    for (amrex::MFIter mfi(field_data.fields); mfi.isValid(); ++mfi)
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(field_data.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
     {
-        const amrex::Box& bx = field_data.fields[mfi].box();
+        const amrex::Box& bx = mfi.tilebox();
 
         // Extract arrays for the fields to be updated
         const amrex::Array4<Complex> fields = field_data.fields[mfi].array();
@@ -574,7 +586,7 @@ void PsatdAlgorithmJRhomSecondOrder::CurrentCorrection (SpectralFieldData& field
         const amrex::Real dt = m_dt;
 
         // Loop over indices within one box
-        ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Shortcuts for the values of J and rho
             const Complex Jx = fields(i,j,k,Idx.Jx_mid);
@@ -625,9 +637,12 @@ PsatdAlgorithmJRhomSecondOrder::VayDeposition (SpectralFieldData& field_data)
     const SpectralFieldIndex& Idx = m_spectral_index;
 
     // Loop over boxes
-    for (amrex::MFIter mfi(field_data.fields); mfi.isValid(); ++mfi)
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(field_data.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
     {
-        const amrex::Box& bx = field_data.fields[mfi].box();
+        const amrex::Box& bx = mfi.tilebox();
 
         // Extract arrays for the fields to be updated
         const amrex::Array4<Complex> fields = field_data.fields[mfi].array();
@@ -640,7 +655,7 @@ PsatdAlgorithmJRhomSecondOrder::VayDeposition (SpectralFieldData& field_data)
         const amrex::Real* const modified_kz_arr = modified_kz_vec[mfi].dataPtr();
 
         // Loop over indices within one box
-        ParallelForOMP(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+        ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Shortcuts for the values of D
             const Complex Dx = fields(i,j,k,Idx.Jx_mid);

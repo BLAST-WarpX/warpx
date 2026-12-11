@@ -72,9 +72,12 @@ SpectralBaseAlgorithm::ComputeSpectralDivE (
     field_data.ForwardTransform(lev, *Efield[2], Idx.Ez, 0 );
 
     // Loop over boxes
-    for (MFIter mfi(field_data.fields); mfi.isValid(); ++mfi){
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (MFIter mfi(field_data.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi){
 
-        const Box& bx = field_data.fields[mfi].box();
+        const Box& bx = mfi.tilebox();
 
         // Extract arrays for the fields to be updated
         const Array4<Complex> fields = field_data.fields[mfi].array();
@@ -86,7 +89,7 @@ SpectralBaseAlgorithm::ComputeSpectralDivE (
         const Real* modified_kz_arr = modified_kz_vec[mfi].dataPtr();
 
         // Loop over indices within one box
-        ParallelForOMP(bx,
+        ParallelFor(bx,
         [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
         {
             // Shortcuts for the components of E
