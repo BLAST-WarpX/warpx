@@ -82,11 +82,16 @@ The skill will:
 #. Format the entry in the RST style used in the file.
 #. Create a branch, commit the change, and optionally open a pull request.
 
-``/warpx-review-pr``
-^^^^^^^^^^^^^^^^^^^^
+To add new skills, create a directory under ``.claude/skills/<skill-name>/`` containing a ``SKILL.md`` file that describes the step-by-step procedure.
 
-Reviews the changes on the current branch relative to ``development``, as a WarpX maintainer would review a pull request.
-Use it on your own branch to catch issues before requesting a review from other WarpX developers, or check out someone else's pull request (e.g., ``gh pr checkout <number>``) to prepare your review of it.
+
+Code Review / REVIEW.md
+-----------------------
+
+The repository includes a ``REVIEW.md`` file at its root with review-specific instructions: what a WarpX maintainer checks in a pull request, what counts as an important finding, what evidence a finding needs, and what not to report.
+Claude Code's built-in ``/code-review`` command follows these instructions, together with ``CLAUDE.md``.
+
+Use it on your own branch to catch issues before requesting a review from other WarpX developers, or on someone else's pull request to prepare your review of it.
 In either case, it is a first pass and does not replace your own critical review.
 For best results, run it in a fresh session, not the one that wrote the code.
 
@@ -94,11 +99,15 @@ Usage (in Claude Code):
 
 .. code-block:: text
 
-   /warpx-review-pr
+   /code-review          # review the changes on the current branch
+   /code-review 1234     # review pull request #1234
 
-For the full review procedure and checklist, or to adapt it as a prompt for other assistants, see the `skill definition <https://github.com/BLAST-WarpX/warpx/blob/development/.claude/skills/warpx-review-pr/SKILL.md>`__.
+``/code-review`` reads ``REVIEW.md`` from the default branch of your ``origin`` remote (``development``), as of your last fetch, not from your working tree.
+Changes to ``REVIEW.md`` therefore take effect only once they are merged into ``development``.
+If ``origin`` points to your fork, keep its ``development`` branch up to date.
 
-To add new skills, create a directory under ``.claude/skills/<skill-name>/`` containing a ``SKILL.md`` file that describes the step-by-step procedure.
+To adapt the review instructions as a prompt for other assistants, see `REVIEW.md <https://github.com/BLAST-WarpX/warpx/blob/development/REVIEW.md>`__.
+``REVIEW.md`` changes *what* the review finds and reports, not the format of the review, so keep general project instructions in ``AGENTS.md``.
 
 
 Documentation Context via MCP Servers
