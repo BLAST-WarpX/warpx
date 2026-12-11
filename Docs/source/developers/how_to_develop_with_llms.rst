@@ -104,7 +104,6 @@ Usage (in Claude Code):
 
 ``/code-review`` reads ``REVIEW.md`` from the default branch (``development``) of the Git remote named ``origin``, as of your last fetch, not from your working tree.
 Changes to ``REVIEW.md`` therefore take effect only once they are merged into ``development``.
-If your ``origin`` remote points to your fork rather than to the main WarpX repository, keep its ``development`` branch up to date.
 
 .. note::
 
