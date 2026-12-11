@@ -45,7 +45,6 @@
 #include <AMReX_ParticleContainerBase.H>
 #include <AMReX_AmrParticles.H>
 #include <AMReX_ParticleTile.H>
-#include <AMReX_Reduce.H>
 #include <AMReX_Scan.H>
 #include <AMReX_Utility.H>
 
@@ -281,50 +280,6 @@ namespace {
 
         return convergence ? PushXPStatus::converged : PushXPStatus::unconverged;
     }
-}
-
-/*
- * \brief The routine finds particles that have previously been marked for suborbiting.
- *        The indices and the weights of such particles are saved.
- *
- * \param[in] pti                            The WarpXParIter holding the particles to push
- * \param[in] offset                         The particle index offset for the particles to be pushed
- * \param[in] np_to_push                     The number of particles to push
- * \param[in/out] num_unconverged_particles  Number of unconverged particles
- * \param[in/out] unconverged_indices        The list of indices of unconverged particles
- * \param[in/out] saved_weights              The saved weights of the unconverged particles
- */
-void
-PhysicalParticleContainer::FindSuborbitParticles (WarpXParIter & pti,
-                                                  long offset,
-                                                  long np_to_push,
-                                                  long & num_unconverged_particles,
-                                                  amrex::Gpu::DeviceVector<long> & unconverged_indices,
-                                                  amrex::Gpu::DeviceVector<amrex::ParticleReal> & saved_weights)
-{
-    // If no particles, do not do anything
-    if (np_to_push == 0) { return; }
-
-    // This routine is only called when suborbits are in use, in which case
-    // the "nsuborbits" attribute was added to the container.
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(HasiAttrib("nsuborbits"),
-        "FindSuborbitParticles: the particle attribute nsuborbits is not defined");
-
-    int const * const nsuborbits = pti.GetiAttribs("nsuborbits").dataPtr() + offset;
-
-    // Count how many particles did not converge.
-    num_unconverged_particles = amrex::Reduce::Sum<amrex::Long>(
-        np_to_push, [=] AMREX_GPU_DEVICE (long ip) -> amrex::Long
-    {
-        return (nsuborbits[ip] > 1) ? 1 : 0;
-    });
-
-    // Setup for handling the suborbit particles. A list of their indices is
-    // gathered, their weights saved, and their weight set to zero (so they
-    // don't contribute to the current density).
-    SetupSuborbitParticles(pti, offset, np_to_push, num_unconverged_particles,
-                           unconverged_indices, saved_weights);
-
 }
 
 /*
