@@ -74,6 +74,16 @@ T_PR SampleNanbu (
 /* \brief Update particle velocities according to
  *        F. Perez et al., Phys.Plasmas.19.083104 (2012),
  *        which is based on Nanbu's method, PhysRevE.55.4642 (1997).
+ *
+ *        Masses enter only as mu = m/m_ref (with m_ref = m1 at the call site),
+ *        so momenta are P = mu*u, in m/s. In SI units, p = m*u (~1e-24 kg m/s
+ *        for a thermal electron) squares to below the smallest single-precision
+ *        number, which made this function skip every collision in
+ *        single-precision builds. The two quantities that need the absolute
+ *        mass are passed in precomputed:
+ *        @param[in] mu1,mu2 are the masses divided by m_ref.
+ *        @param[in] Kb0 = |q1*q2|/(2*pi*epsilon_0*m_ref), so b0 = Kb0/(muRst*vrelst*vrelst_invar).
+ *        @param[in] Kqm = hbar/(2*m_ref), so bmin_qm = Kqm/P1sm.
  *        @param[in] bmax is max(Debye length, minimal interparticle distance).
  *        @param[in] L is the Coulomb log. A fixed L will be used if L > 0,
  *        otherwise L will be calculated based on the algorithm.
@@ -93,8 +103,9 @@ template <typename T_PR, typename T_R>
 AMREX_GPU_HOST_DEVICE AMREX_INLINE
 void UpdateMomentumPerezElastic (
     T_PR& u1x, T_PR& u1y, T_PR& u1z, T_PR& u2x, T_PR& u2y, T_PR& u2z,
-    T_PR const q1, T_PR const m1, T_PR const w1,
-    T_PR const q2, T_PR const m2, T_PR const w2,
+    T_PR const mu1, T_PR const w1,
+    T_PR const mu2, T_PR const w2,
+    T_PR const Kb0, T_PR const Kqm,
     T_PR const n12, T_PR const sigma_max,
     T_PR const L, T_PR const bmax,
     CumulativeScatteringModel const scattering_model,
@@ -118,16 +129,16 @@ void UpdateMomentumPerezElastic (
     // Or if the relative difference is less than 1.0e-10.
     if ( diffm < std::numeric_limits<T_PR>::min() || diffm/summm < 1.0e-10 ) { return; }
 
-    // Compute momenta
-    T_PR const p1x = u1x * m1;
-    T_PR const p1y = u1y * m1;
-    T_PR const p1z = u1z * m1;
-    T_PR const p2x = u2x * m2;
-    T_PR const p2y = u2y * m2;
-    T_PR const p2z = u2z * m2;
+    // Compute momenta per reference mass (P = mu*u, in m/s)
+    T_PR const p1x = u1x * mu1;
+    T_PR const p1y = u1y * mu1;
+    T_PR const p1z = u1z * mu1;
+    T_PR const p2x = u2x * mu2;
+    T_PR const p2y = u2y * mu2;
+    T_PR const p2z = u2z * mu2;
 
     // Compute center-of-momentum (COM) velocity and gamma
-    T_PR const mass_g = m1 * g1 + m2 * g2;
+    T_PR const mass_g = mu1 * g1 + mu2 * g2;
     T_PR const vcx    = (p1x+p2x) / mass_g;
     T_PR const vcy    = (p1y+p2y) / mass_g;
     T_PR const vcz    = (p1z+p2z) / mass_g;
@@ -139,11 +150,11 @@ void UpdateMomentumPerezElastic (
     T_PR const vcDv2 = (vcx*u2x + vcy*u2y + vcz*u2z) / g2;
 
     // Compute p1 star
-    // lorentz_transform_factor = ( (gc-1.0)/vcms*vcDv1 - gc )*m1*g1
+    // lorentz_transform_factor = ( (gc-1.0)/vcms*vcDv1 - gc )*mu1*g1
     // Rewrite by multiplying and dividing first term by (gc+1) to
     // avoid loss of precision when gc is close to 1
     T_PR const lorentz_transform_factor =
-            ( gc*gc*vcDv1*inv_c2/(T_PR(1.0) + gc) - gc )*m1*g1;
+            ( gc*gc*vcDv1*inv_c2/(T_PR(1.0) + gc) - gc )*mu1*g1;
     T_PR const p1sx = p1x + vcx*lorentz_transform_factor;
     T_PR const p1sy = p1y + vcy*lorentz_transform_factor;
     T_PR const p1sz = p1z + vcz*lorentz_transform_factor;
@@ -155,12 +166,12 @@ void UpdateMomentumPerezElastic (
 
     // Compute relative velocity in center-of-momentum frame
     // (not a Lorentz invariant quantity)
-    T_PR const muRst = g1s*m1*g2s*m2/(g1s*m1 + g2s*m2);
+    T_PR const muRst = g1s*mu1*g2s*mu2/(g1s*mu1 + g2s*mu2); // in units of m_ref
     T_PR const vrelst = p1sm/muRst; // |v1s - v2s|
 
     // Compute invariant relative velocity in center-of-momentum frame
     // (Lorentz invariant quantity)
-    T_PR const denom = T_PR(1.0) + p1sm*p1sm/(m1*g1s*m2*g2s)*inv_c2; // (1.0 - v1s*v2s/c^2)
+    T_PR const denom = T_PR(1.0) + p1sm*p1sm/(mu1*g1s*mu2*g2s)*inv_c2; // (1.0 - v1s*v2s/c^2)
     T_PR const vrelst_invar = vrelst/denom; // |v1s - v2s|/(1.0 - v1s*v2s/c^2)
 
     // Compute s12
@@ -174,8 +185,8 @@ void UpdateMomentumPerezElastic (
         // Note: there is a typo in Eq 22 of Perez, the last square is incorrect!
         // See the SMILEI documentation: https://smileipic.github.io/Smilei/Understand/collisions.html
         // and https://github.com/BLAST-WarpX/warpx/files/3799803/main.pdf from GitHub #429
-        T_PR const b0 = amrex::Math::abs(q1*q2) /
-                        (T_PR(2.0)*MathConst::pi*PhysConst::epsilon_0*muRst*vrelst*vrelst_invar);
+        // Kb0 = |q1*q2|/(2*pi*epsilon_0*m_ref); muRst is in units of m_ref
+        T_PR const b0 = Kb0 / (muRst*vrelst*vrelst_invar);
 
         // Compute the Coulomb log lnLmd first
         T_PR lnLmd;
@@ -188,7 +199,7 @@ void UpdateMomentumPerezElastic (
             // Note: The formula in Perez 2012 and in Lee and More 1984 uses h rather than
             // hbar for bqm. If this is used, then the transition energy where bmin goes from classical
             // to quantum is only 2.5 eV for electrons; compared to 100 eV when using hbar.
-            const T_PR bmin_qm = static_cast<T_PR>(PhysConst::hbar*0.5/p1sm);
+            const T_PR bmin_qm = Kqm/p1sm; // Kqm = hbar/(2*m_ref)
 
             // Set the minimum impact parameter
             const T_PR bmin = amrex::max(bmin_qm, T_PR(0.5)*b0);
@@ -240,8 +251,8 @@ void UpdateMomentumPerezElastic (
         T_PR const vcDp2fs = vcx*p2fsx + vcy*p2fsy + vcz*p2fsz;
         /* factor = (gc-1.0)/vcms; Rewrite to avoid subtraction losing precision when gc is close to 1 */
         T_PR const factor = gc*gc*inv_c2/(gc+T_PR(1.0));
-        T_PR const factor1 = factor*vcDp1fs + m1*g1s*gc;
-        T_PR const factor2 = factor*vcDp2fs + m2*g2s*gc;
+        T_PR const factor1 = factor*vcDp1fs + mu1*g1s*gc;
+        T_PR const factor2 = factor*vcDp2fs + mu2*g2s*gc;
         T_PR const p1fx = p1fsx + vcx * factor1;
         T_PR const p1fy = p1fsy + vcy * factor1;
         T_PR const p1fz = p1fsz + vcz * factor1;
@@ -253,16 +264,16 @@ void UpdateMomentumPerezElastic (
         T_PR r = amrex::Random(engine);
         if ( w2 > r*amrex::max(w1, w2) )
         {
-            u1x  = p1fx / m1;
-            u1y  = p1fy / m1;
-            u1z  = p1fz / m1;
+            u1x  = p1fx / mu1;
+            u1y  = p1fy / mu1;
+            u1z  = p1fz / mu1;
         }
         r = amrex::Random(engine);
         if ( w1 > r*amrex::max(w1, w2) )
         {
-            u2x  = p2fx / m2;
-            u2y  = p2fy / m2;
-            u2z  = p2fz / m2;
+            u2x  = p2fx / mu2;
+            u2y  = p2fy / mu2;
+            u2z  = p2fz / mu2;
         }
 #ifndef AMREX_USE_DPCPP
         AMREX_ASSERT(!std::isnan(u1x+u1y+u1z+u2x+u2y+u2z));
