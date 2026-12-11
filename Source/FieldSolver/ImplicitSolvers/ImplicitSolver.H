@@ -407,7 +407,16 @@ protected:
     void PrintBaseImplicitSolverParameters () const;
 
     /**
-     * \brief Perform operations needed before computing the Right Hand Side
+     * \brief Prepare the time-centered particle current for an implicit RHS evaluation.
+     *
+     * A nonlinear residual evaluation pushes the particles and deposits their current,
+     * including contributions from individual suborbits. With a mass-matrix Jacobian,
+     * it saves this total current before synchronization. Each Jacobian-vector product
+     * then adds the matrix response to the saved current. Other Jacobian evaluations
+     * push the particles and deposit current directly.
+     *
+     * Both paths synchronize and finalize the current. The particle-push path also
+     * synchronizes and finalizes charge when charge deposition is active.
      */
     void PreRHSOp (amrex::Real a_cur_time,
                    int         a_nl_iter,

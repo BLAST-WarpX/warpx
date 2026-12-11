@@ -1154,6 +1154,7 @@ void ImplicitSolver::PreRHSOp (const amrex::Real a_cur_time,
         // All particles contribute through current_fp_save + MM*(Efield_fp - Efield_fp_save).
         ComputeJfromMassMatrices();
     } else {
+        // Copy stable options, then set values specific to this RHS evaluation.
         ImplicitOptions options = m_implicit_options;
         options.field_time = a_cur_time;
         options.linear_stage_of_jfnk = a_from_jacobian;
@@ -1165,6 +1166,9 @@ void ImplicitSolver::PreRHSOp (const amrex::Real a_cur_time,
             options.particle_tolerance = 0.0;
         }
 
+        // Advance the particle positions by 1/2 dt and velocities by dt using
+        // the fields for this RHS evaluation. Average the old and new velocities
+        // and deposit the time-centered current at n+1/2.
         m_WarpX->PushParticlesandDeposit(a_cur_time, /*skip_deposition=*/false, PositionPushType::Full,
                                          MomentumPushType::Full, a_dt_scale, &options);
         if (m_use_mass_matrices_jacobian) {
@@ -1173,9 +1177,10 @@ void ImplicitSolver::PreRHSOp (const amrex::Real a_cur_time,
         }
     }
 
+    // Sum current guard cells. Only a particle push deposits fresh charge.
     m_WarpX->SyncCurrentAndRho(/*sync_rho=*/!current_from_mass_matrices);
     if (!current_from_mass_matrices) {
-        m_WarpX->FinalizeRho();
+        m_WarpX->FinalizeRho(); // Apply BCs to rho, then apply inverse volume scaling
     }
     m_WarpX->FinalizeJ();   // Apply Bcs to J, then apply inverse volume scaling
 
