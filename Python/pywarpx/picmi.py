@@ -843,9 +843,23 @@ class AnalyticFluxDistribution(
         alias_generator=warpx_options(picmistandard.PICMI_AnalyticFluxDistribution)
     )
 
+    _expression_fields: ClassVar[tuple[str, ...]] = (
+        "flux",
+        "momentum_expressions",
+        "momentum_spread_expressions",
+    )
+
     inject_from_embedded_boundary: bool = Field(
         default=False,
         description="When true, the flux is injected from the embedded boundaries instead of a plane.",
+    )
+    momentum_expressions: list[Expression | None] = Field(
+        default_factory=lambda: [None, None, None],
+        description="Analytic expressions describing the gamma*velocity of the injected particles for each axis [m/s]. Expressions should be in terms of the position, written as 'x', 'y', and 'z'. Parameters can be used in the expression with the values given as keyword arguments. For any axis not supplied (set to None), directed_velocity will be used.",
+    )
+    momentum_spread_expressions: list[Expression | None] = Field(
+        default_factory=lambda: [None, None, None],
+        description="Analytic expressions describing the gamma*velocity Gaussian spread of the injected particles for each axis [m/s]. Expressions should be in terms of the position, written as 'x', 'y', and 'z'. Parameters can be used in the expression with the values given as keyword arguments. For any axis not supplied (set to None), zero will be used.",
     )
 
     # Runtime state populated by the DensityDistributionBase mixin.
