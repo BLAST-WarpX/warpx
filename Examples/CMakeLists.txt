@@ -148,9 +148,6 @@ function(add_warpx_test
         set(runtime_params
             "amrex.abort_on_unused_inputs = 1"
             "amrex.throw_exception = 1"
-            # allocate GPU memory on-demand instead of pre-allocating 3/4th
-            # to enable parallel test runs on the same GPU
-            "amrex.the_arena_init_size = 0"
             "warpx.always_warn_immediately = 1"
             "warpx.do_dynamic_scheduling = 0"
             "warpx.serialize_initial_conditions = 1"
@@ -183,6 +180,12 @@ function(add_warpx_test
 
     # AMReX ParmParse prefix: FILE = <prefix><filename>
     set_property(TEST ${name}.run APPEND PROPERTY ENVIRONMENT "AMREX_INPUTS_FILE_PREFIX=${CMAKE_CURRENT_SOURCE_DIR}/")
+
+    # allocate GPU memory on-demand instead of pre-allocating 3/4th
+    # to enable parallel test runs on the same GPU (executable and Python tests);
+    # AMREX_DEFAULT_INIT holds ParmParse defaults, appended to any set by the user
+    set_property(TEST ${name}.run APPEND PROPERTY ENVIRONMENT_MODIFICATION
+        "AMREX_DEFAULT_INIT=string_append: amrex.the_arena_init_size=0")
 
     # run all tests with 1 OpenMP thread by default
     set_property(TEST ${name}.run APPEND PROPERTY ENVIRONMENT "OMP_NUM_THREADS=1")
