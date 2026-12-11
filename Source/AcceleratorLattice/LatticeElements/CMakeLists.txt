@@ -3,7 +3,6 @@ foreach(D IN LISTS WarpX_DIMS)
     target_sources(lib_${SD}
       PRIVATE
         LatticeElementBase.cpp
-        Drift.cpp
         HardEdgedQuadrupole.cpp
         HardEdgedPlasmaLens.cpp
     )

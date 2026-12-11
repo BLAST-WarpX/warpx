@@ -9,23 +9,14 @@
 
 #include "LatticeElementBase.H"
 
-// Specifies a drift
-
+/**
+ * \brief A drift, a section of the lattice without fields
+ *
+ * Drifts only set the location of the elements that follow them.
+ */
 struct Drift
     : LatticeElementBase
 {
-
-    Drift ();
-
-    /**
-     * \brief Read in an element and add it to the lists
-     *
-     * @param[in] pp_element The ParmParse instance to read in the data
-     * @param[inout] z_location The current z location in the lattice
-     */
-    void
-    AddElement (amrex::ParmParse & pp_element, amrex::ParticleReal & z_location);
-
 };
 
 #endif // WARPX_ACCELERATORLATTICE_LATTICEELEMENTS_DRIFT_H_
