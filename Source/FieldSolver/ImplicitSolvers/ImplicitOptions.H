@@ -13,7 +13,6 @@ struct ImplicitOptions
     bool print_unconverged_particle_details = false;
     bool use_mass_matrices_jacobian = false;
     bool linear_stage_of_jfnk = false;
-    bool evolve_suborbit_particles_only = false;
     amrex::IntVect ncomp_xx = amrex::IntVect{0};
     amrex::IntVect ncomp_yy = amrex::IntVect{0};
     amrex::IntVect ncomp_zz = amrex::IntVect{0};

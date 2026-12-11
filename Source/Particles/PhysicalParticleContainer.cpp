@@ -554,8 +554,7 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
     );
     bool const deposit_current = (
         !skip_deposition &&
-        !do_not_deposit &&
-        !(implicit_options && implicit_options->evolve_suborbit_particles_only)
+        !do_not_deposit
     );
     bool const split_particles = (
         do_splitting &&
@@ -677,19 +676,12 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
                            0, np_to_push, lev, gather_lev, dt, ScaleFields(false), subcycling_half, position_push_type, momentum_push_type);
                 } else if (push_type == PushType::Implicit) {
                     long const offset = 0;
-                    if (implicit_options->evolve_suborbit_particles_only) {
-                        FindSuborbitParticles(pti, offset, np_to_push,
-                                              num_unconverged_particles,
-                                              unconverged_indices, saved_weights);
-
-                    } else {
-                        ImplicitPushXP(pti, exfab, eyfab, ezfab,
-                                       bxfab, byfab, bzfab,
-                                       implicit_options,
-                                       Ex.nGrowVect(),
-                                       offset, np_to_push, lev, gather_lev, dt,
-                                       num_unconverged_particles, unconverged_indices, saved_weights);
-                    }
+                    ImplicitPushXP(pti, exfab, eyfab, ezfab,
+                                   bxfab, byfab, bzfab,
+                                   implicit_options,
+                                   Ex.nGrowVect(),
+                                   offset, np_to_push, lev, gather_lev, dt,
+                                   num_unconverged_particles, unconverged_indices, saved_weights);
                 }
 
                 if (np_gather < np)
@@ -735,20 +727,13 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
                                nfine_gather, np-nfine_gather,
                                lev, lev-1, dt, ScaleFields(false), subcycling_half, position_push_type, momentum_push_type);
                     } else if (push_type == PushType::Implicit) {
-                        if (implicit_options->evolve_suborbit_particles_only) {
-                            FindSuborbitParticles(pti, nfine_gather, np-nfine_gather,
-                                                  num_unconverged_particles_c,
-                                                  unconverged_indices, saved_weights);
-
-                        } else {
-                            ImplicitPushXP(pti, cexfab, ceyfab, cezfab,
-                                           cbxfab, cbyfab, cbzfab,
-                                           implicit_options,
-                                           cEx.nGrowVect(),
-                                           nfine_gather, np-nfine_gather,
-                                           lev, lev-1, dt,
-                                           num_unconverged_particles_c, unconverged_indices, saved_weights);
-                        }
+                        ImplicitPushXP(pti, cexfab, ceyfab, cezfab,
+                                       cbxfab, cbyfab, cbzfab,
+                                       implicit_options,
+                                       cEx.nGrowVect(),
+                                       nfine_gather, np-nfine_gather,
+                                       lev, lev-1, dt,
+                                       num_unconverged_particles_c, unconverged_indices, saved_weights);
                     }
                 }
 
@@ -764,22 +749,12 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
                         pti.GetiAttribs("ionizationLevel").dataPtr():nullptr;
 
                     // Deposit inside domains
-                    if (implicit_options) {
-                        amrex::MultiFab * jx = fields.get(FieldType::current_fp_non_suborbit, Direction{0}, lev);
-                        amrex::MultiFab * jy = fields.get(FieldType::current_fp_non_suborbit, Direction{1}, lev);
-                        amrex::MultiFab * jz = fields.get(FieldType::current_fp_non_suborbit, Direction{2}, lev);
-                        DepositCurrent(pti, wp, uxp, uyp, uzp, ion_lev, jx, jy, jz,
-                                       0, np_to_deposit, thread_num,
-                                       lev, lev, dt, relative_time, push_type, WarpX::nox);
-                    }
-                    else {
-                        amrex::MultiFab * jx = fields.get(current_fp_string, Direction{0}, lev);
-                        amrex::MultiFab * jy = fields.get(current_fp_string, Direction{1}, lev);
-                        amrex::MultiFab * jz = fields.get(current_fp_string, Direction{2}, lev);
-                        DepositCurrent(pti, wp, uxp, uyp, uzp, ion_lev, jx, jy, jz,
-                                       0, np_to_deposit, thread_num,
-                                       lev, lev, dt, relative_time, push_type, WarpX::nox);
-                    }
+                    amrex::MultiFab * jx = fields.get(current_fp_string, Direction{0}, lev);
+                    amrex::MultiFab * jy = fields.get(current_fp_string, Direction{1}, lev);
+                    amrex::MultiFab * jz = fields.get(current_fp_string, Direction{2}, lev);
+                    DepositCurrent(pti, wp, uxp, uyp, uzp, ion_lev, jx, jy, jz,
+                                   0, np_to_deposit, thread_num,
+                                   lev, lev, dt, relative_time, push_type, WarpX::nox);
                     if (has_J_buf)
                     {
                         // Deposit in buffers

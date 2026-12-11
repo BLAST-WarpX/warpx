@@ -218,7 +218,7 @@ public:
         const ablastr::fields::MultiLevelVectorField& a_out,
         const ablastr::fields::MultiLevelVectorField& a_in ) const;
 
-    void ComputeJfromMassMatrices (bool a_J_from_MM_only);
+    void ComputeJfromMassMatrices ();
 
     /**
      * \brief Finish filling the mass matrices after deposit
@@ -418,11 +418,6 @@ protected:
      * \brief Scale mass matrices used for PC by c^2*mu0*theta*dt and add 1 to diagonal terms
      */
     void SetMassMatricesForPC ( amrex::Real a_theta_dt );
-
-    /**
-     * \brief Add J from particles included in mass matrices at start of each Newton step
-     */
-    void CumulateJ ();
 
     /**
      * \brief Save E at start of each Newton step

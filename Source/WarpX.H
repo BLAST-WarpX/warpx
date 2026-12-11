@@ -711,7 +711,7 @@ public:
      * filter (if used), exchange guard cells, and interpolate across MR levels.
      * Contains separate calls to WarpX::SyncCurrent and WarpX::SyncRho.
      */
-    void SyncCurrentAndRho ();
+    void SyncCurrentAndRho (bool sync_rho = true);
 
     /**
      * \brief Finalize deposited current on all fine and coarse patches.

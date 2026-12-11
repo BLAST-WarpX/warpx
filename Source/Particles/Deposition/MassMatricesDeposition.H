@@ -684,7 +684,6 @@ void doDirectSigmaDepositionKernel ([[maybe_unused]] const amrex::ParticleReal x
  * \tparam depos_order             deposition order
  * \tparam full_mass_matrices      Whether to deposit the full mass matrices
  * \param GetPosition              A functor for returning the particle position.
- * \param nsuborbits               Pointer to the number of suborbits for this particle.
  * \param wp                       Pointer to array of particle weights.
  * \param uxp_n,uyp_n,uzp_n        Pointer to arrays of particle momentum at time n.
  * \param uxp_nph,uyp_nph,uzp_nph  Pointer to arrays of particle momentum at time n+1/2.
@@ -707,7 +706,6 @@ void doDirectSigmaDepositionKernel ([[maybe_unused]] const amrex::ParticleReal x
  */
 template <int depos_order, bool full_mass_matrices>
 void doDirectSigmaDeposition (const GetParticlePosition<PIdx>& GetPosition,
-                              [[maybe_unused]] const int* nsuborbits,
                               const amrex::ParticleReal* wp,
                               const amrex::ParticleReal* uxp_n,
                               const amrex::ParticleReal* uyp_n,
@@ -765,9 +763,6 @@ void doDirectSigmaDeposition (const GetParticlePosition<PIdx>& GetPosition,
         {exteb_runtime_flag},
         np_to_deposit,
         [=] AMREX_GPU_DEVICE (long const ip, auto exteb_control) {
-
-            // Skip mass matrix deposition for particles with suborbits.
-            if (nsuborbits && nsuborbits[ip] > 1) { return; }
 
             amrex::ParticleReal xp_nph, yp_nph, zp_nph;
             GetPosition(ip, xp_nph, yp_nph, zp_nph);
@@ -1933,7 +1928,6 @@ void doVillasenorSigmaDepositionKernel ([[maybe_unused]] const amrex::ParticleRe
  *                                 (can only be true for depos_order = 2)
  * \param xp_n_data,yp_n_data,zp_n_data Pointer to arrays of particle position at time level n.
  * \param GetPosition              A functor for returning the particle position.
- * \param nsuborbits               Pointer to the number of suborbits for this particle.
  * \param wp                       Pointer to array of particle weights.
  * \param uxp_n,uyp_n,uzp_n        Pointer to arrays of particle momentum at time level n.
  * \param uxp_nph,uyp_nph,uzp_nph  Pointer to arrays of particle momentum at time level n + 1/2.
@@ -1963,7 +1957,6 @@ void doVillasenorSigmaDeposition ([[maybe_unused]] const amrex::ParticleReal* xp
                                   [[maybe_unused]] const amrex::ParticleReal* yp_n_data,
                                   [[maybe_unused]] const amrex::ParticleReal* zp_n_data,
                                   const GetParticlePosition<PIdx>& GetPosition,
-                                  [[maybe_unused]] const int* nsuborbits,
                                   const amrex::ParticleReal* wp,
                                   const amrex::ParticleReal* uxp_n,
                                   const amrex::ParticleReal* uyp_n,
@@ -2025,9 +2018,6 @@ void doVillasenorSigmaDeposition ([[maybe_unused]] const amrex::ParticleReal* xp
         {exteb_runtime_flag},
         np_to_deposit,
         [=] AMREX_GPU_DEVICE (long const ip, auto exteb_control) {
-
-            // Skip mass matrix deposition for particles with suborbits.
-            if (nsuborbits && nsuborbits[ip] > 1) { return; }
 
             amrex::ParticleReal xp_nph, yp_nph, zp_nph;
             GetPosition(ip, xp_nph, yp_nph, zp_nph);

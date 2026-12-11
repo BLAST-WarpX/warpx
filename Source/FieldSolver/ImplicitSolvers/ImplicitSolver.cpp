@@ -289,29 +289,6 @@ void ImplicitSolver::ReinitializePETScIfDue (const int a_step, const bool verbos
     }
 }
 
-void ImplicitSolver::CumulateJ ()
-{
-
-    // Add J0, which contains J from particles included in the mass matrices (MM) to current_fp, which
-    // is either zero or contains J from suborbit particles that are not included in the MM.
-    // Do this BEFORE call to SyncCurrentAndRho().
-    //
-    // J during the linear stage of JFNK is computed as J(E=E0+dE) = J_suborbit + J0 + MM*(E - E0),
-    // where MM are the mass matrices (i.e., dJ/dE), E0 is the electric field at the start of the Newton
-    // step (see SaveE function), J0 is the current associated with particles that are included in the MM
-    // using E0, and J_suborbit is the current associated with particles that have suborbits.
-
-    using warpx::fields::FieldType;
-    for (int lev = 0; lev < m_num_amr_levels; ++lev) {
-        ablastr::fields::VectorField J = m_WarpX->m_fields.get_alldirs(FieldType::current_fp, lev);
-        const ablastr::fields::VectorField J0 = m_WarpX->m_fields.get_alldirs(FieldType::current_fp_non_suborbit, lev);
-        amrex::MultiFab::Add(*J[0], *J0[0], 0, 0, J0[0]->nComp(), J0[0]->nGrowVect());
-        amrex::MultiFab::Add(*J[1], *J0[1], 0, 0, J0[1]->nComp(), J0[1]->nGrowVect());
-        amrex::MultiFab::Add(*J[2], *J0[2], 0, 0, J0[2]->nComp(), J0[2]->nGrowVect());
-    }
-
-}
-
 void ImplicitSolver::SaveE ()
 {
     // Copy Efield_fp to E0.
@@ -709,7 +686,7 @@ void ImplicitSolver::AssertMassMatricesStencilNotClipped (
     }
 }
 
-void ImplicitSolver::ComputeJfromMassMatrices (const bool  a_J_from_MM_only)
+void ImplicitSolver::ComputeJfromMassMatrices ()
 {
     BL_PROFILE("ImplicitSolver::ComputeJfromMassMatrices()");
     using warpx::fields::FieldType;
@@ -722,16 +699,9 @@ void ImplicitSolver::ComputeJfromMassMatrices (const bool  a_J_from_MM_only)
         m_WarpX->m_fields.get_mr_levels_alldirs(FieldType::Efield_fp, finest_level);
     const ablastr::fields::MultiLevelVectorField E0_ml =
         m_WarpX->m_fields.get_mr_levels_alldirs(FieldType::Efield_fp_save, finest_level);
-    const ablastr::fields::MultiLevelVectorField J0_ml =
-        m_WarpX->m_fields.get_mr_levels_alldirs(FieldType::current_fp_non_suborbit, finest_level);
 
-    ApplyMassMatrices(
-        /* a_out           = */ J_ml,
-        /* a_in            = */ E_ml,
-        /* a_in_ref        = */ &E0_ml,
-        /* a_baseline      = */ &J0_ml,
-        /* a_scale         = */ 1.0_rt,
-        /* a_zero_out_first = */ a_J_from_MM_only);
+    CopyVectorField(FieldType::current_fp, FieldType::current_fp_save);
+    ApplyMassMatrices(J_ml, E_ml, &E0_ml);
 }
 
 
@@ -1086,6 +1056,12 @@ void ImplicitSolver::InitializeMassMatrices (int particle_shape)
             m_WarpX->m_fields.alloc_init(FieldType::Efield_fp_save, Direction{0}, lev, ba_Jx, dm, 1, ngE, 0.0_rt);
             m_WarpX->m_fields.alloc_init(FieldType::Efield_fp_save, Direction{1}, lev, ba_Jy, dm, 1, ngE, 0.0_rt);
             m_WarpX->m_fields.alloc_init(FieldType::Efield_fp_save, Direction{2}, lev, ba_Jz, dm, 1, ngE, 0.0_rt);
+            for (int dir = 0; dir < 3; ++dir) {
+                auto const direction = Direction{dir};
+                auto const* current = m_WarpX->m_fields.get(FieldType::current_fp, direction, lev);
+                m_WarpX->m_fields.alloc_init(FieldType::current_fp_save, direction, lev, current->boxArray(),
+                                             dm, current->nComp(), current->nGrowVect(), 0.0_rt);
+            }
         }
         //
         m_WarpX->m_fields.alloc_init(FieldType::MassMatrices_X, Direction{0}, lev, ba_Jx, dm, Nc_tot_xx, ngJ, 0.0_rt);
@@ -1173,43 +1149,34 @@ void ImplicitSolver::PreRHSOp (const amrex::Real a_cur_time,
         m_WarpX->ApplyFilterMF(m_WarpX->m_fields.get_mr_levels_alldirs(FieldType::Efield_fp, finest_level), 0);
     }
 
-    // Advance the particle positions by 1/2 dt,
-    // particle velocities by dt, then take average of old and new v,
-    // deposit currents, giving J at n+1/2
-    // This uses Efield_fp and Bfield_fp, the field at n+1/2 from the previous iteration.
-    const bool skip_deposition = false;
+    const bool current_from_mass_matrices = m_use_mass_matrices_jacobian && a_from_jacobian;
+    if (current_from_mass_matrices) {
+        // All particles contribute through current_fp_save + MM*(Efield_fp - Efield_fp_save).
+        ComputeJfromMassMatrices();
+    } else {
+        ImplicitOptions options = m_implicit_options;
+        options.field_time = a_cur_time;
+        options.linear_stage_of_jfnk = a_from_jacobian;
 
-    // Copy stable options, then set values specific to this RHS evaluation.
-    ImplicitOptions options = m_implicit_options;
-    options.field_time = a_cur_time;
-    options.linear_stage_of_jfnk = a_from_jacobian;
-    options.evolve_suborbit_particles_only = false;
-
-    if (a_nl_iter == 0 && !a_from_jacobian &&
-        m_use_mass_matrices_jacobian && m_skip_particle_picard_init) {
-        // Only do a single Picard iteration for particles on the initial Newton step.
-        options.max_particle_iterations = 1;
-        options.particle_tolerance = 0.0;
-    }
-
-    if (m_use_mass_matrices_jacobian && a_from_jacobian) { // Called from linear stage of JFNK
-                                                           // and using mass matrices for Jacobian
-        if (m_particle_suborbits) {
-            options.evolve_suborbit_particles_only = true;
-            m_WarpX->PushParticlesandDeposit(a_cur_time, skip_deposition, PositionPushType::Full,
-                                             MomentumPushType::Full, a_dt_scale, &options);
+        if (a_nl_iter == 0 && !a_from_jacobian &&
+            m_use_mass_matrices_jacobian && m_skip_particle_picard_init) {
+            // Only do a single Picard iteration for particles on the initial Newton step.
+            options.max_particle_iterations = 1;
+            options.particle_tolerance = 0.0;
         }
-        const bool J_from_MM_only = !options.evolve_suborbit_particles_only;
-        ComputeJfromMassMatrices(J_from_MM_only);
-    }
-    else { // Conventional particle-suppressed JFNK
-        m_WarpX->PushParticlesandDeposit(a_cur_time, skip_deposition, PositionPushType::Full,
+
+        m_WarpX->PushParticlesandDeposit(a_cur_time, /*skip_deposition=*/false, PositionPushType::Full,
                                          MomentumPushType::Full, a_dt_scale, &options);
-        CumulateJ();
+        if (m_use_mass_matrices_jacobian) {
+            // Keep the nonlinear current, including its unsummed guard cells, for each Krylov product.
+            CopyVectorField(FieldType::current_fp_save, FieldType::current_fp);
+        }
     }
 
-    m_WarpX->SyncCurrentAndRho(); // Sum guard cells
-    m_WarpX->FinalizeRho(); // Apply BCs to rho, then apply inverse volume scaling
+    m_WarpX->SyncCurrentAndRho(/*sync_rho=*/!current_from_mass_matrices);
+    if (!current_from_mass_matrices) {
+        m_WarpX->FinalizeRho();
+    }
     m_WarpX->FinalizeJ();   // Apply Bcs to J, then apply inverse volume scaling
 
 }
