@@ -13,7 +13,7 @@ However, **you are responsible for everything you contribute**, including code, 
 Every contribution must follow these contributing guidelines and our [Code of Conduct](https://warpx.readthedocs.io/en/latest/coc.html).
 
 In practice, this means that you review your contribution yourself before you ask others to review it, that you understand what you submit and can explain it to reviewers, and that you keep your contribution as small and focused as possible.
-If you use AI tools, please run Claude Code's `/code-review` command, which follows our [`REVIEW.md`](REVIEW.md) instructions (or adapt them as a prompt for your coding agent), on your branch before you request a review from others, as a first pass that can catch issues you may have missed.
+If you use AI tools, please review your branch with them before you request a review from others, as a first pass that can catch issues you may have missed: with Claude Code, run the `/code-review` command, which follows our [`REVIEW.md`](REVIEW.md) instructions; with another coding agent, give it those instructions as a review prompt.
 
 For tips on how to use AI tools with the WarpX code, see our [guide to LLM-assisted development](https://warpx.readthedocs.io/en/latest/developers/how_to_develop_with_llms.html).
 

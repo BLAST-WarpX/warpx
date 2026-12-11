@@ -88,7 +88,7 @@ To add new skills, create a directory under ``.claude/skills/<skill-name>/`` con
 Code Review / REVIEW.md
 -----------------------
 
-The repository includes a ``REVIEW.md`` file at its root with review-specific instructions: what a WarpX maintainer checks in a pull request, what counts as an important finding, what evidence a finding needs, and what not to report.
+The repository includes a ``REVIEW.md`` file at its root with instructions specific to code review.
 Claude Code's built-in ``/code-review`` command follows these instructions, together with ``CLAUDE.md``.
 
 Use it on your own branch to catch issues before requesting a review from other WarpX developers, or on someone else's pull request to prepare your review of it.
@@ -106,7 +106,7 @@ Usage (in Claude Code):
 Changes to ``REVIEW.md`` therefore take effect only once they are merged into ``development``.
 If ``origin`` points to your fork, keep its ``development`` branch up to date.
 
-To adapt the review instructions as a prompt for other assistants, see `REVIEW.md <https://github.com/BLAST-WarpX/warpx/blob/development/REVIEW.md>`__.
+With another coding agent, give it the instructions in `REVIEW.md <https://github.com/BLAST-WarpX/warpx/blob/development/REVIEW.md>`__ as a review prompt.
 ``REVIEW.md`` changes *what* the review checks and reports, not the format of its output.
 Keep it short and specific to reviews, and put general project instructions in ``AGENTS.md``.
 
