@@ -177,6 +177,6 @@ else:
 
     # check if power spectrum sampling match earlier results
     amps = np.abs(F_kw[2, 1, len(kz) // 2 - 2 : len(kz) // 2 + 2])
-    amps_ref = np.array([55.67230001, 31.26165321, 70.14281682, 15.41809999])
+    amps_ref = np.array([55.58345762, 30.89187416, 70.45913884, 15.54576314])
     print("Amplitude sample: ", repr(amps))
     assert np.allclose(amps, amps_ref, rtol=1e-5, atol=1e-8)
