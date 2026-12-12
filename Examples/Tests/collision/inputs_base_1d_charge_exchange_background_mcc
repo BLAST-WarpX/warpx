@@ -1,0 +1,57 @@
+# Base input for the 1D tests of charge exchange with background_mcc.
+# 100 eV He+ ions drift through a 300 K He background, with charge exchange
+# as the only process. The analysis script describes the expected result for
+# each scattering angle model.
+
+my_constants.E0 = 100.  # initial ion energy [eV]
+my_constants.mHe = 4.002602*m_u
+
+max_step = 1000
+warpx.const_dt = 1.e-9
+warpx.verbose = 1
+
+# geometry
+amr.n_cell = 32
+amr.max_level = 0
+amr.blocking_factor = 8
+geometry.dims = 1
+geometry.prob_lo = 0.
+geometry.prob_hi = 0.1
+
+# boundary
+boundary.field_lo = periodic
+boundary.field_hi = periodic
+boundary.particle_lo = periodic
+boundary.particle_hi = periodic
+
+# no field solve: the ions only interact with the background gas
+algo.maxwell_solver = none
+algo.particle_shape = 1
+
+# particles
+particles.species_names = he_ions
+he_ions.charge = q_e
+he_ions.mass = mHe
+he_ions.do_not_deposit = 1
+he_ions.injection_style = NUniformPerCell
+he_ions.num_particles_per_cell_each_dim = 2000
+he_ions.profile = constant
+he_ions.density = 1.e14
+he_ions.momentum_distribution_type = constant
+he_ions.uz = sqrt(2.*E0*q_e/mHe)/clight
+
+# collisions
+collisions.collision_names = mcc
+mcc.type = background_mcc
+mcc.species = he_ions
+mcc.background_density = 1.e20
+mcc.background_temperature = 300.
+mcc.background_mass = mHe
+mcc.scattering_processes = charge_exchange
+mcc.charge_exchange_cross_section = ../../../../warpx-data/MCC_cross_sections/He/charge_exchange.dat
+
+# diagnostics
+diagnostics.enable = 0
+warpx.reduced_diags_names = particle_energy
+particle_energy.type = ParticleEnergy
+particle_energy.intervals = 200

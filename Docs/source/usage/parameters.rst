@@ -3550,6 +3550,14 @@ Details about the collision models can be found in the :ref:`theory section <mul
     as the incident particle (in the center of mass frame).
     With ``backward``, the scattering angle is set to :math:`\pi`, i.e. the products are emitted in
     the opposite direction of the incident particle (in the center of mass frame).
+    For ``charge_exchange`` (:math:`A^+ + B \rightarrow A + B^+`), the angle refers to the outgoing
+    ion :math:`B^+` relative to the incoming atom :math:`B`, for both ``dsmc`` and ``background_mcc``.
+    With ``forward``, the particles only exchange an electron: the new ion :math:`B^+` keeps the
+    velocity of the atom it was formed from, and the new atom :math:`A` keeps the velocity of the
+    incoming ion. With ``backward`` and equal masses, the velocities are swapped instead, so the
+    ion velocity is unchanged.
+    With ``background_mcc``, the simulated ion continues as :math:`B^+` (the neutral :math:`A`
+    is not tracked).
 
 .. pp:param:: <collision_name>.ionization_species
     :type: ``float``
