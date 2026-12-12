@@ -6,6 +6,9 @@
  */
 #include "WarpXOpenPMD.H"
 
+#include "Diagnostics/ComputeDiagFunctors/HeatFluxFunctor.H"
+#include "Diagnostics/ComputeDiagFunctors/PressureTensorFunctor.H"
+
 #include "Particles/MultiParticleContainer.H"
 #include "Particles/ParticleIO.H"
 #include "Diagnostics/ParticleDiag/ParticleDiag.H"
@@ -389,6 +392,24 @@ namespace detail
             });
     }
 
+    /** \brief Check if a field name is a component of a per-species multi-component field
+     *
+     * @param[in] field_name      name of the field, without mesh-refinement level suffix
+     * @param[in] component_names component names without species suffix, e.g. `Pxx`
+     * @param[in] species_names   names of all particle species in the simulation
+     * @return true if field_name is `<component>_<species>` for one of the components
+     */
+    inline bool
+    isPerSpeciesComponentField ( std::string const & field_name,
+                                 std::vector<std::string> const & component_names,
+                                 std::vector<std::string> const & species_names )
+    {
+        return std::ranges::any_of(component_names,
+            [&](std::string const & comp) {
+                return isPerSpeciesField(field_name, comp + "_", species_names);
+            });
+    }
+
     /** \brief For a given field that is to be written to an openPMD file,
      * set the metadata that indicates the physical unit.
      *
@@ -442,11 +463,20 @@ namespace detail
         } else if (field_name == "Te" || isPerDirectionTemperature(field_name, species_names)){
             // hybrid-PIC electron temperature Te and per-direction temperatures, stored in K
             mesh.setUnitDimension({{openPMD::UnitDimension::theta, 1}});
-        } else if (field_name == "Pe"){ // hybrid-PIC electron pressure, stored in Pa
+        } else if (field_name == "Pe" || isPerSpeciesComponentField(
+                       field_name, PressureTensorFunctor::ComponentNames(), species_names)){
+            // hybrid-PIC electron pressure Pe and species pressure tensor components, in Pa
             mesh.setUnitDimension({
                                           {openPMD::UnitDimension::L, -1},
                                           {openPMD::UnitDimension::M,  1},
                                           {openPMD::UnitDimension::T, -2},
+                                  });
+        } else if (isPerSpeciesComponentField(
+                       field_name, HeatFluxFunctor::ComponentNames(), species_names)){
+            // species heat flux components, in W/m^2
+            mesh.setUnitDimension({
+                                          {openPMD::UnitDimension::M,  1},
+                                          {openPMD::UnitDimension::T, -3},
                                   });
         }
     }
@@ -1428,7 +1458,8 @@ WarpXOpenPMDPlot::SetupMeshComp (openPMD::Mesh& mesh,
                                  std::string const& field_name,
                                  int meshLevel,
                                  amrex::MultiFab const& mf,
-                                 bool var_in_theta_mode) const
+                                 bool var_in_theta_mode,
+                                 int n_theta_comps) const
 {
     auto mesh_comp = mesh[comp_name];
     amrex::Box const & global_box = full_geom.Domain();
@@ -1439,8 +1470,10 @@ WarpXOpenPMDPlot::SetupMeshComp (openPMD::Mesh& mesh,
     std::vector<double> const global_offset = getReversedVec(full_geom.ProbLo());
 #if defined(WARPX_DIM_RZ)
     if (var_in_theta_mode) {
-            global_size.emplace(global_size.begin(), WarpX::ncomps);
+            global_size.emplace(global_size.begin(), n_theta_comps);
     }
+#else
+    amrex::ignore_unused(n_theta_comps);
 #endif
     // - AxisLabels
     const std::vector<std::string> axis_labels = ::detail::getFieldAxisLabels(var_in_theta_mode);
@@ -1451,7 +1484,7 @@ WarpXOpenPMDPlot::SetupMeshComp (openPMD::Mesh& mesh,
     mesh.setDataOrder(openPMD::Mesh::DataOrder::C);
     if (var_in_theta_mode) {
         mesh.setGeometry("thetaMode");
-        mesh.setGeometryParameters("m=" + std::to_string(WarpX::n_rz_azimuthal_modes) + ";imag=+");
+        mesh.setGeometryParameters("m=" + std::to_string((n_theta_comps + 1) / 2) + ";imag=+");
     }
     mesh.setAxisLabels(axis_labels);
     mesh.setGridSpacing(grid_spacing);
@@ -1608,6 +1641,21 @@ WarpXOpenPMDPlot::WriteOpenPMDFieldsAll ( //const std::string& filename,
         amrex::Box const & global_box = full_geom.Domain();
 
         int const ncomp = mf[lev].nComp();
+
+        // Number of azimuthal-mode components that each thetaMode field provides:
+        // fields that are evolved in modes provide all 2*m-1, while fields that are
+        // computed on the r-z grid only (e.g. the temperature) provide the m=0 one.
+        std::map<std::string, int> n_theta_comps;
+        for ( int icomp=0; icomp<ncomp; icomp++ ) {
+            auto [varname_no_mode, mode_index] = GetFieldNameModeInt(varnames[icomp]);
+            if (mode_index == -1) { continue; }
+            std::string field_name = varname_no_mode;
+            std::string comp_name = openPMD::MeshRecordComponent::SCALAR;
+            GetMeshCompNames( lev, varname_no_mode, field_name, comp_name, true );
+            int& n = n_theta_comps[field_name];
+            n = std::max(n, mode_index + 1);
+        }
+
         for ( int icomp=0; icomp<ncomp; icomp++ ) {
             std::string const & varname = varnames[icomp];
 
@@ -1617,6 +1665,7 @@ WarpXOpenPMDPlot::WriteOpenPMDFieldsAll ( //const std::string& filename,
             std::string comp_name = openPMD::MeshRecordComponent::SCALAR;
             // assume fields are scalar unless they match the following match of known vector fields
             GetMeshCompNames( lev, varname_no_mode, field_name, comp_name, var_in_theta_mode );
+            int const field_n_theta_comps = var_in_theta_mode ? n_theta_comps.at(field_name) : 0;
             if ( first_write_to_iteration )
             {
                 if (comp_name == openPMD::MeshRecordComponent::SCALAR) {
@@ -1628,7 +1677,8 @@ WarpXOpenPMDPlot::WriteOpenPMDFieldsAll ( //const std::string& filename,
                                         field_name,
                                         lev,
                                         mf[lev],
-                                        var_in_theta_mode );
+                                        var_in_theta_mode,
+                                        field_n_theta_comps );
                     }
                 } else {
                     auto mesh = meshes[field_name];
@@ -1639,7 +1689,8 @@ WarpXOpenPMDPlot::WriteOpenPMDFieldsAll ( //const std::string& filename,
                                         field_name,
                                         lev,
                                         mf[lev],
-                                        var_in_theta_mode );
+                                        var_in_theta_mode,
+                                        field_n_theta_comps );
                     }
                 }
             }

@@ -218,6 +218,18 @@ private:
       amrex::Geometry& full_geom
   ) const;
 
+  /** Set up one mesh record component
+   *
+   * @param[in] mesh              the mesh (record) the component belongs to
+   * @param[in] full_geom         the geometry of the full domain
+   * @param[in] comp_name         name of the component (SCALAR or a vector component)
+   * @param[in] field_name        name of the mesh (record)
+   * @param[in] meshLevel         mesh-refinement level
+   * @param[in] mf                the MultiFab that holds the data
+   * @param[in] var_in_theta_mode whether the field is written in thetaMode geometry
+   * @param[in] n_theta_comps     number of azimuthal-mode components of this field in thetaMode
+   *                              (2*m-1 for m modes); unused otherwise
+   */
   void SetupMeshComp (
       openPMD::Mesh& mesh,
       amrex::Geometry const& full_geom,
@@ -225,7 +237,8 @@ private:
       std::string const& field_name,
       int meshLevel,
       amrex::MultiFab const& mf,
-      bool var_in_theta_mode
+      bool var_in_theta_mode,
+      int n_theta_comps
   ) const;
 
   /** Get Component Names from WarpX name
