@@ -362,6 +362,10 @@ void InverseBremsstrahlung::doInverseBremsstrahlungWithinTile (
 
             });
 
+            // bins_electrons and the per-cell vectors are freed when they go out of scope,
+            // and their memory may then be reused by the next tile (on another GPU stream)
+            // while the kernel above is still running
+            amrex::Gpu::streamSynchronize();
         }
 
 }
