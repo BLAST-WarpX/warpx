@@ -110,6 +110,28 @@ struct CylindricalYeeAlgorithm {
         return 1._rt/r * inv_dr*( (r+0.5_rt*dr)*F(i,j,k,comp) - (r-0.5_rt*dr)*F(i-1,j,k,comp) );
     }
 
+    /** Averages a field `F` that is on a *cell-centered* grid in `r` to the
+     * *nodal* grid, weighting its two neighboring values with their radius:
+     * `[(r-dr/2)*F(r-dr/2) + (r+dr/2)*F(r+dr/2)] / (2r)`.
+     * Each pair of a cell and a neighboring node then counts with the same
+     * weight, half the cell radius, in the two volume sums
+     * `sum_cells r*F*avg(G)` and `sum_nodes r*G*avg_r(F)`,
+     * where `G` is any nodal field, `avg` is its unweighted average to the
+     * cell centers and `avg_r` is this average: the two sums are equal.
+     * The input parameter `r` is given at the nodal position and must not be zero */
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    static amrex::Real DownwardRadiusWeightedAverage (
+        amrex::Array4<amrex::Real const> const& F,
+        amrex::Real const r, amrex::Real const dr,
+        int const i, int const j, int const k, int const comp ) {
+
+        using namespace amrex;
+
+        Real const w_lo = (r - 0.5_rt*dr) / (2._rt*r);
+        Real const w_hi = (r + 0.5_rt*dr) / (2._rt*r);
+        return w_lo*F(i-1,j,k,comp) + w_hi*F(i,j,k,comp);
+    }
+
     /**
      * Perform derivative along r on a cell-centered grid, from a nodal field `F` */
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
