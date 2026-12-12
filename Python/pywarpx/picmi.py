@@ -5554,7 +5554,7 @@ class ParticleBoundaryScrapingDiagnostic(
     )
 
     format: str = Field(default="openpmd", description="Diagnostic file format")
-    openpmd_backend: str | None = Field(
+    openpmd_backend: Literal["bp5", "bp4", "h5", "sst", "ssc", "json", None] = Field(
         default=None,
         description="openPMD backend file format: 'bp5', 'bp4', 'h5', or 'json'. By default, the first available backend in this order is used.",
     )
