@@ -36,7 +36,7 @@ public:
         WarpX& warpx,
         int lev,
         amrex::BoxArray const& ba,
-        amrex::DistributionMapping const& dm);
+        amrex::DistributionMapping const& dm) const;
 
     void InitData (WarpX& warpx);
 

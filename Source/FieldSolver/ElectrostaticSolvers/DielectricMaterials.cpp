@@ -287,7 +287,7 @@ DielectricMaterials::AllocLevelData (
     WarpX& warpx,
     int const lev,
     amrex::BoxArray const& ba,
-    amrex::DistributionMapping const& dm)
+    amrex::DistributionMapping const& dm) const
 {
     if (!hasDielectrics()) { return; }
 
