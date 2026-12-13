@@ -80,11 +80,12 @@ struct LatticeElementFinder
      * @param[in] a_pti specifies the grid where the finder is defined
      * @param[in] a_offset particle index offset needed to access particle info
      * @param[in] accelerator_lattice a reference to the accelerator lattice, which is shared by all levels of refinement
-     * @param[in] dts vector containing the timestep sizes at all refinement levels
+     * @param[in] time the time of the particle positions
+     * @param[in] push_start, push_end the start and end of the momentum push, relative to time
      */
     [[nodiscard]] LatticeElementFinderDevice GetFinderDeviceInstance (
         WarpXParIter const& a_pti, int a_offset, AcceleratorLattice const& accelerator_lattice,
-        const amrex::Vector<amrex::Real>&  dts) const;
+        amrex::Real time, amrex::Real push_start, amrex::Real push_end) const;
 
     /* The index lookup tables for each lattice element type */
     amrex::Gpu::DeviceVector<int> d_quad_indices;
@@ -116,13 +117,14 @@ struct LatticeElementFinderDevice
      * @param[in] a_offset particle index offset needed to access particle info
      * @param[in] accelerator_lattice a reference to the accelerator lattice, which is shared by all levels of refinement
      * @param[in] h_finder The host level instance of the element finder that this is associated with
-     * @param[in] dts vector containing the timestep sizes at all refinement levels
+     * @param[in] time the time of the particle positions
+     * @param[in] push_start, push_end the start and end of the momentum push, relative to time
      */
     void
     InitLatticeElementFinderDevice (WarpXParIter const& a_pti, int a_offset,
                                     AcceleratorLattice const& accelerator_lattice,
                                     LatticeElementFinder const & h_finder,
-                                    const amrex::Vector<amrex::Real>& dts);
+                                    amrex::Real time, amrex::Real push_start, amrex::Real push_end);
 
     /* Whether the class has been initialized */
     bool m_initialized = false;
@@ -131,7 +133,10 @@ struct LatticeElementFinderDevice
     int m_nz;
     amrex::Real m_zmin;
     amrex::Real m_dz;
-    amrex::Real m_dt;
+
+    /* Start and end of the momentum push, relative to m_time */
+    amrex::Real m_push_start;
+    amrex::Real m_push_end;
 
     /* Parameters needed for the Lorentz transforms into and out of the boosted frame */
     amrex::ParticleReal m_gamma_boost;
@@ -185,12 +190,14 @@ struct LatticeElementFinderDevice
         amrex::ParticleReal const gamma = std::sqrt(1._prt + (m_ux[i]*m_ux[i] + m_uy[i]*m_uy[i] + m_uz[i]*m_uz[i])*inv_c2);
         amrex::ParticleReal const vzp = m_uz[i]/gamma;
 
-        amrex::ParticleReal zpvdt = z + vzp*m_dt;
+        // The residence corrections need the positions at the start and end of the momentum push
+        amrex::ParticleReal z_start = z + vzp*m_push_start;
+        amrex::ParticleReal z_end = z + vzp*m_push_end;
 
-        // The position passed to the get_field methods needs to be in the lab frame.
+        // The positions passed to the get_field methods need to be in the lab frame.
         if (m_gamma_boost > 1._prt) {
-            z = m_gamma_boost*z + m_uz_boost*m_time;
-            zpvdt = m_gamma_boost*zpvdt + m_uz_boost*(m_time + m_dt);
+            z_start = m_gamma_boost*z_start + m_uz_boost*(m_time + m_push_start);
+            z_end = m_gamma_boost*z_end + m_uz_boost*(m_time + m_push_end);
         }
 
         amrex::ParticleReal Ex_sum = 0._prt;
@@ -204,7 +211,7 @@ struct LatticeElementFinderDevice
             if (d_quad_indices_arr[iz] > -1) {
                 const auto ielement = d_quad_indices_arr[iz];
                 amrex::ParticleReal Ex, Ey, Bx, By;
-                d_quad[ielement].get_field(x, y, z, zpvdt, Ex, Ey, Bx, By);
+                d_quad[ielement].get_field(x, y, z_start, z_end, Ex, Ey, Bx, By);
                 Ex_sum += Ex;
                 Ey_sum += Ey;
                 Bx_sum += Bx;
@@ -216,7 +223,7 @@ struct LatticeElementFinderDevice
             if (d_plasmalens_indices_arr[iz] > -1) {
                 const auto ielement = d_plasmalens_indices_arr[iz];
                 amrex::ParticleReal Ex, Ey, Bx, By;
-                d_plasmalens[ielement].get_field(x, y, z, zpvdt, Ex, Ey, Bx, By);
+                d_plasmalens[ielement].get_field(x, y, z_start, z_end, Ex, Ey, Bx, By);
                 Ex_sum += Ex;
                 Ey_sum += Ey;
                 Bx_sum += Bx;
