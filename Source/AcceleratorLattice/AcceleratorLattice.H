@@ -11,12 +11,17 @@
 #include "LatticeElements/Drift.H"
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
+#include "LatticeElements/LatticeElementTable.H"
+
+#include <AMReX_LayoutData.H>
+#include <AMReX_Vector.H>
 
 #include <memory>
 #include <string>
 #include <vector>
 
-/* \brief AcceleratorLattice contains the lattice elements
+/* \brief AcceleratorLattice contains the lattice elements, which are the same on all levels of refinement,
+ * and the element finders, one per level of refinement
  */
 class AcceleratorLattice
 {
@@ -32,9 +37,6 @@ public:
      */
     void
     ReadLattice (std::string const & root_name, amrex::ParticleReal & z_location);
-
-    /* Refinement level at which this accelerator lattice is defined */
-    int m_level;
 
     /* Flags where any lattice elements have been specified by the user */
     bool m_lattice_defined = false;
@@ -63,10 +65,10 @@ public:
      */
     void UpdateElementFinder (int lev, const amrex::Vector<amrex::Real>& time);
 
-    /* The lattice element finder handles the lookup that finds the elements at the particle locations.
-     * It should follow the same grid layout as the main grids.
+    /* The lattice element finders, one per level of refinement, handle the lookup that finds the elements
+     * at the particle locations. Each should follow the same grid layout as the main grids at its level.
      */
-    std::unique_ptr<amrex::LayoutData<LatticeElementFinder>> m_element_finder;
+    amrex::Vector<std::unique_ptr<amrex::LayoutData<LatticeElementFinder>>> m_element_finder;
 
     /**
      * \brief Return an instance of a lattice finder associated with the grid and that can be used
@@ -80,9 +82,9 @@ public:
     GetFinderDeviceInstance (WarpXParIter const& a_pti, int a_offset, const amrex::Vector<amrex::Real>& dts) const;
 
     /* All of the available lattice element types */
-    Drift h_drift;
-    HardEdgedQuadrupole h_quad;
-    HardEdgedPlasmaLens h_plasmalens;
+    LatticeElementTable<Drift> m_drift;
+    LatticeElementTable<HardEdgedQuadrupole> m_quad;
+    LatticeElementTable<HardEdgedPlasmaLens> m_plasmalens;
 
 private:
 

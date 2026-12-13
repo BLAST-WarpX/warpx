@@ -19,11 +19,9 @@ GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset
     auto& warpx = WarpX::GetInstance();
     auto& mypc = warpx.GetPartContainer();
 
-    const int lev = a_pti.GetLevel();
-
     const auto& dts = warpx.getdt();
 
-    AcceleratorLattice const & accelerator_lattice = warpx.get_accelerator_lattice(lev);
+    AcceleratorLattice const & accelerator_lattice = warpx.get_accelerator_lattice();
     if (accelerator_lattice.m_lattice_defined) {
         d_lattice_element_finder = accelerator_lattice.GetFinderDeviceInstance(a_pti, static_cast<int>(a_offset), dts);
     }
