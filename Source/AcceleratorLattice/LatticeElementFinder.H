@@ -10,6 +10,7 @@
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
 #include "LatticeElements/LatticeElementTable.H"
+#include "LatticeElements/Sol.H"
 #include "Particles/Pusher/GetAndSetPosition.H"
 #include "Particles/WarpXParticleContainer_fwd.H"
 
@@ -89,6 +90,7 @@ struct LatticeElementFinder
     /* The index lookup tables for each lattice element type */
     amrex::Gpu::DeviceVector<int> d_quad_indices;
     amrex::Gpu::DeviceVector<int> d_plasmalens_indices;
+    amrex::Gpu::DeviceVector<int> d_sol_indices;
 
     /**
      * \brief Fill in the index lookup tables
@@ -147,10 +149,12 @@ struct LatticeElementFinderDevice
      * valid until the elements are next changed on the host */
     LatticeElementTableView<HardEdgedQuadrupole> d_quad;
     LatticeElementTableView<HardEdgedPlasmaLens> d_plasmalens;
+    LatticeElementTableView<Sol> d_sol;
 
     /* Device level index lookup tables for each element type */
     int const* d_quad_indices_arr = nullptr;
     int const* d_plasmalens_indices_arr = nullptr;
+    int const* d_sol_indices_arr = nullptr;
 
     /**
      * \brief Gather the field for the particle from the lattice elements
@@ -198,7 +202,7 @@ struct LatticeElementFinderDevice
         const amrex::ParticleReal Ez_sum = 0._prt;
         amrex::ParticleReal Bx_sum = 0._prt;
         amrex::ParticleReal By_sum = 0._prt;
-        const amrex::ParticleReal Bz_sum = 0._prt;
+        amrex::ParticleReal Bz_sum = 0._prt;
 
         if (d_quad.size() > 0) {
             if (d_quad_indices_arr[iz] > -1) {
@@ -221,6 +225,17 @@ struct LatticeElementFinderDevice
                 Ey_sum += Ey;
                 Bx_sum += Bx;
                 By_sum += By;
+            }
+        }
+
+        if (d_sol.size() > 0) {
+            if (d_sol_indices_arr[iz] > -1) {
+                const auto ielement = d_sol_indices_arr[iz];
+                amrex::ParticleReal Bx, By, Bz;
+                d_sol[ielement].get_field(x, y, z, Bx, By, Bz);
+                Bx_sum += Bx;
+                By_sum += By;
+                Bz_sum += Bz;
             }
         }
 

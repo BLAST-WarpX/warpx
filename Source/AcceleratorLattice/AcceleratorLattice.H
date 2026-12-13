@@ -12,6 +12,7 @@
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
 #include "LatticeElements/LatticeElementTable.H"
+#include "LatticeElements/Sol.H"
 
 #include <AMReX_LayoutData.H>
 #include <AMReX_Vector.H>
@@ -85,6 +86,7 @@ public:
     LatticeElementTable<Drift> m_drift;
     LatticeElementTable<HardEdgedQuadrupole> m_quad;
     LatticeElementTable<HardEdgedPlasmaLens> m_plasmalens;
+    LatticeElementTable<Sol> m_sol;
 
 private:
 

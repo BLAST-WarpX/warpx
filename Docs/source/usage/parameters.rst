@@ -3151,6 +3151,36 @@ The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries
             * ``<element_name>.dBdx`` (``float``, in Tesla/meter) optional (default: 0.) the magnetic field gradient
               The field applied to the particles will be ``Bx = dBdx*y`` and ``By = -dBdx*x``.
 
+        * ``sol`` for a solenoid with fringe fields.
+          The magnetic field :math:`B_0(z)` on the axis is the one of a cylindrical current sheet (length :math:`l`, radius :math:`R`) in the center of the element.
+          The field off the axis is its expansion in the radius :math:`r`.
+          This is the model of ``addnewsolenoid`` by D. P. Grote in Warp
+          (:cite:t:`param-Friedman2014`, `source code <https://bitbucket.org/berkeleylab/warp/src/19c22cfe887dcbbf1c6ade459109e04b13baeb06/scripts/lattice/solenoid.py>`__):
+
+          .. math::
+
+             B_0(z) &= \frac{\mathrm{bscale}}{2} \sqrt{1 + \frac{4R^2}{l^2}} \left[ \frac{z + l/2}{\sqrt{(z + l/2)^2 + R^2}} - \frac{z - l/2}{\sqrt{(z - l/2)^2 + R^2}} \right] \\
+             B_z &= B_0 - \frac{r^2}{4} \frac{d^2B_0}{dz^2} + \frac{r^4}{64} \frac{d^4B_0}{dz^4} - \dots \\
+             B_r &= -\frac{r}{2} \frac{dB_0}{dz} + \frac{r^3}{16} \frac{d^3B_0}{dz^3} - \dots
+
+          where :math:`z` is relative to the center of the element.
+          The field is zero outside of the element and for :math:`r \geq R`.
+          This element is not supported in 2D (XZ).
+          This requires these additional parameters:
+
+            * ``<element_name>.ds`` (``float``, in meters) the segment length, including the fringe fields.
+              For comparison, Warp by default includes fringe fields of 10 coil radii on each side of the coil.
+              There is a warning if the field on the axis at the ends of the element is more than 1% of ``bscale``.
+
+            * ``<element_name>.bscale`` (``float``, in Tesla) the magnetic field on the axis in the center of the solenoid
+
+            * ``<element_name>.coil_length`` (``float``, in meters) the length :math:`l` of the current sheet
+
+            * ``<element_name>.coil_radius`` (``float``, in meters) the radius :math:`R` of the current sheet
+
+            * ``<element_name>.nonlinear_terms`` (``integer``, between 0 and 3) optional (default: 1) the number of terms after the linear one in the expansion in the radius.
+              The expansion converges slowly for particles close to the coil radius, where more terms can also be less accurate.
+
         * ``line`` a sub-lattice (line) of elements to append to the lattice.
 
             * ``<element_name>.elements`` (``list of strings``) optional (default: no elements)

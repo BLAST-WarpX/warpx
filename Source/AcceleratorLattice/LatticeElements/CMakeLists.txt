@@ -5,5 +5,6 @@ foreach(D IN LISTS WarpX_DIMS)
         LatticeElementBase.cpp
         HardEdgedQuadrupole.cpp
         HardEdgedPlasmaLens.cpp
+        Sol.cpp
     )
 endforeach()
