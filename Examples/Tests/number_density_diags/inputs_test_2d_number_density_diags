@@ -82,4 +82,4 @@ photons.uy = 1.
 diagnostics.diags_names = diag1
 diag1.intervals = 2
 diag1.diag_type = Full
-diag1.fields_to_plot = number_density_neutrals rho_electrons number_density_ions number_density_electrons rho_ions number_density_photons rho_neutrals rho_photons
+diag1.fields_to_plot = n_neutrals rho_electrons n_ions n_electrons rho_ions n_photons rho_neutrals rho_photons

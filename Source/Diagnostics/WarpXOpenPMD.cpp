@@ -435,7 +435,7 @@ namespace detail
                                           {openPMD::UnitDimension::I,  1},
                                           {openPMD::UnitDimension::T,  1},
                                   });
-        } else if (isPerSpeciesField(field_name, "number_density_", species_names)){ // number density
+        } else if (isPerSpeciesField(field_name, "n_", species_names)){ // number density
             mesh.setUnitDimension({{openPMD::UnitDimension::L, -3}});
         } else if (isPerSpeciesField(field_name, "T_", species_names)){
             // species temperature T_<species>, stored in eV: readers multiply by unitSI to get K

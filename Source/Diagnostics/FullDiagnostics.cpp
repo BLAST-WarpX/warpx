@@ -487,10 +487,9 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
             if (update_varnames) {
                 AddRZModesToOutputNames(std::string("rho"), ncomp);
             }
-        } else if ( m_varnames_fields[comp].starts_with("rho_") ||
-                    m_varnames_fields[comp].starts_with("number_density_") ){
+        } else if ( m_varnames_fields[comp].starts_with("rho_") || m_varnames_fields[comp].starts_with("n_") ){
             // Initialize rho functor to dump rho (or the number density) per species
-            const auto deposited_quantity = m_varnames_fields[comp].starts_with("number_density_") ?
+            const auto deposited_quantity = m_varnames_fields[comp].starts_with("n_") ?
                 DepositedQuantity::NumberDensity : DepositedQuantity::ChargeDensity;
             m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true,
                                                         m_rho_per_species_index[i_rho_species], false, ncomp,
@@ -1002,9 +1001,9 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
         if ( m_varnames[comp] == "rho" ){
             // Initialize rho functor to dump total rho
             m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true);
-        } else if ( m_varnames[comp].starts_with("rho_") || m_varnames[comp].starts_with("number_density_") ){
+        } else if ( m_varnames[comp].starts_with("rho_") || m_varnames[comp].starts_with("n_") ){
             // Initialize rho functor to dump rho (or the number density) per species
-            const auto deposited_quantity = m_varnames[comp].starts_with("number_density_") ?
+            const auto deposited_quantity = m_varnames[comp].starts_with("n_") ?
                 DepositedQuantity::NumberDensity : DepositedQuantity::ChargeDensity;
             m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true, m_rho_per_species_index[i_rho_species],
                                                                            /*convertRZmodes2cartesian=*/true, /*ncomp=*/1, deposited_quantity);

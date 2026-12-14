@@ -17,10 +17,10 @@
     "particle_weight": 256000000000000.0
   },
   "lev=0": {
-    "number_density_electrons": 1.024e+27,
-    "number_density_ions": 2.5599999999999993e+26,
-    "number_density_neutrals": 1.024e+27,
-    "number_density_photons": 5.1199999999999985e+26,
+    "n_electrons": 1.024e+27,
+    "n_ions": 2.5599999999999993e+26,
+    "n_neutrals": 1.024e+27,
+    "n_photons": 5.1199999999999985e+26,
     "rho_electrons": 164062887.32159996,
     "rho_ions": 82031443.66079998,
     "rho_neutrals": 0.0,

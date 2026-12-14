@@ -324,7 +324,7 @@ protected:
     /** Number of output buffers. The value is set to 1 for all FullDiagnostics */
     int m_num_buffers;
     /** Array of species indices that dump rho or the number density per species,
-     *  in the order of the rho_<species> and number_density_<species> fields */
+     *  in the order of the rho_<species> and n_<species> fields */
     amrex::Vector<int> m_rho_per_species_index;
     /** Array of species indices that dump temperature per species */
     amrex::Vector<int> m_T_per_species_index;

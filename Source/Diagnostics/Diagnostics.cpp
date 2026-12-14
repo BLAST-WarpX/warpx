@@ -281,10 +281,10 @@ Diagnostics::BaseReadParameters ()
     // Loop over all fields stored in m_varnames
     for (const auto& var : m_varnames) {
         // Check if m_varnames contains a string of the form rho_<species_name>
-        // or number_density_<species_name>
-        if (var.starts_with("rho_") || var.starts_with("number_density_")) {
+        // or n_<species_name> (number density)
+        if (var.starts_with("rho_") || var.starts_with("n_")) {
             // Extract species name from the string
-            const std::string_view prefix = var.starts_with("rho_") ? "rho_" : "number_density_";
+            const std::string_view prefix = var.starts_with("rho_") ? "rho_" : "n_";
             const std::string species = var.substr(prefix.size());
             // Boolean used to check if species name was misspelled
             bool species_name_is_wrong = true;

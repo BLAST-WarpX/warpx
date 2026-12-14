@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """
-This script checks the number_density_<species> field diagnostic.
+This script checks the n_<species> (number density) field diagnostic.
 
 The simulation contains electrons, field-ionizable carbon ions with an
 initial ionization level of 2, neutrals and photons, with density profiles
@@ -51,7 +51,7 @@ species_list = {
 }
 
 for species, (profile, charge) in species_list.items():
-    n = grid["boxlib", f"number_density_{species}"].v.squeeze()
+    n = grid["boxlib", f"n_{species}"].v.squeeze()
     rho = grid["boxlib", f"rho_{species}"].v.squeeze()
 
     # The number density integrates to the total weight of the particles
