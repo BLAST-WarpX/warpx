@@ -27,6 +27,7 @@
 #include <AMReX_REAL.H>
 
 #include <array>
+#include <cmath>
 #include <memory>
 
 using namespace amrex;
@@ -52,6 +53,8 @@ void FiniteDifferenceSolver::ApplySilverMuellerBoundary (
     amrex::ignore_unused(field_boundary_lo);
 #endif
 
+    const amrex::Real wave_speed = PhysConst::c / std::sqrt(m_epsilon_r);
+
     // Ensure that we are using the Yee solver
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
         m_fdtd_algo == ElectromagneticSolverAlgo::Yee,
@@ -63,15 +66,15 @@ void FiniteDifferenceSolver::ApplySilverMuellerBoundary (
 
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER)
     // Calculate relevant coefficients
-    amrex::Real const cdt = PhysConst::c*dt;
+    amrex::Real const cdt = wave_speed*dt;
     amrex::Real const cdt_over_dr = cdt*m_h_stencil_coefs_r[0];
     amrex::Real const coef1_r = (1._rt - cdt_over_dr)/(1._rt + cdt_over_dr);
-    amrex::Real const coef2_r = 2._rt*cdt_over_dr/(1._rt + cdt_over_dr) / PhysConst::c;
-    amrex::Real const coef3_r = cdt/(1._rt + cdt_over_dr) / PhysConst::c;
+    amrex::Real const coef2_r = 2._rt*cdt_over_dr/(1._rt + cdt_over_dr) / wave_speed;
+    amrex::Real const coef3_r = cdt/(1._rt + cdt_over_dr) / wave_speed;
 #if defined(WARPX_DIM_RZ)
     amrex::Real const cdt_over_dz = cdt*m_h_stencil_coefs_z[0];
     amrex::Real const coef1_z = (1._rt - cdt_over_dz)/(1._rt + cdt_over_dz);
-    amrex::Real const coef2_z = 2._rt*cdt_over_dz/(1._rt + cdt_over_dz) / PhysConst::c;
+    amrex::Real const coef2_z = 2._rt*cdt_over_dz/(1._rt + cdt_over_dz) / wave_speed;
 #endif
 
     // Extract stencil coefficients
@@ -200,18 +203,18 @@ void FiniteDifferenceSolver::ApplySilverMuellerBoundary (
 
     // Calculate relevant coefficients
 #if (defined WARPX_DIM_3D || WARPX_DIM_XZ)
-    amrex::Real const cdt_over_dx = PhysConst::c*dt*m_h_stencil_coefs_x[0];
+    amrex::Real const cdt_over_dx = wave_speed*dt*m_h_stencil_coefs_x[0];
     amrex::Real const coef1_x = (1._rt - cdt_over_dx)/(1._rt + cdt_over_dx);
-    amrex::Real const coef2_x = 2._rt*cdt_over_dx/(1._rt + cdt_over_dx) / PhysConst::c;
+    amrex::Real const coef2_x = 2._rt*cdt_over_dx/(1._rt + cdt_over_dx) / wave_speed;
 #endif
 #ifdef WARPX_DIM_3D
-    amrex::Real const cdt_over_dy = PhysConst::c*dt*m_h_stencil_coefs_y[0];
+    amrex::Real const cdt_over_dy = wave_speed*dt*m_h_stencil_coefs_y[0];
     amrex::Real const coef1_y = (1._rt - cdt_over_dy)/(1._rt + cdt_over_dy);
-    amrex::Real const coef2_y = 2._rt*cdt_over_dy/(1._rt + cdt_over_dy) / PhysConst::c;
+    amrex::Real const coef2_y = 2._rt*cdt_over_dy/(1._rt + cdt_over_dy) / wave_speed;
 #endif
-    amrex::Real const cdt_over_dz = PhysConst::c*dt*m_h_stencil_coefs_z[0];
+    amrex::Real const cdt_over_dz = wave_speed*dt*m_h_stencil_coefs_z[0];
     amrex::Real const coef1_z = (1._rt - cdt_over_dz)/(1._rt + cdt_over_dz);
-    amrex::Real const coef2_z = 2._rt*cdt_over_dz/(1._rt + cdt_over_dz) / PhysConst::c;
+    amrex::Real const coef2_z = 2._rt*cdt_over_dz/(1._rt + cdt_over_dz) / wave_speed;
 
 #if (defined WARPX_DIM_3D || WARPX_DIM_XZ)
     bool const apply_lo_x = (field_boundary_lo[0] == FieldBoundaryType::Absorbing_Silver_Mueller);

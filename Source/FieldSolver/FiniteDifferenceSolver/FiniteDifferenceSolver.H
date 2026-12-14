@@ -52,7 +52,8 @@ class FiniteDifferenceSolver
         FiniteDifferenceSolver (
             ElectromagneticSolverAlgo fdtd_algo,
             std::array<amrex::Real,3> cell_size,
-            ablastr::utils::enums::GridType grid_type );
+            ablastr::utils::enums::GridType grid_type,
+            amrex::Real epsilon_r );
 
         void EvolveB ( ablastr::fields::MultiFabRegister& fields,
                        int lev,
@@ -284,6 +285,7 @@ class FiniteDifferenceSolver
 
         ElectromagneticSolverAlgo m_fdtd_algo;
         ablastr::utils::enums::GridType m_grid_type;
+        amrex::Real m_epsilon_r;
 
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER)
         amrex::Real m_dr, m_rmin;

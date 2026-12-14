@@ -161,6 +161,8 @@ public:
     void ImplicitComputeRHSE (int lev, amrex::Real dt, WarpXSolverVec& a_Erhs_vec);
     void ImplicitComputeRHSE (int lev, PatchType patch_type, amrex::Real dt, WarpXSolverVec& a_Erhs_vec);
 
+    [[nodiscard]] amrex::Real getEpsilonR () const { return m_epsilon_r; }
+
     MultiParticleContainer& GetPartContainer () { return *mypc; }
     MultiFluidContainer& GetFluidContainer () { return *myfl; }
     ElectrostaticSolver& GetElectrostaticSolver () {return *m_electrostatic_solver;}
@@ -614,6 +616,18 @@ public:
                               amrex::MultiFab* Jy, amrex::MultiFab* Jz,
                               PatchType patch_type);
 
+    /**
+     * \brief Fold diagonal preconditioner mass matrices at physical boundaries and the axis.
+     * Map both current rows and electric-field columns, then zero constrained entries.
+     * Apply to raw coefficients before inverse-volume scaling.
+     */
+    void ApplyDiagonalMassMatricesBoundary (int lev, amrex::MultiFab* Sxx,
+                                            amrex::MultiFab* Syy, amrex::MultiFab* Szz,
+                                            const amrex::IntVect& ncomp_xx,
+                                            const amrex::IntVect& ncomp_yy,
+                                            const amrex::IntVect& ncomp_zz,
+                                            PatchType patch_type);
+
     void ApplyEfieldBoundary (int lev, PatchType patch_type, amrex::Real cur_time);
     void ApplyBfieldBoundary (int lev, PatchType patch_type, SubcyclingHalf subcycling_half, amrex::Real cur_time);
 
@@ -711,7 +725,7 @@ public:
      * filter (if used), exchange guard cells, and interpolate across MR levels.
      * Contains separate calls to WarpX::SyncCurrent and WarpX::SyncRho.
      */
-    void SyncCurrentAndRho ();
+    void SyncCurrentAndRho (bool sync_rho = true);
 
     /**
      * \brief Finalize deposited current on all fine and coarse patches.
@@ -1545,6 +1559,7 @@ private:
     int regrid_int = -1;
 
     amrex::Real cfl = amrex::Real(0.999);
+    amrex::Real m_epsilon_r = amrex::Real(1.0);
 
     std::string restart_chkfile;
 

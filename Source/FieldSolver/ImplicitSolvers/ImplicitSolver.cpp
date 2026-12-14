@@ -289,29 +289,6 @@ void ImplicitSolver::ReinitializePETScIfDue (const int a_step, const bool verbos
     }
 }
 
-void ImplicitSolver::CumulateJ ()
-{
-
-    // Add J0, which contains J from particles included in the mass matrices (MM) to current_fp, which
-    // is either zero or contains J from suborbit particles that are not included in the MM.
-    // Do this BEFORE call to SyncCurrentAndRho().
-    //
-    // J during the linear stage of JFNK is computed as J(E=E0+dE) = J_suborbit + J0 + MM*(E - E0),
-    // where MM are the mass matrices (i.e., dJ/dE), E0 is the electric field at the start of the Newton
-    // step (see SaveE function), J0 is the current associated with particles that are included in the MM
-    // using E0, and J_suborbit is the current associated with particles that have suborbits.
-
-    using warpx::fields::FieldType;
-    for (int lev = 0; lev < m_num_amr_levels; ++lev) {
-        ablastr::fields::VectorField J = m_WarpX->m_fields.get_alldirs(FieldType::current_fp, lev);
-        const ablastr::fields::VectorField J0 = m_WarpX->m_fields.get_alldirs(FieldType::current_fp_non_suborbit, lev);
-        amrex::MultiFab::Add(*J[0], *J0[0], 0, 0, J0[0]->nComp(), J0[0]->nGrowVect());
-        amrex::MultiFab::Add(*J[1], *J0[1], 0, 0, J0[1]->nComp(), J0[1]->nGrowVect());
-        amrex::MultiFab::Add(*J[2], *J0[2], 0, 0, J0[2]->nComp(), J0[2]->nGrowVect());
-    }
-
-}
-
 void ImplicitSolver::SaveE ()
 {
     // Copy Efield_fp to E0.
@@ -366,7 +343,9 @@ void ImplicitSolver::ApplyMassMatrices (
     for (int lev = 0; lev < nlevs; ++lev) {
 
         ablastr::fields::VectorField SX = m_WarpX->m_fields.get_alldirs(FieldType::MassMatrices_X, lev);
+#if !defined(WARPX_EM_TEY)
         ablastr::fields::VectorField SY = m_WarpX->m_fields.get_alldirs(FieldType::MassMatrices_Y, lev);
+#endif
         ablastr::fields::VectorField SZ = m_WarpX->m_fields.get_alldirs(FieldType::MassMatrices_Z, lev);
 
         if (a_zero_out_first) {
@@ -376,28 +355,33 @@ void ImplicitSolver::ApplyMassMatrices (
         }
 
         const amrex::IntVect outx_nodal = a_out[lev][0]->ixType().toIntVect();
+#if !defined(WARPX_EM_TEY)
         const amrex::IntVect outy_nodal = a_out[lev][1]->ixType().toIntVect();
+#endif
         const amrex::IntVect outz_nodal = a_out[lev][2]->ixType().toIntVect();
 
         // Compute the component offset in each direction (careful with staggering)
-        amrex::IntVect offset_xx, offset_xy, offset_xz;
-        amrex::IntVect offset_yx, offset_yy, offset_yz;
-        amrex::IntVect offset_zx, offset_zy, offset_zz;
+        amrex::IntVect offset_xx, offset_xz, offset_zx, offset_zz;
+#if !defined(WARPX_EM_TEY)
+        amrex::IntVect offset_xy, offset_yx, offset_yy, offset_yz, offset_zy;
+#endif
         for (int dir = 0; dir < AMREX_SPACEDIM; dir++) {
             offset_xx[dir] = (m_ncomp_xx[dir]-1)/2;
-            offset_xy[dir] = (outx_nodal[dir] > outy_nodal[dir]) ?  (m_ncomp_xy[dir]/2)
-                                                                 : ((m_ncomp_xy[dir]-1)/2);
             offset_xz[dir] = (outx_nodal[dir] > outz_nodal[dir]) ?  (m_ncomp_xz[dir]/2)
                                                                  : ((m_ncomp_xz[dir]-1)/2);
+#if !defined(WARPX_EM_TEY)
+            offset_xy[dir] = (outx_nodal[dir] > outy_nodal[dir]) ?  (m_ncomp_xy[dir]/2)
+                                                                 : ((m_ncomp_xy[dir]-1)/2);
             offset_yx[dir] = (outy_nodal[dir] > outx_nodal[dir]) ?  (m_ncomp_yx[dir]/2)
                                                                  : ((m_ncomp_yx[dir]-1)/2);
             offset_yy[dir] = (m_ncomp_yy[dir]-1)/2;
             offset_yz[dir] = (outy_nodal[dir] > outz_nodal[dir]) ?  (m_ncomp_yz[dir]/2)
                                                                  : ((m_ncomp_yz[dir]-1)/2);
-            offset_zx[dir] = (outz_nodal[dir] > outx_nodal[dir]) ?  (m_ncomp_zx[dir]/2)
-                                                                 : ((m_ncomp_zx[dir]-1)/2);
             offset_zy[dir] = (outz_nodal[dir] > outy_nodal[dir]) ?  (m_ncomp_zy[dir]/2)
                                                                  : ((m_ncomp_zy[dir]-1)/2);
+#endif
+            offset_zx[dir] = (outz_nodal[dir] > outx_nodal[dir]) ?  (m_ncomp_zx[dir]/2)
+                                                                 : ((m_ncomp_zx[dir]-1)/2);
             offset_zz[dir] = (m_ncomp_zz[dir]-1)/2;
         }
 
@@ -407,65 +391,80 @@ void ImplicitSolver::ApplyMassMatrices (
         for ( amrex::MFIter mfi(*a_out[lev][0], false); mfi.isValid(); ++mfi )
         {
             amrex::Array4<amrex::Real> const& out_arr_x = a_out[lev][0]->array(mfi);
-            amrex::Array4<amrex::Real> const& out_arr_y = a_out[lev][1]->array(mfi);
             amrex::Array4<amrex::Real> const& out_arr_z = a_out[lev][2]->array(mfi);
 
             amrex::Array4<const amrex::Real> const& in_arr_x = a_in[lev][0]->array(mfi);
-            amrex::Array4<const amrex::Real> const& in_arr_y = a_in[lev][1]->array(mfi);
             amrex::Array4<const amrex::Real> const& in_arr_z = a_in[lev][2]->array(mfi);
 
             // These are only read when use_delta/use_baseline is true; otherwise
             // they are left as empty (null) Array4 handles and never dereferenced.
-            amrex::Array4<const amrex::Real> const& ref_arr_x = use_delta ? (*a_in_ref)[lev][0]->array(mfi) : amrex::Array4<const amrex::Real>{};
-            amrex::Array4<const amrex::Real> const& ref_arr_y = use_delta ? (*a_in_ref)[lev][1]->array(mfi) : amrex::Array4<const amrex::Real>{};
-            amrex::Array4<const amrex::Real> const& ref_arr_z = use_delta ? (*a_in_ref)[lev][2]->array(mfi) : amrex::Array4<const amrex::Real>{};
+            amrex::Array4<const amrex::Real> const& ref_arr_x = use_delta ? (*a_in_ref)[lev][0]->array(mfi)
+                                                                          : amrex::Array4<const amrex::Real>{};
+            amrex::Array4<const amrex::Real> const& ref_arr_z = use_delta ? (*a_in_ref)[lev][2]->array(mfi)
+                                                                          : amrex::Array4<const amrex::Real>{};
 
-            amrex::Array4<const amrex::Real> const& baseline_arr_x = use_baseline ? (*a_baseline)[lev][0]->array(mfi) : amrex::Array4<const amrex::Real>{};
-            amrex::Array4<const amrex::Real> const& baseline_arr_y = use_baseline ? (*a_baseline)[lev][1]->array(mfi) : amrex::Array4<const amrex::Real>{};
-            amrex::Array4<const amrex::Real> const& baseline_arr_z = use_baseline ? (*a_baseline)[lev][2]->array(mfi) : amrex::Array4<const amrex::Real>{};
+            amrex::Array4<const amrex::Real> const& baseline_arr_x = use_baseline ? (*a_baseline)[lev][0]->array(mfi)
+                                                                                  : amrex::Array4<const amrex::Real>{};
+            amrex::Array4<const amrex::Real> const& baseline_arr_z = use_baseline ? (*a_baseline)[lev][2]->array(mfi)
+                                                                                  : amrex::Array4<const amrex::Real>{};
+
+#if !defined(WARPX_EM_TEY)
+            amrex::Array4<amrex::Real> const& out_arr_y = a_out[lev][1]->array(mfi);
+            amrex::Array4<const amrex::Real> const& in_arr_y = a_in[lev][1]->array(mfi);
+            amrex::Array4<const amrex::Real> const& ref_arr_y = use_delta ? (*a_in_ref)[lev][1]->array(mfi)
+                                                                          : amrex::Array4<const amrex::Real>{};
+            amrex::Array4<const amrex::Real> const& baseline_arr_y = use_baseline ? (*a_baseline)[lev][1]->array(mfi)
+                                                                                  : amrex::Array4<const amrex::Real>{};
+#endif
 
             amrex::Array4<const amrex::Real> const& Sxx = SX[0]->array(mfi);
-            amrex::Array4<const amrex::Real> const& Sxy = SX[1]->array(mfi);
             amrex::Array4<const amrex::Real> const& Sxz = SX[2]->array(mfi);
-
+#if !defined(WARPX_EM_TEY)
+            amrex::Array4<const amrex::Real> const& Sxy = SX[1]->array(mfi);
             amrex::Array4<const amrex::Real> const& Syx = SY[0]->array(mfi);
             amrex::Array4<const amrex::Real> const& Syy = SY[1]->array(mfi);
             amrex::Array4<const amrex::Real> const& Syz = SY[2]->array(mfi);
-
-            amrex::Array4<const amrex::Real> const& Szx = SZ[0]->array(mfi);
             amrex::Array4<const amrex::Real> const& Szy = SZ[1]->array(mfi);
+#endif
+            amrex::Array4<const amrex::Real> const& Szx = SZ[0]->array(mfi);
             amrex::Array4<const amrex::Real> const& Szz = SZ[2]->array(mfi);
 
             // The outer loop below reads Sxx/Sxy/Sxz (etc.) directly at (i,j,k),
             // so it must stay within the mass matrices' own ghost region - grow
             // by the min of the input's and the mass matrices' ghost widths.
             amrex::Box outbx = amrex::convert(mfi.validbox(),a_out[lev][0]->ixType());
-            amrex::Box outby = amrex::convert(mfi.validbox(),a_out[lev][1]->ixType());
             amrex::Box outbz = amrex::convert(mfi.validbox(),a_out[lev][2]->ixType());
             outbx.grow(amrex::elemwiseMin(a_out[lev][0]->nGrowVect(), SX[0]->nGrowVect()));
-            outby.grow(amrex::elemwiseMin(a_out[lev][1]->nGrowVect(), SY[1]->nGrowVect()));
             outbz.grow(amrex::elemwiseMin(a_out[lev][2]->nGrowVect(), SZ[2]->nGrowVect()));
 
             // The inner stencil reads are bounded by the input field's own
             // (potentially wider) ghost region, which holds correct
             // periodic-wrapped data via FillBoundaryAndSync.
             amrex::Box in_fullbx = amrex::convert(mfi.validbox(),a_in[lev][0]->ixType());
-            amrex::Box in_fullby = amrex::convert(mfi.validbox(),a_in[lev][1]->ixType());
             amrex::Box in_fullbz = amrex::convert(mfi.validbox(),a_in[lev][2]->ixType());
             in_fullbx.grow(a_in[lev][0]->nGrowVect());
-            in_fullby.grow(a_in[lev][1]->nGrowVect());
             in_fullbz.grow(a_in[lev][2]->nGrowVect());
 
+#if !defined(WARPX_EM_TEY)
+            amrex::Box outby = amrex::convert(mfi.validbox(),a_out[lev][1]->ixType());
+            outby.grow(amrex::elemwiseMin(a_out[lev][1]->nGrowVect(), SY[1]->nGrowVect()));
+            amrex::Box in_fullby = amrex::convert(mfi.validbox(),a_in[lev][1]->ixType());
+            in_fullby.grow(a_in[lev][1]->nGrowVect());
+#endif
+
             const amrex::IntVect ncomp_xx = m_ncomp_xx;
-            const amrex::IntVect ncomp_xy = m_ncomp_xy;
             const amrex::IntVect ncomp_xz = m_ncomp_xz;
+#if !defined(WARPX_EM_TEY)
+            const amrex::IntVect ncomp_xy = m_ncomp_xy;
             const amrex::IntVect ncomp_yx = m_ncomp_yx;
             const amrex::IntVect ncomp_yy = m_ncomp_yy;
             const amrex::IntVect ncomp_yz = m_ncomp_yz;
-            const amrex::IntVect ncomp_zx = m_ncomp_zx;
             const amrex::IntVect ncomp_zy = m_ncomp_zy;
+#endif
+            const amrex::IntVect ncomp_zx = m_ncomp_zx;
             const amrex::IntVect ncomp_zz = m_ncomp_zz;
 
+            if (!m_blank_electric_field[0]) {
             amrex::ParallelFor(
             outbx, ncomps, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n)
             {
@@ -492,11 +491,13 @@ void ImplicitSolver::ApplyMassMatrices (
                     }
                 }
 
+#if !defined(WARPX_EM_TEY)
                 // Compute Sxy*d_in_y
                 for (int dim=0; dim<AMREX_SPACEDIM; ++dim) {
                     index_min[dim] = std::max(-offset_xy[dim],in_fullby.smallEnd(dim)-idx[dim]);
                     index_max[dim] = std::min(ncomp_xy[dim]-1-offset_xy[dim],in_fullby.bigEnd(dim)-idx[dim]);
                 }
+
                 amrex::Real Sxy_d_in_y = 0.0;
                 for (int ii = index_min[0]; ii <= index_max[0]; ++ii) {
                     for (int jj = index_min[1]; jj <= index_max[1]; ++jj) {
@@ -510,6 +511,7 @@ void ImplicitSolver::ApplyMassMatrices (
                         }
                     }
                 }
+#endif
 
                 // Compute Sxz*d_in_z
                 for (int dim=0; dim<AMREX_SPACEDIM; ++dim) {
@@ -531,8 +533,15 @@ void ImplicitSolver::ApplyMassMatrices (
                 }
 
                 if (use_baseline) { out_arr_x(i,j,k,n) += baseline_arr_x(i,j,k,n); }
+#if defined(WARPX_EM_TEY)
+                out_arr_x(i,j,k,n) += a_scale * (Sxx_d_in_x + Sxz_d_in_z);
+#else
                 out_arr_x(i,j,k,n) += a_scale * (Sxx_d_in_x + Sxy_d_in_y + Sxz_d_in_z);
+#endif
             });
+            }
+#if !defined(WARPX_EM_TEY)
+            if (!m_blank_electric_field[1]) {
             amrex::ParallelFor(
             outby, ncomps, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n)
             {
@@ -600,6 +609,9 @@ void ImplicitSolver::ApplyMassMatrices (
                 if (use_baseline) { out_arr_y(i,j,k,n) += baseline_arr_y(i,j,k,n); }
                 out_arr_y(i,j,k,n) += a_scale * (Syx_d_in_x + Syy_d_in_y + Syz_d_in_z);
             });
+            }
+#endif
+            if (!m_blank_electric_field[2]) {
             amrex::ParallelFor(
             outbz, ncomps, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n)
             {
@@ -626,11 +638,13 @@ void ImplicitSolver::ApplyMassMatrices (
                     }
                 }
 
+#if !defined(WARPX_EM_TEY)
                 // Compute Szy*d_in_y
                 for (int dim=0; dim<AMREX_SPACEDIM; ++dim) {
                     index_min[dim] = std::max(-offset_zy[dim],in_fullby.smallEnd(dim)-idx[dim]);
                     index_max[dim] = std::min(ncomp_zy[dim]-1-offset_zy[dim],in_fullby.bigEnd(dim)-idx[dim]);
                 }
+
                 amrex::Real Szy_d_in_y = 0.0;
                 for (int ii = index_min[0]; ii <= index_max[0]; ++ii) {
                     for (int jj = index_min[1]; jj <= index_max[1]; ++jj) {
@@ -644,6 +658,7 @@ void ImplicitSolver::ApplyMassMatrices (
                         }
                     }
                 }
+#endif
 
                 // Compute Szz*d_in_z
                 for (int dim=0; dim<AMREX_SPACEDIM; ++dim) {
@@ -665,8 +680,13 @@ void ImplicitSolver::ApplyMassMatrices (
                 }
 
                 if (use_baseline) { out_arr_z(i,j,k,n) += baseline_arr_z(i,j,k,n); }
+#if defined(WARPX_EM_TEY)
+                out_arr_z(i,j,k,n) += a_scale * (Szx_d_in_x + Szz_d_in_z);
+#else
                 out_arr_z(i,j,k,n) += a_scale * (Szx_d_in_x + Szy_d_in_y + Szz_d_in_z);
+#endif
             });
+            }
         }
     }
 }
@@ -709,7 +729,7 @@ void ImplicitSolver::AssertMassMatricesStencilNotClipped (
     }
 }
 
-void ImplicitSolver::ComputeJfromMassMatrices (const bool  a_J_from_MM_only)
+void ImplicitSolver::ComputeJfromMassMatrices ()
 {
     BL_PROFILE("ImplicitSolver::ComputeJfromMassMatrices()");
     using warpx::fields::FieldType;
@@ -722,20 +742,29 @@ void ImplicitSolver::ComputeJfromMassMatrices (const bool  a_J_from_MM_only)
         m_WarpX->m_fields.get_mr_levels_alldirs(FieldType::Efield_fp, finest_level);
     const ablastr::fields::MultiLevelVectorField E0_ml =
         m_WarpX->m_fields.get_mr_levels_alldirs(FieldType::Efield_fp_save, finest_level);
-    const ablastr::fields::MultiLevelVectorField J0_ml =
-        m_WarpX->m_fields.get_mr_levels_alldirs(FieldType::current_fp_non_suborbit, finest_level);
 
-    ApplyMassMatrices(
-        /* a_out           = */ J_ml,
-        /* a_in            = */ E_ml,
-        /* a_in_ref        = */ &E0_ml,
-        /* a_baseline      = */ &J0_ml,
-        /* a_scale         = */ 1.0_rt,
-        /* a_zero_out_first = */ a_J_from_MM_only);
+    CopyVectorField(FieldType::current_fp, FieldType::current_fp_save);
+    ApplyMassMatrices(J_ml, E_ml, &E0_ml);
 }
 
+void ImplicitSolver::parseBaseImplicitSolverParams ()
+{
+    const amrex::ParmParse pp("implicit_evolve");
 
-void ImplicitSolver::parseNonlinearSolverParams ( const amrex::ParmParse&  pp )
+    amrex::Vector<int> tmp(3);
+    if (pp.queryarr("blank_electric_field", tmp)) {
+        for (int dir = 0; dir < 3; ++dir) {
+            m_blank_electric_field[dir] = (tmp[dir] != 0);
+        }
+#if defined(WARPX_EM_TEY)
+        m_blank_electric_field[1] = true;
+#endif
+    }
+
+    parseNonlinearSolverParams(pp);
+}
+
+void ImplicitSolver::parseNonlinearSolverParams (const amrex::ParmParse& pp)
 {
 
     pp.get("nonlinear_solver", m_nlsolver_type);
@@ -1047,7 +1076,11 @@ void ImplicitSolver::InitializeMassMatrices (int particle_shape)
         m_ncomp_pc_xx[dir] = std::min(m_ncomp_xx[dir], ncomp_dir_pc);
         ncomp_tot_pc_xx *= m_ncomp_pc_xx[dir];
 #if !defined(WARPX_DIM_RSPHERE)
+#if defined(WARPX_EM_TEY)
+        m_ncomp_pc_yy[dir] = 1;
+#else
         m_ncomp_pc_yy[dir] = std::min(m_ncomp_yy[dir], ncomp_dir_pc);
+#endif
         m_ncomp_pc_zz[dir] = std::min(m_ncomp_zz[dir], ncomp_dir_pc);
         ncomp_tot_pc_yy *= m_ncomp_pc_yy[dir];
         ncomp_tot_pc_zz *= m_ncomp_pc_zz[dir];
@@ -1076,6 +1109,21 @@ void ImplicitSolver::InitializeMassMatrices (int particle_shape)
         Nc_tot_zy = 0;
     }
 
+#if defined(WARPX_EM_TEY)
+    for (int dir=0; dir<AMREX_SPACEDIM; dir++) {
+        m_ncomp_xy[dir] = 0;
+        m_ncomp_yx[dir] = 0;
+        m_ncomp_yy[dir] = 0;
+        m_ncomp_yz[dir] = 0;
+        m_ncomp_zy[dir] = 0;
+    }
+    Nc_tot_xy = 0;
+    Nc_tot_yx = 0;
+    Nc_tot_yy = 0;
+    Nc_tot_yz = 0;
+    Nc_tot_zy = 0;
+#endif
+
     for (int lev = 0; lev < m_num_amr_levels; ++lev) {
         const auto& ba_Jx = m_WarpX->m_fields.get(FieldType::current_fp, Direction{0}, lev)->boxArray();
         const auto& ba_Jy = m_WarpX->m_fields.get(FieldType::current_fp, Direction{1}, lev)->boxArray();
@@ -1086,6 +1134,12 @@ void ImplicitSolver::InitializeMassMatrices (int particle_shape)
             m_WarpX->m_fields.alloc_init(FieldType::Efield_fp_save, Direction{0}, lev, ba_Jx, dm, 1, ngE, 0.0_rt);
             m_WarpX->m_fields.alloc_init(FieldType::Efield_fp_save, Direction{1}, lev, ba_Jy, dm, 1, ngE, 0.0_rt);
             m_WarpX->m_fields.alloc_init(FieldType::Efield_fp_save, Direction{2}, lev, ba_Jz, dm, 1, ngE, 0.0_rt);
+            for (int dir = 0; dir < 3; ++dir) {
+                auto const direction = Direction{dir};
+                auto const* current = m_WarpX->m_fields.get(FieldType::current_fp, direction, lev);
+                m_WarpX->m_fields.alloc_init(FieldType::current_fp_save, direction, lev, current->boxArray(),
+                                             dm, current->nComp(), current->nGrowVect(), 0.0_rt);
+            }
         }
         //
         m_WarpX->m_fields.alloc_init(FieldType::MassMatrices_X, Direction{0}, lev, ba_Jx, dm, Nc_tot_xx, ngJ, 0.0_rt);
@@ -1173,43 +1227,39 @@ void ImplicitSolver::PreRHSOp (const amrex::Real a_cur_time,
         m_WarpX->ApplyFilterMF(m_WarpX->m_fields.get_mr_levels_alldirs(FieldType::Efield_fp, finest_level), 0);
     }
 
-    // Advance the particle positions by 1/2 dt,
-    // particle velocities by dt, then take average of old and new v,
-    // deposit currents, giving J at n+1/2
-    // This uses Efield_fp and Bfield_fp, the field at n+1/2 from the previous iteration.
-    const bool skip_deposition = false;
+    const bool current_from_mass_matrices = m_use_mass_matrices_jacobian && a_from_jacobian;
+    if (current_from_mass_matrices) {
+        // All particles contribute through current_fp_save + MM*(Efield_fp - Efield_fp_save).
+        ComputeJfromMassMatrices();
+    } else {
+        // Copy stable options, then set values specific to this RHS evaluation.
+        ImplicitOptions options = m_implicit_options;
+        options.field_time = a_cur_time;
+        options.linear_stage_of_jfnk = a_from_jacobian;
 
-    // Copy stable options, then set values specific to this RHS evaluation.
-    ImplicitOptions options = m_implicit_options;
-    options.field_time = a_cur_time;
-    options.linear_stage_of_jfnk = a_from_jacobian;
-    options.evolve_suborbit_particles_only = false;
-
-    if (a_nl_iter == 0 && !a_from_jacobian &&
-        m_use_mass_matrices_jacobian && m_skip_particle_picard_init) {
-        // Only do a single Picard iteration for particles on the initial Newton step.
-        options.max_particle_iterations = 1;
-        options.particle_tolerance = 0.0;
-    }
-
-    if (m_use_mass_matrices_jacobian && a_from_jacobian) { // Called from linear stage of JFNK
-                                                           // and using mass matrices for Jacobian
-        if (m_particle_suborbits) {
-            options.evolve_suborbit_particles_only = true;
-            m_WarpX->PushParticlesandDeposit(a_cur_time, skip_deposition, PositionPushType::Full,
-                                             MomentumPushType::Full, a_dt_scale, &options);
+        if (a_nl_iter == 0 && !a_from_jacobian &&
+            m_use_mass_matrices_jacobian && m_skip_particle_picard_init) {
+            // Only do a single Picard iteration for particles on the initial Newton step.
+            options.max_particle_iterations = 1;
+            options.particle_tolerance = 0.0;
         }
-        const bool J_from_MM_only = !options.evolve_suborbit_particles_only;
-        ComputeJfromMassMatrices(J_from_MM_only);
-    }
-    else { // Conventional particle-suppressed JFNK
-        m_WarpX->PushParticlesandDeposit(a_cur_time, skip_deposition, PositionPushType::Full,
+
+        // Advance the particle positions by 1/2 dt and velocities by dt using
+        // the fields for this RHS evaluation. Average the old and new velocities
+        // and deposit the time-centered current at n+1/2.
+        m_WarpX->PushParticlesandDeposit(a_cur_time, /*skip_deposition=*/false, PositionPushType::Full,
                                          MomentumPushType::Full, a_dt_scale, &options);
-        CumulateJ();
+        if (m_use_mass_matrices_jacobian) {
+            // Keep the nonlinear current, including its unsummed guard cells, for each Krylov product.
+            CopyVectorField(FieldType::current_fp_save, FieldType::current_fp);
+        }
     }
 
-    m_WarpX->SyncCurrentAndRho(); // Sum guard cells
-    m_WarpX->FinalizeRho(); // Apply BCs to rho, then apply inverse volume scaling
+    // Sum current guard cells. Only a particle push deposits fresh charge.
+    m_WarpX->SyncCurrentAndRho(/*sync_rho=*/!current_from_mass_matrices);
+    if (!current_from_mass_matrices) {
+        m_WarpX->FinalizeRho(); // Apply BCs to rho, then apply inverse volume scaling
+    }
     m_WarpX->FinalizeJ();   // Apply Bcs to J, then apply inverse volume scaling
 
 }
@@ -1222,32 +1272,38 @@ void ImplicitSolver::SyncMassMatricesPCAndApplyBCs ()
     // Copy the retained mass-matrix stencil components into the PC containers.
 
     const int diag_comp_xx = (AMREX_D_TERM(m_ncomp_xx[0],*m_ncomp_xx[1],*m_ncomp_xx[2])-1)/2;
-    const int diag_comp_yy = (AMREX_D_TERM(m_ncomp_yy[0],*m_ncomp_yy[1],*m_ncomp_yy[2])-1)/2;
     const int diag_comp_zz = (AMREX_D_TERM(m_ncomp_zz[0],*m_ncomp_zz[1],*m_ncomp_zz[2])-1)/2;
     amrex::GpuArray<int,3> MM_ncomp_xx = {1, 1, 1};
-    amrex::GpuArray<int,3> MM_ncomp_yy = {1, 1, 1};
     amrex::GpuArray<int,3> MM_ncomp_zz = {1, 1, 1};
     amrex::GpuArray<int,3> MM_PC_ncomp_xx = {1, 1, 1};
+#if !defined(WARPX_EM_TEY)
+    const int diag_comp_yy = (AMREX_D_TERM(m_ncomp_yy[0],*m_ncomp_yy[1],*m_ncomp_yy[2])-1)/2;
+    amrex::GpuArray<int,3> MM_ncomp_yy = {1, 1, 1};
     amrex::GpuArray<int,3> MM_PC_ncomp_yy = {1, 1, 1};
+    amrex::GpuArray<int,3> MM_PC_width_yy = {0, 0, 0};
+#endif
     amrex::GpuArray<int,3> MM_PC_ncomp_zz = {1, 1, 1};
     amrex::GpuArray<int,3> MM_PC_width_xx = {0, 0, 0};
-    amrex::GpuArray<int,3> MM_PC_width_yy = {0, 0, 0};
     amrex::GpuArray<int,3> MM_PC_width_zz = {0, 0, 0};
     for (int dir = 0; dir < AMREX_SPACEDIM; dir++) {
         MM_ncomp_xx[dir]     = m_ncomp_xx[dir];
-        MM_ncomp_yy[dir]     = m_ncomp_yy[dir];
         MM_ncomp_zz[dir]     = m_ncomp_zz[dir];
         MM_PC_ncomp_xx[dir]  = m_ncomp_pc_xx[dir];
-        MM_PC_ncomp_yy[dir]  = m_ncomp_pc_yy[dir];
         MM_PC_ncomp_zz[dir]  = m_ncomp_pc_zz[dir];
         MM_PC_width_xx[dir]  = (m_ncomp_pc_xx[dir] - 1)/2;
-        MM_PC_width_yy[dir]  = (m_ncomp_pc_yy[dir] - 1)/2;
         MM_PC_width_zz[dir]  = (m_ncomp_pc_zz[dir] - 1)/2;
+#if !defined(WARPX_EM_TEY)
+        MM_ncomp_yy[dir]     = m_ncomp_yy[dir];
+        MM_PC_ncomp_yy[dir]  = m_ncomp_pc_yy[dir];
+        MM_PC_width_yy[dir]  = (m_ncomp_pc_yy[dir] - 1)/2;
+#endif
     }
     for (int lev = 0; lev < m_num_amr_levels; ++lev) {
 
         const amrex::MultiFab* MM_xx = m_WarpX->m_fields.get(FieldType::MassMatrices_X, Direction{0}, lev);
+#if !defined(WARPX_EM_TEY)
         const amrex::MultiFab* MM_yy = m_WarpX->m_fields.get(FieldType::MassMatrices_Y, Direction{1}, lev);
+#endif
         const amrex::MultiFab* MM_zz = m_WarpX->m_fields.get(FieldType::MassMatrices_Z, Direction{2}, lev);
         ablastr::fields::VectorField MM_PC = m_WarpX->m_fields.get_alldirs(FieldType::MassMatrices_PC, lev);
 
@@ -1256,15 +1312,19 @@ void ImplicitSolver::SyncMassMatricesPCAndApplyBCs ()
 #endif
         for (amrex::MFIter mfi(*MM_PC[0], amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
             auto const Sxx = MM_xx->const_array(mfi);
-            auto const Syy = MM_yy->const_array(mfi);
             auto const Szz = MM_zz->const_array(mfi);
-            auto const Sxx_pc = MM_PC[0]->array(mfi);
+#if !defined(WARPX_EM_TEY)
+            auto const Syy = MM_yy->const_array(mfi);
             auto const Syy_pc = MM_PC[1]->array(mfi);
+#endif
+            auto const Sxx_pc = MM_PC[0]->array(mfi);
             auto const Szz_pc = MM_PC[2]->array(mfi);
 
             // Include guard cells at grid-box edges without overlapping interior tiles.
             const amrex::Box bx = mfi.tilebox(MM_PC[0]->ixType().toIntVect(), MM_xx->nGrowVect());
+#if !defined(WARPX_EM_TEY)
             const amrex::Box by = mfi.tilebox(MM_PC[1]->ixType().toIntVect(), MM_yy->nGrowVect());
+#endif
             const amrex::Box bz = mfi.tilebox(MM_PC[2]->ixType().toIntVect(), MM_zz->nGrowVect());
 
             // Decode each PC component into its centered stencil offset in the source matrix.
@@ -1278,6 +1338,7 @@ void ImplicitSolver::SyncMassMatricesPCAndApplyBCs ()
                     const int src_comp = diag_comp_xx + ii + MM_ncomp_xx[0]*(jj + MM_ncomp_xx[1]*kk);
                     Sxx_pc(i,j,k,n) = Sxx(i,j,k,src_comp);
                 },
+#if !defined(WARPX_EM_TEY)
                 by, MM_PC[1]->nComp(), [=] AMREX_GPU_DEVICE (int i, int j, int k, int n)
                 {
                     const int ii = n % MM_PC_ncomp_yy[0] - MM_PC_width_yy[0];
@@ -1286,6 +1347,7 @@ void ImplicitSolver::SyncMassMatricesPCAndApplyBCs ()
                     const int src_comp = diag_comp_yy + ii + MM_ncomp_yy[0]*(jj + MM_ncomp_yy[1]*kk);
                     Syy_pc(i,j,k,n) = Syy(i,j,k,src_comp);
                 },
+#endif
                 bz, MM_PC[2]->nComp(), [=] AMREX_GPU_DEVICE (int i, int j, int k, int n)
                 {
                     const int ii = n % MM_PC_ncomp_zz[0] - MM_PC_width_zz[0];
@@ -1298,17 +1360,25 @@ void ImplicitSolver::SyncMassMatricesPCAndApplyBCs ()
 
     }
 
-    // Do addOp Exchange on MassMatrices_PC
+    // Sum raw coefficients, fold boundaries, then apply inverse-volume scaling
+    // using each destination current row's volume factor.
     m_WarpX->SyncMassMatricesPC();
 
     // Apply BCs to MassMatrices_PC
     for (int lev = 0; lev < m_num_amr_levels; ++lev) {
         ablastr::fields::VectorField MM_PC = m_WarpX->m_fields.get_alldirs(FieldType::MassMatrices_PC, lev);
-        m_WarpX->ApplyJfieldBoundary(lev, MM_PC[0], MM_PC[1], MM_PC[2], PatchType::fine);
+        m_WarpX->ApplyDiagonalMassMatricesBoundary(lev, MM_PC[0], MM_PC[1], MM_PC[2],
+            m_ncomp_pc_xx, m_ncomp_pc_yy, m_ncomp_pc_zz, PatchType::fine);
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
         m_WarpX->ApplyInverseVolumeScalingToMassMatricesPC(MM_PC[0], MM_PC[1], MM_PC[2], lev);
 #endif
     }
+}
+
+amrex::Real ImplicitSolver::GetCurlCurlCoefficient (const amrex::Real a_dt) const
+{
+    const amrex::Real theta_c_dt = GetThetaForPC() * a_dt * PhysConst::c;
+    return theta_c_dt * theta_c_dt / m_WarpX->getEpsilonR();
 }
 
 void ImplicitSolver::SetMassMatricesForPC ( const amrex::Real a_theta_dt )
@@ -1318,19 +1388,21 @@ void ImplicitSolver::SetMassMatricesForPC ( const amrex::Real a_theta_dt )
     using ablastr::fields::Direction;
     using warpx::fields::FieldType;
 
-    // Scale mass matrices used by preconditioner by c^2*mu0*theta*dt.
+    // Scale the current response by c^2*mu0*theta*dt/epsilon_r for Ampere's law.
     // Add one to diagonal terms when using the curl_curl_mlmg pc_type.
     // The pc_type petsc already has the one from the curl curl operator
     // Note: This should be done after Sync/communication has been called
 
-    const amrex::Real pc_factor = PhysConst::c2 * PhysConst::mu0 * a_theta_dt;
+    const amrex::Real pc_factor = PhysConst::c2 * PhysConst::mu0 * a_theta_dt / m_WarpX->getEpsilonR();
     for (int lev = 0; lev < m_num_amr_levels; ++lev) {
         amrex::MultiFab* MMxx_PC = m_WarpX->m_fields.get(FieldType::MassMatrices_PC, Direction{0}, lev);
         MMxx_PC->mult(pc_factor, 0, MMxx_PC->nComp());
 #if !defined(WARPX_DIM_RSPHERE)
+#if !defined(WARPX_EM_TEY)
         amrex::MultiFab* MMyy_PC = m_WarpX->m_fields.get(FieldType::MassMatrices_PC, Direction{1}, lev);
-        amrex::MultiFab* MMzz_PC = m_WarpX->m_fields.get(FieldType::MassMatrices_PC, Direction{2}, lev);
         MMyy_PC->mult(pc_factor, 0, MMyy_PC->nComp());
+#endif
+        amrex::MultiFab* MMzz_PC = m_WarpX->m_fields.get(FieldType::MassMatrices_PC, Direction{2}, lev);
         MMzz_PC->mult(pc_factor, 0, MMzz_PC->nComp());
 #endif
         const PreconditionerType pc_type = m_nlsolver->GetPreconditionerType();
@@ -1339,9 +1411,11 @@ void ImplicitSolver::SetMassMatricesForPC ( const amrex::Real a_theta_dt )
             const int diag_comp_Mxx = (MMxx_PC->nComp()-1)/2;
             MMxx_PC->plus(1.0_rt, diag_comp_Mxx, 1, 0);
 #if !defined(WARPX_DIM_RSPHERE)
+#if !defined(WARPX_EM_TEY)
             const int diag_comp_Myy = (MMyy_PC->nComp()-1)/2;
-            const int diag_comp_Mzz = (MMzz_PC->nComp()-1)/2;
             MMyy_PC->plus(1.0_rt, diag_comp_Myy, 1, 0);
+#endif
+            const int diag_comp_Mzz = (MMzz_PC->nComp()-1)/2;
             MMzz_PC->plus(1.0_rt, diag_comp_Mzz, 1, 0);
 #endif
         }
@@ -1398,6 +1472,70 @@ namespace
     }
 }
 
+#if defined(WARPX_EM_TEY)
+void ImplicitSolver::CopyMassMatrixXZToZX ()
+{
+    BL_PROFILE("ImplicitSolver::CopyMassMatrixXZToZX()");
+
+    using warpx::fields::FieldType;
+
+    amrex::GpuArray<int,3> ncomp = {1,1,1};
+    for (int dir = 0; dir < AMREX_SPACEDIM; ++dir) {
+        // Off-diagonal containers have no components when only the PC is deposited.
+        if (m_ncomp_xz[dir] == 0) { return; }
+        AMREX_ALWAYS_ASSERT(m_ncomp_xz[dir] == m_ncomp_zx[dir]);
+        ncomp[dir] = m_ncomp_zx[dir];
+    }
+    const int ncomp_tot = ncomp[0]*ncomp[1]*ncomp[2];
+
+    for (int lev = 0; lev < m_num_amr_levels; ++lev) {
+        const auto SX = m_WarpX->m_fields.get_alldirs(FieldType::MassMatrices_X, lev);
+        const auto SZ = m_WarpX->m_fields.get_alldirs(FieldType::MassMatrices_Z, lev);
+        const amrex::IntVect x_nodal = SX[2]->ixType().toIntVect();
+        const amrex::IntVect z_nodal = SZ[0]->ixType().toIntVect();
+        amrex::GpuArray<int,3> offset_zx = {0,0,0};
+        for (int dir = 0; dir < AMREX_SPACEDIM; ++dir) {
+            offset_zx[dir] = (z_nodal[dir] > x_nodal[dir])
+                ? ncomp[dir]/2 : (ncomp[dir]-1)/2;
+        }
+
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+        for (amrex::MFIter mfi(*SZ[0], false); mfi.isValid(); ++mfi) {
+            const auto Sxz = SX[2]->const_array(mfi);
+            const auto Szx = SZ[0]->array(mfi);
+            amrex::Box Sxz_box = amrex::convert(mfi.validbox(), SX[2]->ixType());
+            Sxz_box.grow(SX[2]->nGrowVect());
+            const amrex::Box Szx_box = mfi.fabbox();
+
+            // Szx(q,c) = -Sxz(q + c - offset_zx, reversed(c)).
+            // The shifted Ex column becomes the source Jx row. Reversing each
+            // stencil index gives its Ez column at the original destination Jz row,
+            // since offset_xz + offset_zx = ncomp - 1 in each direction.
+            // Distinct arrays and one write per entry make these iterations independent.
+            amrex::ParallelFor(Szx_box, ncomp_tot,
+                [=] AMREX_GPU_DEVICE (int i, int j, int k, int c)
+            {
+                amrex::ignore_unused(j, k);
+                const int c0 = c % ncomp[0];
+                const int c1 = (c / ncomp[0]) % ncomp[1];
+                const int c2 = c / (ncomp[0]*ncomp[1]);
+                const int ii = c0 - offset_zx[0];
+                [[maybe_unused]] const int jj = c1 - offset_zx[1];
+                [[maybe_unused]] const int kk = c2 - offset_zx[2];
+                const amrex::IntVect iv_dst(AMREX_D_DECL(i,j,k));
+                const amrex::IntVect iv_src = iv_dst
+                    + amrex::IntVect(AMREX_D_DECL(ii,jj,kk));
+                // As in FoldMassMatrix, skip entries with no local source row.
+                if (!Sxz_box.contains(iv_src)) { return; }
+                Szx(iv_dst, c) = -Sxz(iv_src, ncomp_tot - 1 - c);
+            });
+        }
+    }
+}
+#endif
+
 void ImplicitSolver::FinishMassMatricesDeposition ()
 {
     BL_PROFILE("ImplicitSolver::FinishMassMatricesDeposition()");
@@ -1414,24 +1552,30 @@ void ImplicitSolver::FinishMassMatricesDeposition ()
     using warpx::fields::FieldType;
 
     amrex::GpuArray<int,3> ncomp_xx = {1,1,1};
-    amrex::GpuArray<int,3> ncomp_yy = {1,1,1};
     amrex::GpuArray<int,3> ncomp_zz = {1,1,1};
     amrex::GpuArray<int,3> Sxx_width = {0,0,0};
-    amrex::GpuArray<int,3> Syy_width = {0,0,0};
     amrex::GpuArray<int,3> Szz_width = {0,0,0};
+#if !defined(WARPX_EM_TEY)
+    amrex::GpuArray<int,3> ncomp_yy = {1,1,1};
+    amrex::GpuArray<int,3> Syy_width = {0,0,0};
+#endif
     for (int dir = 0; dir < AMREX_SPACEDIM; dir++) {
         ncomp_xx[dir] = m_ncomp_xx[dir];
-        ncomp_yy[dir] = m_ncomp_yy[dir];
         ncomp_zz[dir] = m_ncomp_zz[dir];
         Sxx_width[dir] = (ncomp_xx[dir] - 1)/2;
-        Syy_width[dir] = (ncomp_yy[dir] - 1)/2;
         Szz_width[dir] = (ncomp_zz[dir] - 1)/2;
+#if !defined(WARPX_EM_TEY)
+        ncomp_yy[dir] = m_ncomp_yy[dir];
+        Syy_width[dir] = (ncomp_yy[dir] - 1)/2;
+#endif
     }
 
     for (int lev = 0; lev < m_num_amr_levels; ++lev) {
 
         ablastr::fields::VectorField SX = m_WarpX->m_fields.get_alldirs(FieldType::MassMatrices_X, lev);
+#if !defined(WARPX_EM_TEY)
         ablastr::fields::VectorField SY = m_WarpX->m_fields.get_alldirs(FieldType::MassMatrices_Y, lev);
+#endif
         ablastr::fields::VectorField SZ = m_WarpX->m_fields.get_alldirs(FieldType::MassMatrices_Z, lev);
 
 #ifdef AMREX_USE_OMP
@@ -1441,39 +1585,53 @@ void ImplicitSolver::FinishMassMatricesDeposition ()
         {
 
             amrex::Array4<amrex::Real> const& Sxx = SX[0]->array(mfi);
-            amrex::Array4<amrex::Real> const& Syy = SY[1]->array(mfi);
             amrex::Array4<amrex::Real> const& Szz = SZ[2]->array(mfi);
 
             // Use grown boxes here with all S guard cells
             amrex::Box Sbx = amrex::convert(mfi.validbox(),SX[0]->ixType());
-            amrex::Box Sby = amrex::convert(mfi.validbox(),SY[1]->ixType());
             amrex::Box Sbz = amrex::convert(mfi.validbox(),SZ[2]->ixType());
             Sbx.grow(SX[0]->nGrowVect());
             Sbz.grow(SZ[2]->nGrowVect());
-            Sby.grow(SY[1]->nGrowVect());
 
+#if !defined(WARPX_EM_TEY)
+            amrex::Array4<amrex::Real> const& Syy = SY[1]->array(mfi);
+            amrex::Box Sby = amrex::convert(mfi.validbox(),SY[1]->ixType());
+            Sby.grow(SY[1]->nGrowVect());
+#endif
+
+#if defined(WARPX_EM_TEY)
+            amrex::ParallelFor( Sbx, Sbz,
+#else
             amrex::ParallelFor( Sbx, Sby, Sbz,
+#endif
 
                 [=] AMREX_GPU_DEVICE (int i, int j, int k)
             {
                 FoldMassMatrix(i, j, k, Sxx, Sbx, ncomp_xx, Sxx_width);
             },
-
+#if !defined(WARPX_EM_TEY)
                 [=] AMREX_GPU_DEVICE (int i, int j, int k)
             {
                 FoldMassMatrix(i, j, k, Syy, Sby, ncomp_yy, Syy_width);
             },
-
+#endif
                 [=] AMREX_GPU_DEVICE (int i, int j, int k)
             {
                 FoldMassMatrix(i, j, k, Szz, Sbz, ncomp_zz, Szz_width);
             });
         }
     }
+
+#if defined(WARPX_EM_TEY) && !defined(WARPX_DIM_3D)
+    CopyMassMatrixXZToZX();
+#endif
 }
 
 void ImplicitSolver::PrintBaseImplicitSolverParameters () const
 {
+    amrex::Print() << "Blank x-electric field:              " << (m_blank_electric_field[0] ? "true":"false") << "\n";
+    amrex::Print() << "Blank y-electric field:              " << (m_blank_electric_field[1] ? "true":"false") << "\n";
+    amrex::Print() << "Blank z-electric field:              " << (m_blank_electric_field[2] ? "true":"false") << "\n";
     amrex::Print() << "max particle iterations:             " << m_max_particle_iterations << "\n";
     amrex::Print() << "particle relative tolerance:         " << m_particle_tolerance << "\n";
     amrex::Print() << "use particle suborbits:              " << (m_particle_suborbits ? "true":"false") << "\n";
@@ -1553,12 +1711,13 @@ void ImplicitSolver::AssemblePCMatrix ()
         }
     }
 
-    const Real theta_dt = GetThetaForPC() * m_dt;
+    const Real curl_curl_coefficient = GetCurlCurlCoefficient(m_dt);
 
+    m_sparse_jacobian->SetBlankElectricField(m_blank_electric_field);
     m_sparse_jacobian->Update(
         dofs,
         geom,
-        theta_dt,
+        curl_curl_coefficient,
         bc_masks,
         GetMassMatricesCoeff(),
         mm_ncomp);

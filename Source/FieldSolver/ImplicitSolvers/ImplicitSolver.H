@@ -163,6 +163,7 @@ public:
     // treatment of light waves in the curl-curl MLMG solver.
     // This function should return zero if light waves are not treated implicitly
     [[nodiscard]] virtual amrex::Real  GetThetaForPC () const = 0;
+    [[nodiscard]] amrex::Real GetCurlCurlCoefficient (amrex::Real a_dt) const;
 
     /**
      * \brief Assemble the sparse Jacobian matrix for the preconditioner.
@@ -218,12 +219,20 @@ public:
         const ablastr::fields::MultiLevelVectorField& a_out,
         const ablastr::fields::MultiLevelVectorField& a_in ) const;
 
-    void ComputeJfromMassMatrices (bool a_J_from_MM_only);
+    void ComputeJfromMassMatrices ();
 
     /**
      * \brief Finish filling the mass matrices after deposit
      */
     void FinishMassMatricesDeposition ();
+
+#if defined(WARPX_EM_TEY)
+    /**
+     * \brief Construct Szx from the negative transpose of unscaled deposited Sxz.
+     * Entries whose source row lies outside the local Sxz box are left unchanged.
+     */
+    void CopyMassMatrixXZToZX ();
+#endif
 
     /**
      * \brief Communicate Mass Matrices used for PC and apply boundary conditions
@@ -234,6 +243,10 @@ public:
      * \brief Finish the implicit particle update after the converged time-centered solve
      */
     void FinishImplicitParticleUpdate (amrex::Real time, int step);
+
+    const amrex::Array<bool,3>& GetBlankElectricField () const {
+        return m_blank_electric_field;
+    }
 
 protected:
 
@@ -266,6 +279,15 @@ protected:
      * \brief Time-biasing parameter for fields used on RHS to advance system.
      */
     amrex::Real m_theta = 0.5;
+
+    /**
+     * \brief Flags to turn off evolving select components of the electric field
+     */
+#if defined(WARPX_EM_TEY)
+    amrex::Array<bool,3> m_blank_electric_field{false,true,false};
+#else
+    amrex::Array<bool,3> m_blank_electric_field{false,false,false};
+#endif
 
     /**
      * \brief Nonlinear solver type and object
@@ -385,6 +407,8 @@ protected:
      */
     std::unique_ptr<SparseJacobianMatrix> m_sparse_jacobian;
 
+    void parseBaseImplicitSolverParams ();
+
     /**
      * \brief parse nonlinear solver parameters (if one is used)
      */
@@ -407,7 +431,16 @@ protected:
     void PrintBaseImplicitSolverParameters () const;
 
     /**
-     * \brief Perform operations needed before computing the Right Hand Side
+     * \brief Prepare the time-centered particle current for an implicit RHS evaluation.
+     *
+     * A nonlinear residual evaluation pushes the particles and deposits their current,
+     * including contributions from individual suborbits. With a mass-matrix Jacobian,
+     * it saves this total current before synchronization. Each Jacobian-vector product
+     * then adds the matrix response to the saved current. Other Jacobian evaluations
+     * push the particles and deposit current directly.
+     *
+     * Both paths synchronize and finalize the current. The particle-push path also
+     * synchronizes and finalizes charge when charge deposition is active.
      */
     void PreRHSOp (amrex::Real a_cur_time,
                    int         a_nl_iter,
@@ -418,11 +451,6 @@ protected:
      * \brief Scale mass matrices used for PC by c^2*mu0*theta*dt and add 1 to diagonal terms
      */
     void SetMassMatricesForPC ( amrex::Real a_theta_dt );
-
-    /**
-     * \brief Add J from particles included in mass matrices at start of each Newton step
-     */
-    void CumulateJ ();
 
     /**
      * \brief Save E at start of each Newton step

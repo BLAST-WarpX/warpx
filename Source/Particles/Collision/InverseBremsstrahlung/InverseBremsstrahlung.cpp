@@ -40,8 +40,15 @@ InverseBremsstrahlung::InverseBremsstrahlung (std::string const& collision_name,
 
     m_shuffling_method = ParticleShufflingMethod::Default;
     pp_collisions.query_enum_sloppy("shuffling_method", m_shuffling_method, "-_");
-    pp_collision_name.query_enum_sloppy("shuffling_method", m_shuffling_method, "-_");
+    const bool explicit_shuffle =
+        pp_collision_name.query_enum_sloppy("shuffling_method", m_shuffling_method, "-_");
 
+    // The energy correction shuffles a single electron list.
+    if (m_shuffling_method == ParticleShufflingMethod::Hybrid) {
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!explicit_shuffle,
+            collision_name + ".shuffling_method = Hybrid requires two particle lists; inverse bremsstrahlung shuffles only the electrons.");
+        m_shuffling_method = ParticleShufflingMethod::FisherYates;
+    }
     if (m_shuffling_method == ParticleShufflingMethod::Modulus) {
         m_modulus_rounds = 5;
         pp_collisions.query("modulus_rounds", m_modulus_rounds);

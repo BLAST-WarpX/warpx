@@ -269,7 +269,7 @@ void CurlCurlMLMGPC<T,Ops>::Update ()
         ablastr::warn_manager::WMRecordWarning("CurlCurlMLMGPC", warningMsg.str());
     }
 
-    const RT alpha = (thetaDt*PhysConst::c) * (thetaDt*PhysConst::c);
+    const RT alpha = m_ops->GetCurlCurlCoefficient(this->m_dt);
     m_curl_curl->setScalars(alpha, RT(1.0));
 
     if (!m_beta_scalar) {
@@ -375,6 +375,12 @@ void CurlCurlMLMGPC<T,Ops>::Apply (T& a_x, const T& a_b)
         // number of iterations (m_max_iter V-cycles), for any right-hand side, so that the
         // preconditioner is a fixed linear operator, as required by GMRES.
         m_solver->solve({&solution}, {&rhs}, m_rtol, m_atol);
+
+        const bool blank_Ey = m_ops->GetBlankElectricField()[1];
+        if (blank_Ey) {
+            x_mfarrvec[n][1]->setVal(0.0);
+        }
+
     }
 }
 

@@ -35,6 +35,7 @@
  * @param[in] engine the random number generator state & factory
  * @param[in] isSameSpecies whether this is an intra-species collision process
  * @param[in] coll_idx is the collision index offset.
+ * @param[in] max_interspecies_encounters caps encounters per particle in the smaller species (zero means uncapped).
 */
 
 template <typename T_index, typename T_PR, typename T_R, typename SoaData_type>
@@ -52,7 +53,7 @@ void ElasticCollisionPerez (
     CumulativeScatteringModel const scattering_model,
     T_PR const  L, T_R const  dV,
     amrex::RandomEngine const& engine,
-    bool const isSameSpecies, T_index coll_idx)
+    bool const isSameSpecies, T_index coll_idx, int const max_interspecies_encounters)
 {
     const T_index NI1 = I1e - I1s;
     const T_index NI2 = I2e - I2s;
@@ -87,9 +88,16 @@ void ElasticCollisionPerez (
       T_index i1 = I1s + coll_idx;
       T_index i2 = I2s + coll_idx;
 
-      // we will start from collision number = coll_idx and then add
-      // stride (smaller set size) until we do all collisions (larger set size)
-      for (T_index k = coll_idx; k < max_N; k += min_N)
+      T_index num_pairs = max_N;
+      T_R effective_scatter_dt = dt;
+      const auto pair_limit = static_cast<amrex::Long>(max_interspecies_encounters) * min_N;
+      if (!isSameSpecies && max_interspecies_encounters > 0 && pair_limit < max_N) {
+          num_pairs = static_cast<T_index>(pair_limit);
+          // Scale by the full pair count divided by the sampled pair count.
+          effective_scatter_dt *= static_cast<T_R>(max_N) / static_cast<T_R>(num_pairs);
+      }
+
+      for (T_index k = coll_idx; k < num_pairs; k += min_N)
       {
 
           // Compute the effective density n12 used to compute the normalized
@@ -108,7 +116,7 @@ void ElasticCollisionPerez (
               u1x[ I1[i1] ], u1y[ I1[i1] ], u1z[ I1[i1] ],
               u2x[ I2[i2] ], u2y[ I2[i2] ], u2z[ I2[i2] ],
               q1, m1, w1[ I1[i1] ], q2, m2, w2[ I2[i2] ],
-              n12, sigma_max, L, bmax, scattering_model, dt, engine );
+              n12, sigma_max, L, bmax, scattering_model, effective_scatter_dt, engine );
 
           if (max_N == NI1) {
             i1 += min_N;

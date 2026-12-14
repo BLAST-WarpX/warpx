@@ -288,7 +288,8 @@ namespace
 
 
 SigmaBox::SigmaBox (const Box& box, const BoxArray& grids, const Real* dx, const IntVect& ncell,
-                    const IntVect& delta, const amrex::Box& regdomain, const amrex::Real v_sigma_sb)
+                    const IntVect& delta, const amrex::Box& regdomain, const amrex::Real v_sigma_sb,
+                    const amrex::Real wave_speed)
 {
     BL_ASSERT(box.cellCentered());
 
@@ -327,7 +328,7 @@ SigmaBox::SigmaBox (const Box& box, const BoxArray& grids, const Real* dx, const
 
     Array<Real,AMREX_SPACEDIM> fac;
     for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-        fac[idim] = 4.0_rt*PhysConst::c/(dx[idim]*static_cast<Real>(delta[idim]*delta[idim]));
+        fac[idim] = 4.0_rt*wave_speed/(dx[idim]*static_cast<Real>(delta[idim]*delta[idim]));
     }
 
     if (regdomain.ok()) { // The union of the regular grids is a single box
@@ -650,9 +651,10 @@ SigmaBox::ComputePMLFactorsE (const Real* a_dx, Real dt)
 MultiSigmaBox::MultiSigmaBox (const BoxArray& ba, const DistributionMapping& dm,
                               const BoxArray* grid_ba, const Real* dx,
                               const IntVect& ncell, const IntVect& delta,
-                              const amrex::Box& regular_domain, const amrex::Real v_sigma_sb)
+                              const amrex::Box& regular_domain, const amrex::Real v_sigma_sb,
+                              const amrex::Real wave_speed)
     : FabArray<SigmaBox>(ba,dm,1,0,MFInfo(),
-                         SigmaBoxFactory(grid_ba,dx,ncell,delta, regular_domain, v_sigma_sb))
+                         SigmaBoxFactory(grid_ba,dx,ncell,delta, regular_domain, v_sigma_sb, wave_speed))
 {}
 
 void
@@ -700,7 +702,7 @@ PML::PML (const int lev, const BoxArray& grid_ba,
           const amrex::IntVect& fill_guards_fields,
           const amrex::IntVect& fill_guards_current,
           bool eb_enabled,
-          int max_guard_EB, const amrex::Real v_sigma_sb,
+          int max_guard_EB, const amrex::Real v_sigma_sb, const amrex::Real wave_speed,
           ablastr::fields::MultiFabRegister& fields,
           const amrex::IntVect do_pml_Lo, const amrex::IntVect do_pml_Hi)
     : m_dive_cleaning(do_pml_dive_cleaning),
@@ -918,7 +920,7 @@ PML::PML (const int lev, const BoxArray& grid_ba,
     Box single_domain_box = is_single_box_domain ? domain0 : Box();
     // Empty box (i.e., Box()) means it's not a single box domain.
     sigba_fp = std::make_unique<MultiSigmaBox>(ba, dm, &grid_ba_reduced, geom->CellSize(),
-                                               IntVect(ncell), IntVect(delta), single_domain_box, v_sigma_sb);
+                                               IntVect(ncell), IntVect(delta), single_domain_box, v_sigma_sb, wave_speed);
 
     if (WarpX::electromagnetic_solver_id == ElectromagneticSolverAlgo::PSATD) {
 #ifndef WARPX_USE_FFT
@@ -1067,7 +1069,7 @@ PML::PML (const int lev, const BoxArray& grid_ba,
 
         single_domain_box = is_single_box_domain ? cdomain : Box();
         sigba_cp = std::make_unique<MultiSigmaBox>(cba, cdm, &grid_cba_reduced, cgeom->CellSize(),
-                                                   cncells, cdelta, single_domain_box, v_sigma_sb);
+                                                   cncells, cdelta, single_domain_box, v_sigma_sb, wave_speed);
 
         if (WarpX::electromagnetic_solver_id == ElectromagneticSolverAlgo::PSATD) {
 #ifndef WARPX_USE_FFT

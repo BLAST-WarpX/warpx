@@ -1823,7 +1823,36 @@ Particle initialization
 
       * ``<species_name>.flux_direction`` (``int``) only used when injecting from a plane, ``-1`` or ``+1``, direction of flux relative to the plane
 
-      * ``<species_name>.num_particles_per_cell`` (``float``)
+      * ``<species_name>.num_particles_per_cell`` (``double``): Expected number of
+        macroparticles injected per emitting cell per timestep. A constant value or
+        constant mathematical expression can be supplied.
+
+        Alternatively, specify ``<species_name>.num_particles_per_cell(x,y,z,t)``
+        to vary the expected count with position and time. The function is evaluated
+        at the cell center, rather than at each sampled particle position or the
+        exact emitting surface. Coordinates are in meters and ``t`` is the simulation
+        time in seconds, evaluated at the same timestep time as
+        ``flux_function(x,y,z,t)``.
+
+        Values must be finite and nonnegative; zero skips injection in that cell.
+        Fractional counts are handled by probabilistic rounding. Embedded-boundary
+        surface-area and refined-injection scaling are applied before rounding.
+        Counts exceeding the supported integer range are rejected.
+
+        Particle weights are normalized using the unrounded count, so changing the
+        expected macroparticle count does not change the prescribed physical flux.
+        For a planar Cartesian source, weight is proportional to flux times the
+        timestep and emitting cell area, divided by the expected count. With fixed
+        timestep and mesh, scaling a time-dependent count proportionally to the
+        flux keeps particle weights constant for a spatially uniform beam.
+        For example::
+
+            hydrogen.flux_function(x,y,z,t) = "flux0*(1+t/taub)"
+            hydrogen.num_particles_per_cell(x,y,z,t) = "ppc0*(1+t/taub)"
+
+        Here ``flux0``, ``ppc0``, and ``taub`` are user-defined constants.
+        For spatially varying functions, note that flux is evaluated at sampled
+        particle positions, whereas the count is evaluated at the cell center.
 
       * ``<species_name>.flux_tmin`` (``float``) optional time at which the flux will be turned on. Ignored when negative.
 
@@ -2173,6 +2202,15 @@ Particle initialization
       file. It requires additional arguments ``<species_name>.momentum_function_ux(x,y,z)``,
       ``<species_name>.momentum_function_uy(x,y,z)`` and ``<species_name>.momentum_function_uz(x,y,z)``,
       which give the distribution of each component of the momentum as a function of space.
+
+      For ``injection_style = NFluxPerCell``, time-dependent momentum is also supported:
+      supply ``momentum_function_ux(x,y,z,t)``, ``momentum_function_uy(x,y,z,t)``,
+      and ``momentum_function_uz(x,y,z,t)`` instead. All three components must use
+      the same signature. Here ``t`` is the simulation time in seconds, evaluated
+      at the same timestep time as ``flux_function(x,y,z,t)``, rather than at each
+      particle's randomized substep injection time. The functions return normalized
+      momentum (gamma times velocity divided by c), not velocity. Existing spatial
+      functions are unchanged.
 
 .. pp:param:: <species_name>.zinject_plane
     :type: ``float``
@@ -3673,18 +3711,29 @@ Details about the collision models can be found in the :ref:`theory section <mul
     formulation is intrinsically energy-conserving when combined with MCC collisions, as shown in `Angus et al., J. Comput. Phys. 456, 2022 <https://doi.org/10.1016/j.jcp.2022.111030>`__.
 
 .. pp:param:: collisions.shuffling_method
-    :type: ``bool``
-    :default: 0
+    :type: ``string``
+    :default: ``FisherYates``
     :optional:
 
     Specify the shuffling method used for pairwise collisions (which includes ``pairwisecoulomb``, ``nuclearfusion``, ``bremsstrahlung``, ``linear_breit_wheeler``, ``dsmc``, and ``linear_compton``).
-    This can also be set for individual collisions using there collision name as the prefix, .. pp:param:: <collision_name>.shuffling_method.
+    Use ``<collision_name>.shuffling_method`` to override the global setting for an individual collision.
     The particles are shuffled within each cell to obtain good statistical properties, so that each particle can collide with each other particle in the cell with equal probability.
     Several shuffling methods are implemented with have different properties.
 
     - ``FisherYates`` The default, is the best method numerically with the best randomness characteristics, and should be free of correlation effects. Every particle within a cell is swapped with another random particle within the cell. Note that the shuffle can be slow and take a significant amount of simulation time with large numbers of particles per cell.
 
     - ``Modulus`` The particles are shuffled algorithmically, using a linear congruential generator where the particle ``i`` is replace by the particle ``(i*step + offset) % n``, where ``n`` is the number of particles, ``step`` is chosen randomly and is coprime with ``n``, and ``offset`` is chosen randomly. To increase randomness, multiple shuffles are done, with the particles in each cell divided randomly into up to five subgroups. The number of shuffles can be specified by the input paralel ``<collision_name>.modulus_rounds``, which defaults to 5. This method would be reasonable when there is some turnover of paticles in the cells. The advantage is that this shuffle is substantially faster (by orders of magnitude on GPU) than the Fisher-Yates and standard methods. In all of the tests performed, including ``pairwisecoulomb`` and ``nuclearfusion``, the collision rates were properly produced with this method. However, use carefully and check the results closely.
+
+    - ``Hybrid`` selects the shuffle separately in each cell for inter-species binary collisions.
+      It uses Fisher-Yates for the species with fewer macroparticles and Modulus for the species with more, so the longer list can be shuffled in parallel on GPUs.
+      With unequal counts, shuffling only the shorter list gives every cross-species pair the same probability.
+      However, if the longer list keeps its order between steps, particles later in that list repeatedly encounter partners that have already scattered earlier in the same step.
+      Shuffling the longer list with Modulus varies which particles share a partner and which encounter it first.
+      If the counts are equal, it shuffles only the first species with Fisher-Yates.
+      With one partner per particle, shuffling one list gives the same distribution of pairings as independently shuffling both lists.
+
+      Set ``collisions.shuffling_method = Hybrid`` to use Hybrid globally. Intra-species collisions and inverse bremsstrahlung then use Fisher-Yates because they shuffle a single list.
+      Setting ``<collision_name>.shuffling_method = Hybrid`` explicitly for either of these single-list operations raises an input error.
 
     - ``None`` No shuffling is done. This option is here primarily for testing purposes and should not be used in production simulatins. However, this would be reasonable in cases where there is a large flux of particles across the cells, particularly in 2D and 3D, so that the turnover of particles in the cells is significant in the time that it would be expected that a particle would interact with all of the other particles in the cell. Use carefully and check the results closely.
 

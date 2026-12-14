@@ -79,6 +79,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -1070,7 +1071,7 @@ WarpX::InitPML ()
             amrex::IntVect(0), amrex::IntVect(0),
             eb_enabled,
             guard_cells.ng_FieldSolver.max(),
-            v_particle_pml,
+            v_particle_pml, PhysConst::c / std::sqrt(m_epsilon_r),
             m_fields,
             do_pml_Lo[0], do_pml_Hi[0]);
 #endif
@@ -1111,7 +1112,7 @@ WarpX::InitPML ()
                 amrex::IntVect(0), amrex::IntVect(0),
                 eb_enabled,
                 guard_cells.ng_FieldSolver.max(),
-                v_particle_pml,
+                v_particle_pml, PhysConst::c / std::sqrt(m_epsilon_r),
                 m_fields,
                 do_pml_Lo[lev], do_pml_Hi[lev]);
         }

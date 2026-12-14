@@ -74,6 +74,11 @@ void RelativisticExplicitES::AddSpaceChargeField (
 
     if (pc.getCharge() == 0) { return; }
 
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        WarpX::GetInstance().getEpsilonR() == 1._rt,
+        "initialize_self_fields is not supported with warpx.epsilon_r != 1; "
+        "the relativistic self-field initialization assumes vacuum Maxwell equations.");
+
 #ifdef WARPX_DIM_RZ
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(WarpX::n_rz_azimuthal_modes == 1,
                                      "Error: RZ electrostatic only implemented for a single mode");
