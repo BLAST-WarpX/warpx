@@ -490,10 +490,11 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
         } else if ( m_varnames_fields[comp].starts_with("rho_") ||
                     m_varnames_fields[comp].starts_with("number_density_") ){
             // Initialize rho functor to dump rho (or the number density) per species
-            const bool number_density = m_varnames_fields[comp].starts_with("number_density_");
+            const auto deposited_quantity = m_varnames_fields[comp].starts_with("number_density_") ?
+                DepositedQuantity::NumberDensity : DepositedQuantity::ChargeDensity;
             m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true,
                                                         m_rho_per_species_index[i_rho_species], false, ncomp,
-                                                        number_density);
+                                                        deposited_quantity);
             if (update_varnames) {
                 AddRZModesToOutputNames(m_varnames_fields[comp], ncomp);
             }
@@ -1003,9 +1004,10 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
             m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true);
         } else if ( m_varnames[comp].starts_with("rho_") || m_varnames[comp].starts_with("number_density_") ){
             // Initialize rho functor to dump rho (or the number density) per species
-            const bool number_density = m_varnames[comp].starts_with("number_density_");
+            const auto deposited_quantity = m_varnames[comp].starts_with("number_density_") ?
+                DepositedQuantity::NumberDensity : DepositedQuantity::ChargeDensity;
             m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true, m_rho_per_species_index[i_rho_species],
-                                                                           /*convertRZmodes2cartesian=*/true, /*ncomp=*/1, number_density);
+                                                                           /*convertRZmodes2cartesian=*/true, /*ncomp=*/1, deposited_quantity);
             i_rho_species++;
         } else if ( m_varnames[comp].starts_with("T_")){
             // Initialize temperature functor to dump temperature per species

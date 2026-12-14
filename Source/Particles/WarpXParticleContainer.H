@@ -17,6 +17,7 @@
 #include "Particles/Algorithms/KineticEnergy.H"
 #include "Particles/ParticleBoundaries.H"
 #include "SpeciesPhysicalProperties.H"
+#include "Utils/WarpXAlgorithmSelection.H"
 
 #ifdef WARPX_QED
 #    include "ElementaryProcess/QEDInternals/BreitWheelerEngineWrapper_fwd.H"
@@ -379,12 +380,11 @@ public:
      * \param[in] local If false, sum overlapping valid- and guard-cell deposits.
      * \param[in] reset If true, zero the deposited time component and its guard cells.
      * \param[in] icomp Time component of rho to deposit into (old or new).
-     * \param[in] deposit_number_density If true, deposit the number density instead of the
-     *                                   charge density (see GetChargeDensityOnLevel).
+     * \param[in] deposited_quantity Charge density or number density (see GetChargeDensityOnLevel).
      */
     void DepositChargeOnLevel (amrex::MultiFab* rho, int lev,
-                        bool local = false, bool reset = false,
-                        int icomp = 0, bool deposit_number_density = false);
+                        bool local = false, bool reset = false, int icomp = 0,
+                        DepositedQuantity deposited_quantity = DepositedQuantity::ChargeDensity);
 
     /**
      * \brief Deposit charge from this species on one level with optional summation and finalization.
@@ -394,12 +394,13 @@ public:
      * \param[in] finalize If true, apply physical boundary conditions and radial volume
      *                     scaling to return physical charge density; requires local=false.
      *                     If false, leave boundary handling and radial scaling to the caller.
-     * \param[in] deposit_number_density If true, return the number density instead of the
-     *                                   charge density: the particle weights are deposited
-     *                                   without their charge and ionization level.
+     * \param[in] deposited_quantity Charge density (default) or number density. The number
+     *                               density is deposited from the particle weights only,
+     *                               without their charge and ionization level.
      */
-    std::unique_ptr<amrex::MultiFab> GetChargeDensityOnLevel (int lev, bool local, bool finalize,
-                                                              bool deposit_number_density = false);
+    std::unique_ptr<amrex::MultiFab> GetChargeDensityOnLevel (
+        int lev, bool local, bool finalize,
+        DepositedQuantity deposited_quantity = DepositedQuantity::ChargeDensity);
 
     virtual void DepositCharge (WarpXParIter& pti,
                                RealVector const & wp,
@@ -411,7 +412,7 @@ public:
                                int thread_num,
                                int lev,
                                int depos_lev,
-                               bool deposit_number_density = false);
+                               DepositedQuantity deposited_quantity = DepositedQuantity::ChargeDensity);
 
     virtual void DepositCurrent (WarpXParIter& pti,
                                 RealVector const & wp,

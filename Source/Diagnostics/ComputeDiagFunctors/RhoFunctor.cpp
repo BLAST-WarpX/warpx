@@ -25,15 +25,16 @@ RhoFunctor::RhoFunctor (const int lev,
                         const int species_index,
                         bool convertRZmodes2cartesian,
                         const int ncomp,
-                        bool number_density)
+                        DepositedQuantity deposited_quantity)
     : ComputeDiagFunctor(ncomp, crse_ratio),
       m_lev(lev),
       m_apply_rz_psatd_filter(apply_rz_psatd_filter),
       m_species_index(species_index),
       m_convertRZmodes2cartesian(convertRZmodes2cartesian),
-      m_number_density(number_density)
+      m_deposited_quantity(deposited_quantity)
 {
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!m_number_density || m_species_index >= 0,
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        m_deposited_quantity == DepositedQuantity::ChargeDensity || m_species_index >= 0,
         "RhoFunctor: the number density can only be computed for one species");
 }
 
@@ -59,7 +60,7 @@ RhoFunctor::operator() ( amrex::MultiFab& mf_dst, const int dcomp, const int /*i
     // Dump rho (or the number density) per species
     else {
         auto& mypc = warpx.GetPartContainer().GetParticleContainer(m_species_index);
-        rho = mypc.GetChargeDensityOnLevel(m_lev, true, /*finalize*/false, m_number_density);
+        rho = mypc.GetChargeDensityOnLevel(m_lev, true, /*finalize*/false, m_deposited_quantity);
     }
 
     // Handle the parallel transfers of guard cells and

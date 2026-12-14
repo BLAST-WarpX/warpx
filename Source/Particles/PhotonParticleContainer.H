@@ -107,11 +107,11 @@ public:
                                 int thread_num,
                                 int lev,
                                 int depos_lev,
-                                bool deposit_number_density) override
+                                DepositedQuantity deposited_quantity) override
     {
-        if (deposit_number_density) {
+        if (deposited_quantity == DepositedQuantity::NumberDensity) {
             WarpXParticleContainer::DepositCharge(pti, wp, ion_lev, rho, icomp, offset, np_to_deposit,
-                                                  thread_num, lev, depos_lev, deposit_number_density);
+                                                  thread_num, lev, depos_lev, deposited_quantity);
         }
     }
 
