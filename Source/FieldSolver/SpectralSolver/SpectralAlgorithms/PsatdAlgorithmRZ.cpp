@@ -95,9 +95,12 @@ PsatdAlgorithmRZ::pushSpectralFields(SpectralFieldDataRZ & f)
     const SpectralFieldIndex& Idx = m_spectral_index;
 
     // Loop over boxes
-    for (amrex::MFIter mfi(f.fields); mfi.isValid(); ++mfi){
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(f.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi){
 
-        amrex::Box const & bx = f.fields[mfi].box();
+        amrex::Box const & bx = mfi.tilebox();
 
         // Extract arrays for the fields to be updated
         amrex::Array4<Complex> const& fields = f.fields[mfi].array();
@@ -120,7 +123,7 @@ PsatdAlgorithmRZ::pushSpectralFields(SpectralFieldDataRZ & f)
         auto const & kr_modes = f.getKrArray();
         amrex::Real const* kr_arr = kr_modes.dataPtr();
         amrex::Real const* modified_kz_arr = modified_kz_vec[mfi].dataPtr();
-        int const nr = bx.length(0);
+        int const nr = mfi.validbox().length(0);
         amrex::Real const dt = m_dt;
 
         // Loop over indices within one box
@@ -341,9 +344,12 @@ void PsatdAlgorithmRZ::InitializeSpectralCoefficients (SpectralFieldDataRZ const
     // Fill them with the right values:
     // Loop over boxes and allocate the corresponding coefficients
     // for each box owned by the local MPI proc
-    for (amrex::MFIter mfi(f.fields); mfi.isValid(); ++mfi){
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(f.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi){
 
-        amrex::Box const & bx = f.fields[mfi].box();
+        amrex::Box const & bx = mfi.tilebox();
 
         // Extract pointers for the k vectors
         amrex::Real const* const modified_kz = modified_kz_vec[mfi].dataPtr();
@@ -365,7 +371,7 @@ void PsatdAlgorithmRZ::InitializeSpectralCoefficients (SpectralFieldDataRZ const
 
         auto const & kr_modes = f.getKrArray();
         amrex::Real const* kr_arr = kr_modes.dataPtr();
-        int const nr = bx.length(0);
+        int const nr = mfi.validbox().length(0);
         amrex::Real const dt = m_dt;
 
         // Loop over indices within one box
@@ -429,9 +435,12 @@ PsatdAlgorithmRZ::CurrentCorrection (SpectralFieldDataRZ& field_data)
     const SpectralFieldIndex& Idx = m_spectral_index;
 
     // Loop over boxes
-    for (amrex::MFIter mfi(field_data.fields); mfi.isValid(); ++mfi){
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (amrex::MFIter mfi(field_data.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi){
 
-        amrex::Box const & bx = field_data.fields[mfi].box();
+        amrex::Box const & bx = mfi.tilebox();
 
         // Extract arrays for the fields to be updated
         const amrex::Array4<Complex> fields = field_data.fields[mfi].array();
@@ -440,7 +449,7 @@ PsatdAlgorithmRZ::CurrentCorrection (SpectralFieldDataRZ& field_data)
         auto const & kr_modes = field_data.getKrArray();
         amrex::Real const* kr_arr = kr_modes.dataPtr();
         amrex::Real const* modified_kz_arr = modified_kz_vec[mfi].dataPtr();
-        int const nr = bx.length(0);
+        int const nr = mfi.validbox().length(0);
 
         // Local copy of member variables before GPU loop
         amrex::Real const dt = m_dt;

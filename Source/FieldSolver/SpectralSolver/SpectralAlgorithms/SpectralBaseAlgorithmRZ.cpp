@@ -35,9 +35,12 @@ SpectralBaseAlgorithmRZ::ComputeSpectralDivE (
                                  *Efield[2], Idx.Ez, 0 );
 
     // Loop over boxes
-    for (MFIter mfi(field_data.fields); mfi.isValid(); ++mfi){
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for (MFIter mfi(field_data.fields, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi){
 
-        Box const & bx = field_data.fields[mfi].box();
+        Box const & bx = mfi.tilebox();
 
         // Extract arrays for the fields to be updated
         const Array4<Complex> fields = field_data.fields[mfi].array();
@@ -46,7 +49,7 @@ SpectralBaseAlgorithmRZ::ComputeSpectralDivE (
         Real const * kr_arr = field_data.getKrArray().dataPtr();
         Real const * modified_kz_arr = modified_kz_vec[mfi].dataPtr();
 
-        int const nr = bx.length(0);
+        int const nr = mfi.validbox().length(0);
         int const modes = field_data.n_rz_azimuthal_modes;
         const int n_fields = m_spectral_index.n_fields;
 
