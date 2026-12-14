@@ -1542,6 +1542,8 @@ class Cartesian3DGrid(picmistandard.PICMI_Cartesian3DGrid, WarpXGridBase):
 
 class ElectromagneticSolver(picmistandard.PICMI_ElectromagneticSolver):
     """
+    WarpX supports the methods 'Yee' (default), 'CKC', 'PSATD', and 'ECT'. None skips the field solve.
+
     See `Input Parameters <https://warpx.readthedocs.io/en/latest/usage/parameters.html>`__ for more information.
 
     """
@@ -1551,8 +1553,8 @@ class ElectromagneticSolver(picmistandard.PICMI_ElectromagneticSolver):
     )
 
     method: Literal["Yee", "CKC", "PSATD", "ECT", "none"] | None = Field(
-        default=None,
-        description="The advance method used to solve Maxwell's equations. WarpX supports 'Yee', 'CKC', 'PSATD', and 'ECT'; 'none' skips the field solve.",
+        default="Yee",
+        description="The advance method used to solve Maxwell's equations. WarpX supports 'Yee' (default), 'CKC', 'PSATD', and 'ECT'; None (or 'none') skips the field solve.",
     )
     pml_ncell: int | None = Field(
         default=None, description="The depth of the PML, in number of cells"
@@ -1643,7 +1645,8 @@ class ElectromagneticSolver(picmistandard.PICMI_ElectromagneticSolver):
                 )
 
         # --- Same method names are used, though mapped to lower case.
-        pywarpx.algo.maxwell_solver = self.method
+        # None must be written explicitly: WarpX uses Yee if the input is not set.
+        pywarpx.algo.maxwell_solver = "none" if self.method is None else self.method
 
         pywarpx.warpx.cfl = self.cfl
 
