@@ -96,17 +96,24 @@ public:
                         MomentumPushType /*momentum_push_type*/,
                         std::optional<FieldGatherOrders> /*gather_orders*/) override {}
 
-    // DepositCharge should do nothing for photons
-    void DepositCharge (WarpXParIter& /*pti*/,
-                                RealVector const & /*wp*/,
-                                const int * const /*ion_lev*/,
-                                amrex::MultiFab* /*rho*/,
-                                int /*icomp*/,
-                                const long /*offset*/,
-                                const long /*np_to_deposit*/,
-                                int /*thread_num*/,
-                                int /*lev*/,
-                                int /*depos_lev*/) override {}
+    // DepositCharge should do nothing for photons, except when depositing their number density
+    void DepositCharge (WarpXParIter& pti,
+                                RealVector const & wp,
+                                const int * const ion_lev,
+                                amrex::MultiFab* rho,
+                                int icomp,
+                                const long offset,
+                                const long np_to_deposit,
+                                int thread_num,
+                                int lev,
+                                int depos_lev,
+                                bool deposit_number_density) override
+    {
+        if (deposit_number_density) {
+            WarpXParticleContainer::DepositCharge(pti, wp, ion_lev, rho, icomp, offset, np_to_deposit,
+                                                  thread_num, lev, depos_lev, deposit_number_density);
+        }
+    }
 
     // DepositCurrent should do nothing for photons
     void DepositCurrent (WarpXParIter& /*pti*/,

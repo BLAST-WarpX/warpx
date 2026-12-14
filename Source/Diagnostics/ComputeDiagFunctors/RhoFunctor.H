@@ -6,7 +6,7 @@
 #include <AMReX_BaseFwd.H>
 
 /**
- * \brief Functor to compute charge density rho into mf_out
+ * \brief Functor to compute charge density rho (or the number density of a species) into mf_out
  */
 class RhoFunctor final : public ComputeDiagFunctor
 {
@@ -25,13 +25,16 @@ public:
      * \param[in] convertRZmodes2cartesian if true, all RZ modes are averaged into one component
      * \param[in] ncomp optional number of component of source MultiFab mf_src
      *                  to be cell-centered in output MultiFab mf_dst
+     * \param[in] number_density if true, compute the number density of the species
+     *                           instead of its charge density (requires species_index >= 0)
      */
     RhoFunctor (int lev,
                 amrex::IntVect crse_ratio,
                 bool apply_rz_psatd_filter = false,
                 int species_index = -1,
                 bool convertRZmodes2cartesian = true,
-                int ncomp = 1);
+                int ncomp = 1,
+                bool number_density = false);
 
     /**
      * \brief Compute rho directly into mf_dst
@@ -54,6 +57,9 @@ private:
 
     // Whether to average all modes into one component in RZ geometry
     bool m_convertRZmodes2cartesian;
+
+    // Whether to compute the number density of the species instead of its charge density
+    bool m_number_density;
 };
 
 #endif // WARPX_RHOFUNCTOR_H_

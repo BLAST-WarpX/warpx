@@ -487,12 +487,15 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
             if (update_varnames) {
                 AddRZModesToOutputNames(std::string("rho"), ncomp);
             }
-        } else if ( m_varnames_fields[comp].starts_with("rho_")){
-            // Initialize rho functor to dump rho per species
+        } else if ( m_varnames_fields[comp].starts_with("rho_") ||
+                    m_varnames_fields[comp].starts_with("number_density_") ){
+            // Initialize rho functor to dump rho (or the number density) per species
+            const bool number_density = m_varnames_fields[comp].starts_with("number_density_");
             m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true,
-                                                        m_rho_per_species_index[i_rho_species], false, ncomp);
+                                                        m_rho_per_species_index[i_rho_species], false, ncomp,
+                                                        number_density);
             if (update_varnames) {
-                AddRZModesToOutputNames(std::string("rho_") + m_all_species_names[m_rho_per_species_index[i_rho_species]], ncomp);
+                AddRZModesToOutputNames(m_varnames_fields[comp], ncomp);
             }
             i_rho_species++;
         } else if ( m_varnames_fields[comp].starts_with("T_")){
@@ -998,9 +1001,11 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
         if ( m_varnames[comp] == "rho" ){
             // Initialize rho functor to dump total rho
             m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true);
-        } else if ( m_varnames[comp].starts_with("rho_")){
-            // Initialize rho functor to dump rho per species
-            m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true, m_rho_per_species_index[i_rho_species]);
+        } else if ( m_varnames[comp].starts_with("rho_") || m_varnames[comp].starts_with("number_density_") ){
+            // Initialize rho functor to dump rho (or the number density) per species
+            const bool number_density = m_varnames[comp].starts_with("number_density_");
+            m_all_field_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, true, m_rho_per_species_index[i_rho_species],
+                                                                           /*convertRZmodes2cartesian=*/true, /*ncomp=*/1, number_density);
             i_rho_species++;
         } else if ( m_varnames[comp].starts_with("T_")){
             // Initialize temperature functor to dump temperature per species

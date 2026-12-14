@@ -1606,19 +1606,26 @@ void WarpXParticleContainer::DepositCurrentOnLevel (
  * \param thread_num  Thread number (if tiling)
  * \param lev         Level of box that contains particles
  * \param depos_lev   Level on which particles deposit (if buffers are used)
+ * \param deposit_number_density If true, deposit the particle weights instead of the
+                      charge (ion_lev is then ignored), so that rho receives the number density
  */
 void
 WarpXParticleContainer::DepositCharge (WarpXParIter& pti, RealVector const& wp,
                                        const int * const ion_lev,
                                        amrex::MultiFab* rho, const int icomp,
                                        const long offset, const long np_to_deposit,
-                                       const int thread_num, const int lev, const int depos_lev)
+                                       const int thread_num, const int lev, const int depos_lev,
+                                       const bool deposit_number_density)
 {
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
         rho->nComp() >= (icomp + 1) * WarpX::ncomps,
         "Cannot deposit charge in rho component icomp=" + std::to_string(icomp) +
         ": not enough components allocated (" + std::to_string(rho->nComp()) + "!"
     );
+
+    // The number density does not depend on the charge or ionization level of the particles
+    const amrex::Real q = deposit_number_density ? 1._rt : this->m_charge;
+    int const * const ion_lev_depos = deposit_number_density ? nullptr : ion_lev;
 
     // The shared-memory kernel bins particles on the grid of level lev, so it cannot deposit
     // in the buffers of the coarser level (depos_lev<lev): the kernels below are used instead.
@@ -1661,8 +1668,6 @@ WarpXParticleContainer::DepositCharge (WarpXParIter& pti, RealVector const& wp,
                                   amrex::numParticlesOutOfRange(pti, range) == 0,
                                   "Particles shape does not fit within tile (CPU) or guard cells (GPU) used for charge deposition");
         amrex::ignore_unused(range); // In case the assertion isn't compiled
-
-        const Real q = this->m_charge;
 
         ABLASTR_PROFILE_VAR_NS("WarpXParticleContainer::DepositCharge::Sorting", blp_sort);
         ABLASTR_PROFILE_VAR_NS("WarpXParticleContainer::DepositCharge::ChargeDeposition", blp_ppc_chd);
@@ -1811,7 +1816,7 @@ WarpXParticleContainer::DepositCharge (WarpXParIter& pti, RealVector const& wp,
         const auto GetPosition = GetParticlePosition<PIdx>(pti, offset);
         // Like the other particle attributes, ion_lev points to the start of the tile:
         // offset it so that the kernels deposit particles [offset, offset+np_to_deposit)
-        int const * const ion_lev_offset = (ion_lev != nullptr) ? ion_lev + offset : nullptr;
+        int const * const ion_lev_offset = (ion_lev_depos != nullptr) ? ion_lev_depos + offset : nullptr;
         Box box = pti.validbox();
         box.grow(ng_rho);
 
@@ -1888,7 +1893,7 @@ WarpXParticleContainer::DepositCharge (WarpXParIter& pti, RealVector const& wp,
         AMREX_ALWAYS_ASSERT(WarpX::nox == WarpX::noz);
 
         ablastr::particles::deposit_charge<WarpXParticleContainer>(
-                pti, wp, this->m_charge, ion_lev,
+                pti, wp, q, ion_lev_depos,
                 rho, local_rho[thread_num],
                 WarpX::noz, dinv, xyzmin, WarpX::n_rz_azimuthal_modes,
                 ng_rho, depos_lev, ref_ratio,
@@ -1940,7 +1945,7 @@ WarpXParticleContainer::DepositCharge (const ablastr::fields::MultiLevelScalarFi
 void
 WarpXParticleContainer::DepositChargeOnLevel (amrex::MultiFab* rho,
                                        const int lev, const bool local, const bool reset,
-                                       const int icomp)
+                                       const int icomp, const bool deposit_number_density)
 {
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
         rho->nComp() >= (icomp + 1) * WarpX::ncomps,
@@ -1971,7 +1976,8 @@ WarpXParticleContainer::DepositChargeOnLevel (amrex::MultiFab* rho,
             ion_lev = pti.GetiAttribs("ionizationLevel").dataPtr();
         }
 
-        DepositCharge(pti, wp, ion_lev, rho, icomp, 0, np, thread_num, lev, lev);
+        DepositCharge(pti, wp, ion_lev, rho, icomp, 0, np, thread_num, lev, lev,
+                      deposit_number_density);
     }
 #ifdef AMREX_USE_OMP
     }
@@ -1990,7 +1996,8 @@ WarpXParticleContainer::DepositChargeOnLevel (amrex::MultiFab* rho,
 }
 
 std::unique_ptr<MultiFab>
-WarpXParticleContainer::GetChargeDensityOnLevel (int lev, bool local, bool finalize)
+WarpXParticleContainer::GetChargeDensityOnLevel (int lev, bool local, bool finalize,
+                                                 bool deposit_number_density)
 {
 
     const auto& ba = m_gdb->ParticleBoxArray(lev);
@@ -2012,7 +2019,8 @@ WarpXParticleContainer::GetChargeDensityOnLevel (int lev, bool local, bool final
     const int ng_rho = warpx.get_ng_depos_rho().max();
 
     auto rho = std::make_unique<MultiFab>(nba, dm, WarpX::ncomps,ng_rho);
-    DepositChargeOnLevel(rho.get(), lev, local, /*reset=*/true, /*icomp=*/0);
+    DepositChargeOnLevel(rho.get(), lev, local, /*reset=*/true, /*icomp=*/0,
+                         deposit_number_density);
     if (finalize) { // Apply boundary conditions to rho, and then apply volume scaling
         AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
             !local,

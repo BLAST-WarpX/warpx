@@ -1,0 +1,45 @@
+{
+  "electrons": {
+    "particle_momentum_x": 0.0,
+    "particle_momentum_y": 0.0,
+    "particle_momentum_z": 0.0,
+    "particle_position_x": 0.065536,
+    "particle_position_y": 0.065536,
+    "particle_weight": 1023999999999999.9
+  },
+  "ions": {
+    "particle_ionizationLevel": 8192.0,
+    "particle_momentum_x": 0.0,
+    "particle_momentum_y": 0.0,
+    "particle_momentum_z": 0.0,
+    "particle_position_x": 0.065536,
+    "particle_position_y": 0.065536,
+    "particle_weight": 256000000000000.0
+  },
+  "lev=0": {
+    "number_density_electrons": 1.024e+27,
+    "number_density_ions": 2.5599999999999993e+26,
+    "number_density_neutrals": 1.024e+27,
+    "number_density_photons": 5.1199999999999985e+26,
+    "rho_electrons": 164062887.32159996,
+    "rho_ions": 82031443.66079998,
+    "rho_neutrals": 0.0,
+    "rho_photons": 0.0
+  },
+  "neutrals": {
+    "particle_momentum_x": 0.0,
+    "particle_momentum_y": 0.0,
+    "particle_momentum_z": 0.0,
+    "particle_position_x": 0.065536,
+    "particle_position_y": 0.065536,
+    "particle_weight": 1023999999999999.9
+  },
+  "photons": {
+    "particle_momentum_x": 0.0,
+    "particle_momentum_y": 2.7964667232821764e-19,
+    "particle_momentum_z": 0.0,
+    "particle_position_x": 0.016384,
+    "particle_position_y": 0.016384,
+    "particle_weight": 512000000000000.0
+  }
+}
