@@ -34,13 +34,23 @@ nz_analytic = 0.0
 # result obtained by analysis of simulations
 dt = 1e-10
 step_ref = 3
-delta_ref = 0.59*dt
-time_ref = (step_ref - 1)*dt + delta_ref
+delta_ref = 0.59 * dt
+time_ref = (step_ref - 1) * dt + delta_ref
 
 print("NUMERICAL coordinates of the point of contact:")
 print(
     "step_scraped=%d, delta_time_scraped=%9.3e, time_scraped=%10.4e, x=%5.4f, y=%5.4f, z=%5.4f, nx=%5.4f, ny=%5.4f, nz=%5.4f"
-    % (step_scraped[0], delta[0], time_scraped[0], x[0], y[0], z[0], nx[0], ny[0], nz[0])
+    % (
+        step_scraped[0],
+        delta[0],
+        time_scraped[0],
+        x[0],
+        y[0],
+        z[0],
+        nx[0],
+        ny[0],
+        nz[0],
+    )
 )
 print("\n")
 print("ANALYTICAL coordinates of the point of contact:")
