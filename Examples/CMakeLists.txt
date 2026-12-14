@@ -218,6 +218,7 @@ function(add_warpx_test
         set(PYTHONPATH "${PYTHONPATH}:${WarpX_SOURCE_DIR}/Tools/Parser")
         set(PYTHONPATH "${PYTHONPATH}:${WarpX_SOURCE_DIR}/Tools/PostProcessing")
         set_property(TEST ${name}.analysis APPEND PROPERTY ENVIRONMENT "PYTHONPATH=${PYTHONPATH}")
+        set_property(TEST ${name}.analysis APPEND PROPERTY ENVIRONMENT "WARPX_COMPUTE=${WarpX_COMPUTE}")
     endif()
 
     # checksum analysis
