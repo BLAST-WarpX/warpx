@@ -645,9 +645,10 @@ class DensityDistributionBase(object):
                 )
             # For flux distributions, this is the average number of macroparticles emitted
             # per cell and per time step, which can be a non-integer; otherwise, it must be an integer
-            if not isinstance(self, FluxDistributionBase) and not float(
-                layout.n_macroparticles_per_cell
-            ).is_integer():
+            if (
+                not isinstance(self, FluxDistributionBase)
+                and not float(layout.n_macroparticles_per_cell).is_integer()
+            ):
                 raise ValueError(
                     "n_macroparticles_per_cell of the PseudoRandomLayout must be an integer, "
                     "except with a flux distribution"
