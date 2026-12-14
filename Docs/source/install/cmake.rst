@@ -415,6 +415,12 @@ We also support adding `additional compiler flags via environment variables <htt
    Please clean your build directory with ``rm -rf build/`` after changing the compiler.
    Now call ``cmake -S . -B build`` (+ further options) again to re-initialize the build configuration.
 
+.. note::
+
+   Floating-point arithmetic involving subnormal (denormal) numbers can significantly degrade performance on some CPU microarchitectures.
+   For standalone WarpX executables built with GCC on x86, flush-to-zero (FTZ) and denormals-are-zero (DAZ) can be enabled by adding ``-DCMAKE_EXE_LINKER_FLAGS="-mdaz-ftz"`` to the CMake configuration, if supported by the compiler.
+   These modes disable gradual underflow and may affect numerical results.
+
 
 .. _building-cmake-gpu-archs:
 
