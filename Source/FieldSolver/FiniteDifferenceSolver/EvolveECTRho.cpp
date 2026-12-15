@@ -16,6 +16,8 @@
 #include "Utils/WarpXConst.H"
 #include "WarpX.H"
 
+#include <ablastr/utils/Communication.H>
+
 #include <AMReX.H>
 #include <AMReX_Array4.H>
 #include <AMReX_Config.H>
@@ -154,6 +156,17 @@ void FiniteDifferenceSolver::EvolveRhoCartesianECT (
 #ifdef WARPX_DIM_XZ
         amrex::ignore_unused(Ey, Rhox, Rhoz, ly);
 #endif
+    }
+
+    // The enlarged-face gather in EvolveBCartesianECT reads the EMF density of
+    // lending faces that can sit in a guard cell (at a box boundary, or across
+    // a periodic boundary). The loop above only fills the valid cells, so fill
+    // one guard layer from the neighboring boxes.
+    const amrex::Periodicity& period = WarpX::GetInstance().Geom(lev).periodicity();
+    for (int idim = 0; idim < 3; ++idim) {
+        ablastr::utils::communication::FillBoundary(
+            *ECTRhofield[idim], amrex::IntVect(1),
+            WarpX::do_single_precision_comms, period);
     }
 #else
     amrex::ignore_unused(Efield, edge_lengths, face_areas, ECTRhofield, lev);
