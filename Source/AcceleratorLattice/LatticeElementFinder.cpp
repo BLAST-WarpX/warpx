@@ -82,10 +82,10 @@ LatticeElementFinderDevice
 LatticeElementFinder::GetFinderDeviceInstance (WarpXParIter const& a_pti, int const a_offset,
                                               AcceleratorLattice const& accelerator_lattice,
                                               amrex::Real const time,
-                                              amrex::Real const push_start, amrex::Real const push_end) const
+                                              amrex::Real const push_t_start, amrex::Real const push_t_end) const
 {
     LatticeElementFinderDevice result;
-    result.InitLatticeElementFinderDevice(a_pti, a_offset, accelerator_lattice, *this, time, push_start, push_end);
+    result.InitLatticeElementFinderDevice(a_pti, a_offset, accelerator_lattice, *this, time, push_t_start, push_t_end);
     return result;
 }
 
@@ -94,7 +94,7 @@ LatticeElementFinderDevice::InitLatticeElementFinderDevice (WarpXParIter const& 
                                                             AcceleratorLattice const& accelerator_lattice,
                                                             LatticeElementFinder const & h_finder,
                                                             amrex::Real const time,
-                                                            amrex::Real const push_start, amrex::Real const push_end)
+                                                            amrex::Real const push_t_start, amrex::Real const push_t_end)
 {
 
     m_initialized = true;
@@ -104,8 +104,8 @@ LatticeElementFinderDevice::InitLatticeElementFinderDevice (WarpXParIter const& 
     m_ux = attribs[PIdx::ux].dataPtr() + a_offset;
     m_uy = attribs[PIdx::uy].dataPtr() + a_offset;
     m_uz = attribs[PIdx::uz].dataPtr() + a_offset;
-    m_push_start = push_start;
-    m_push_end = push_end;
+    m_push_t_start = push_t_start;
+    m_push_t_end = push_t_end;
 
     m_gamma_boost = WarpX::gamma_boost;
     m_uz_boost = std::sqrt(WarpX::gamma_boost*WarpX::gamma_boost - 1._prt)*PhysConst::c;

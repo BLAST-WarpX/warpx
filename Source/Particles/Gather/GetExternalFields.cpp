@@ -22,13 +22,13 @@ GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset
 
     amrex::Real const dt = warpx.getdt(a_pti.GetLevel());
     m_time = a_field_time.value_or(warpx.gett_new(a_pti.GetLevel()));
-    m_push_start = -0.5_rt*dt;
-    m_push_end = m_push_start + a_push_dt.value_or(dt);
+    m_push_t_start = -0.5_rt*dt;
+    m_push_t_end = m_push_t_start + a_push_dt.value_or(dt);
 
     AcceleratorLattice const & accelerator_lattice = warpx.get_accelerator_lattice();
     if (accelerator_lattice.m_lattice_defined) {
         d_lattice_element_finder = accelerator_lattice.GetFinderDeviceInstance(
-            a_pti, static_cast<int>(a_offset), m_time, m_push_start, m_push_end);
+            a_pti, static_cast<int>(a_offset), m_time, m_push_t_start, m_push_t_end);
     }
 
     m_gamma_boost = WarpX::gamma_boost;

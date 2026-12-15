@@ -158,8 +158,8 @@ AcceleratorLattice::UpdateElementFinder (int const lev, const amrex::Vector<amre
 
 LatticeElementFinderDevice
 AcceleratorLattice::GetFinderDeviceInstance (WarpXParIter const& a_pti, int const a_offset, amrex::Real const time,
-                                             amrex::Real const push_start, amrex::Real const push_end) const
+                                             amrex::Real const push_t_start, amrex::Real const push_t_end) const
 {
     const LatticeElementFinder & finder = (*m_element_finder[a_pti.GetLevel()])[a_pti];
-    return finder.GetFinderDeviceInstance(a_pti, a_offset, *this, time, push_start, push_end);
+    return finder.GetFinderDeviceInstance(a_pti, a_offset, *this, time, push_t_start, push_t_end);
 }

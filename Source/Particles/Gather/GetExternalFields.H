@@ -64,9 +64,9 @@ struct GetExternalEBField
     const amrex::ParticleReal* AMREX_RESTRICT m_repeated_plasma_lens_strengths_E = nullptr;
     const amrex::ParticleReal* AMREX_RESTRICT m_repeated_plasma_lens_strengths_B = nullptr;
     int m_n_lenses;
-    // Start and end of the momentum push, relative to m_time
-    amrex::Real m_push_start;
-    amrex::Real m_push_end;
+    // Start and end times of the momentum push, relative to m_time
+    amrex::Real m_push_t_start;
+    amrex::Real m_push_t_end;
     const amrex::ParticleReal* AMREX_RESTRICT m_ux = nullptr;
     const amrex::ParticleReal* AMREX_RESTRICT m_uy = nullptr;
     const amrex::ParticleReal* AMREX_RESTRICT m_uz = nullptr;
@@ -145,12 +145,12 @@ struct GetExternalEBField
             const amrex::ParticleReal vzp = uzp/gamma;
 
             // The residence correction needs the positions at the start and end of the momentum push
-            amrex::ParticleReal z_start = z + vzp*m_push_start;
-            amrex::ParticleReal z_end = z + vzp*m_push_end;
+            amrex::ParticleReal z_start = z + vzp*m_push_t_start;
+            amrex::ParticleReal z_end = z + vzp*m_push_t_end;
 
             if (m_gamma_boost > 1._prt) {
-                z_start = m_gamma_boost*z_start + m_uz_boost*(m_time + m_push_start);
-                z_end = m_gamma_boost*z_end + m_uz_boost*(m_time + m_push_end);
+                z_start = m_gamma_boost*z_start + m_uz_boost*(m_time + m_push_t_start);
+                z_end = m_gamma_boost*z_end + m_uz_boost*(m_time + m_push_t_end);
             }
 
             // Loop over the periods that the particle passes during the push.

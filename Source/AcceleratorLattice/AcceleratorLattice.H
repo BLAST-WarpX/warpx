@@ -77,11 +77,11 @@ public:
      * @param[in] a_pti the grid where the finder is needed
      * @param[in] a_offset the particle offset since the finded needs information about the particles as well
      * @param[in] time the time of the particle positions
-     * @param[in] push_start, push_end the start and end of the momentum push, relative to time
+     * @param[in] push_t_start, push_t_end the start and end times of the momentum push, relative to time
      */
     [[nodiscard]] LatticeElementFinderDevice
     GetFinderDeviceInstance (WarpXParIter const& a_pti, int a_offset, amrex::Real time,
-                             amrex::Real push_start, amrex::Real push_end) const;
+                             amrex::Real push_t_start, amrex::Real push_t_end) const;
 
     /* All of the available lattice element types */
     LatticeElementTable<Drift> m_drift;

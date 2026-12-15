@@ -81,11 +81,11 @@ struct LatticeElementFinder
      * @param[in] a_offset particle index offset needed to access particle info
      * @param[in] accelerator_lattice a reference to the accelerator lattice, which is shared by all levels of refinement
      * @param[in] time the time of the particle positions
-     * @param[in] push_start, push_end the start and end of the momentum push, relative to time
+     * @param[in] push_t_start, push_t_end the start and end times of the momentum push, relative to time
      */
     [[nodiscard]] LatticeElementFinderDevice GetFinderDeviceInstance (
         WarpXParIter const& a_pti, int a_offset, AcceleratorLattice const& accelerator_lattice,
-        amrex::Real time, amrex::Real push_start, amrex::Real push_end) const;
+        amrex::Real time, amrex::Real push_t_start, amrex::Real push_t_end) const;
 
     /* The index lookup tables for each lattice element type */
     amrex::Gpu::DeviceVector<int> d_quad_indices;
@@ -118,13 +118,13 @@ struct LatticeElementFinderDevice
      * @param[in] accelerator_lattice a reference to the accelerator lattice, which is shared by all levels of refinement
      * @param[in] h_finder The host level instance of the element finder that this is associated with
      * @param[in] time the time of the particle positions
-     * @param[in] push_start, push_end the start and end of the momentum push, relative to time
+     * @param[in] push_t_start, push_t_end the start and end times of the momentum push, relative to time
      */
     void
     InitLatticeElementFinderDevice (WarpXParIter const& a_pti, int a_offset,
                                     AcceleratorLattice const& accelerator_lattice,
                                     LatticeElementFinder const & h_finder,
-                                    amrex::Real time, amrex::Real push_start, amrex::Real push_end);
+                                    amrex::Real time, amrex::Real push_t_start, amrex::Real push_t_end);
 
     /* Whether the class has been initialized */
     bool m_initialized = false;
@@ -134,9 +134,9 @@ struct LatticeElementFinderDevice
     amrex::Real m_zmin;
     amrex::Real m_dz;
 
-    /* Start and end of the momentum push, relative to m_time */
-    amrex::Real m_push_start;
-    amrex::Real m_push_end;
+    /* Start and end times of the momentum push, relative to m_time */
+    amrex::Real m_push_t_start;
+    amrex::Real m_push_t_end;
 
     /* Parameters needed for the Lorentz transforms into and out of the boosted frame */
     amrex::ParticleReal m_gamma_boost;
@@ -191,13 +191,13 @@ struct LatticeElementFinderDevice
         amrex::ParticleReal const vzp = m_uz[i]/gamma;
 
         // The residence corrections need the positions at the start and end of the momentum push
-        amrex::ParticleReal z_start = z + vzp*m_push_start;
-        amrex::ParticleReal z_end = z + vzp*m_push_end;
+        amrex::ParticleReal z_start = z + vzp*m_push_t_start;
+        amrex::ParticleReal z_end = z + vzp*m_push_t_end;
 
         // The positions passed to the get_field methods need to be in the lab frame.
         if (m_gamma_boost > 1._prt) {
-            z_start = m_gamma_boost*z_start + m_uz_boost*(m_time + m_push_start);
-            z_end = m_gamma_boost*z_end + m_uz_boost*(m_time + m_push_end);
+            z_start = m_gamma_boost*z_start + m_uz_boost*(m_time + m_push_t_start);
+            z_end = m_gamma_boost*z_end + m_uz_boost*(m_time + m_push_t_end);
         }
 
         amrex::ParticleReal Ex_sum = 0._prt;
