@@ -1699,8 +1699,8 @@ Particle initialization
     * ``NUniformPerCell``: injection with a fixed number of evenly-spaced particles per cell.
       This requires the additional parameter :pp:param:`<species_name>.num_particles_per_cell_each_dim`.
 
-    * ``NRandomPerCell``: injection with a fixed number of randomly-distributed particles per cell.
-      This requires the additional parameter ``<species_name>.num_particles_per_cell``.
+    * ``NRandomPerCell``: injection of randomly-distributed particles, with a given average number per cell.
+      This requires the additional parameter :pp:param:`<species_name>.num_particles_per_cell`.
 
     * ``SingleParticle``: Inject a single macroparticle.
       This requires the additional parameters:
@@ -1823,14 +1823,25 @@ Particle initialization
 
       * ``<species_name>.flux_direction`` (``int``) only used when injecting from a plane, ``-1`` or ``+1``, direction of flux relative to the plane
 
-      * ``<species_name>.num_particles_per_cell`` (``float``) average number of macroparticles emitted per cell of the emitting surface *and per time step*.
-        It can therefore be a non-integer (e.g. smaller than 1): in each cell and at each time step, the number of emitted macroparticles is randomly rounded down or up, so as to obtain the correct average.
+      * :pp:param:`<species_name>.num_particles_per_cell`: average number of macroparticles emitted per cell of the emitting surface *and per time step*
 
       * ``<species_name>.flux_tmin`` (``float``) optional time at which the flux will be turned on. Ignored when negative.
 
       * ``<species_name>.flux_tmax`` (``float``) optional time at which the flux will be turned off. Ignored when negative.
 
     * ``none``: Do not inject macro-particles (for example, in a simulation that starts with neutral, ionizable atoms, one may want to create the electrons species -- where ionized electrons can be stored later on -- without injecting electron macro-particles).
+
+.. pp:param:: <species_name>.num_particles_per_cell
+    :type: ``float``
+
+    With the ``NRandomPerCell`` injection style, this specifies the average number of macroparticles per cell.
+    With the ``NFluxPerCell`` injection style, it specifies the average number of macroparticles injected per time step through each cell of the emitting surface.
+
+    The value does not need to be an integer.
+    If it has a fractional part, the number of macroparticles in each cell (and, for ``NFluxPerCell``, at each time step) is rounded up or down at random, such that the average matches the value.
+    For example, ``0.25`` creates one macroparticle in about every fourth cell, and ``2.5`` creates two or three macroparticles in each cell.
+    The macroparticle weights are computed from the average value, so the density is correct on average but fluctuates from cell to cell.
+    In particular, species that are injected separately (e.g., electrons and ions) are then not locally neutral.
 
 .. pp:param:: <species_name>.num_particles_per_cell_each_dim
     :type: ``3 integers in 3D, RZ, RSPHERE, 2 integers in 2D and RCYLINDER``

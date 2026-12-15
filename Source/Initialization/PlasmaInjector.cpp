@@ -295,12 +295,14 @@ void PlasmaInjector::setupGaussianBeam (amrex::ParmParse const& pp_species)
 
 void PlasmaInjector::setupNRandomPerCell (amrex::ParmParse const& pp_species)
 {
-    utils::parser::getWithParser(pp_species, source_name, "num_particles_per_cell", num_particles_per_cell);
+    utils::parser::getWithParser(pp_species, source_name, "num_particles_per_cell", num_particles_per_cell_real);
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(num_particles_per_cell_real >= 0._rt,
+        "Error: " + species_name + ".num_particles_per_cell must not be negative");
 #if WARPX_DIM_RZ
-    if ((WarpX::n_rz_azimuthal_modes > 1) && (num_particles_per_cell < 2*WarpX::n_rz_azimuthal_modes)) {
+    if ((WarpX::n_rz_azimuthal_modes > 1) && (num_particles_per_cell_real < 2*WarpX::n_rz_azimuthal_modes)) {
         ablastr::warn_manager::WMRecordWarning("Species",
             "Too few particles per cell for cylindrical geometry: got "
-            + std::to_string(num_particles_per_cell) + ", but at least "
+            + std::to_string(num_particles_per_cell_real) + ", but at least "
             + std::to_string(2*WarpX::n_rz_azimuthal_modes)
             + " (2 x n_rz_azimuthal_modes) are recommended for accuracy. "
             "See https://github.com/ECP-WarpX/WarpX/pull/765 for details.",
@@ -468,9 +470,10 @@ void PlasmaInjector::setupNuniformPerCell (amrex::ParmParse const& pp_species)
 #else
     d_inj_pos = h_inj_pos.get();
 #endif
-    num_particles_per_cell = num_particles_per_cell_each_dim[0] *
-                             num_particles_per_cell_each_dim[1] *
-                             num_particles_per_cell_each_dim[2];
+    num_particles_per_cell_real = static_cast<amrex::Real>(
+        num_particles_per_cell_each_dim[0] *
+        num_particles_per_cell_each_dim[1] *
+        num_particles_per_cell_each_dim[2]);
     SpeciesUtils::parseDensity(species_name, source_name, h_inj_rho, density_parser, m_geom);
     SpeciesUtils::parseMomentum(species_name, source_name, "nuniformpercell", h_inj_mom,
                                 h_mom_temp, h_mom_vel, m_geom);

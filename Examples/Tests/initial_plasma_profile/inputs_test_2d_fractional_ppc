@@ -1,0 +1,37 @@
+# Uniform plasma injected with a fractional number of macroparticles per cell
+max_step = 0
+amr.n_cell = 64 64
+amr.max_grid_size = 32
+amr.max_level = 0
+geometry.dims = 2
+geometry.prob_lo = 0. 0.
+geometry.prob_hi = 64.e-6 64.e-6
+
+boundary.field_lo = periodic periodic
+boundary.field_hi = periodic periodic
+
+algo.particle_shape = 1
+warpx.cfl = 0.99
+
+particles.species_names = sparse dense
+
+# On average, one macroparticle in every fourth cell
+sparse.species_type = electron
+sparse.injection_style = NRandomPerCell
+sparse.num_particles_per_cell = 0.25
+sparse.profile = constant
+sparse.density = 1.e24
+sparse.momentum_distribution_type = at_rest
+
+# Two or three macroparticles in each cell
+dense.species_type = electron
+dense.injection_style = NRandomPerCell
+dense.num_particles_per_cell = 2.5
+dense.profile = constant
+dense.density = 2.e24
+dense.momentum_distribution_type = at_rest
+
+diagnostics.diags_names = diag1
+diag1.intervals = 1
+diag1.diag_type = Full
+diag1.fields_to_plot = none

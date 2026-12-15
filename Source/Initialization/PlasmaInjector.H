@@ -62,8 +62,9 @@ public:
     [[nodiscard]] bool overlapsWith (
         const amrex::XDim3& lo, const amrex::XDim3& hi) const noexcept;
 
-    int num_particles_per_cell;
-    amrex::Real num_particles_per_cell_real;
+    // Average number of macroparticles per cell (per time step for flux injection).
+    // Can be fractional for NRandomPerCell and NFluxPerCell.
+    amrex::Real num_particles_per_cell_real = 0;
 
     amrex::Vector<int> num_particles_per_cell_each_dim;
 
