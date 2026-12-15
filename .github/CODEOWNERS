@@ -1,5 +1,5 @@
 # Reviewers requested automatically when a pull request touches these paths.
-# Paths without an entry get no automatic request; review still happens as
+# Paths without an entry get no automatic request, but review still happens as
 # described in GOVERNANCE.md and CONTRIBUTING.md.
 #
 # Owners are often the original authors and regular contributors of a path.
@@ -16,6 +16,9 @@
 # The last matching pattern wins, so keep any broader pattern above the
 # narrower ones it should not override. List the owners of a pattern in
 # alphabetical order, ignoring case.
+# In doubt, keep a broad pattern or root folder empty and TAC members will assign
+# manually. This is better than defaulting to a TAC member that has to handle
+# "everything" then.
 
 # Field solvers
 /Source/FieldSolver/ElectrostaticSolvers/                        @aeriforme @ax3l @cemitch99 @dpgrote @RemiLehe @roelof-groenewald @WeiqunZhang
