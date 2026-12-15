@@ -333,9 +333,9 @@ struct InjectorMomentumJuttner
             while(umag-gamma <= x1)
             {
                 umag = -theta*
-                    std::log(amrex::Random(engine)*amrex::Random(engine)*amrex::Random(engine));
+                    std::log(amrex::RandomPositive(engine)*amrex::RandomPositive(engine)*amrex::RandomPositive(engine));
                 gamma = std::sqrt(1._rt+umag*umag);
-                x1 = theta*std::log(amrex::Random(engine));
+                x1 = theta*std::log(amrex::RandomPositive(engine));
             }
             // The following code samples a random unit vector
             // and multiplies the result by speed umag.
