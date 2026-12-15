@@ -70,7 +70,8 @@ grid = picmi.Cartesian3DGrid(
 solver = picmi.ElectromagneticSolver(grid=grid, cfl=cfl)
 
 embedded_boundary = picmi.EmbeddedBoundary(
-    implicit_function="-max(max(max(x-12.5e-6,-12.5e-6-x),max(y-12.5e-6,-12.5e-6-y)),max(z-(-6.15e-5),-8.65e-5-z))"
+    implicit_function="-max(max(max(x-12.5e-6,-12.5e-6-x),max(y-12.5e-6,-12.5e-6-y)),max(z-(-6.15e-5),-8.65e-5-z))",
+    particle_boundary_condition="Absorbing",
 )
 
 ##########################

@@ -59,7 +59,9 @@ solver = picmi.ElectrostaticSolver(
 )
 
 embedded_boundary = picmi.EmbeddedBoundary(
-    implicit_function="-(x**2+y**2+z**2-radius**2)", radius=0.2
+    implicit_function="-(x**2+y**2+z**2-radius**2)",
+    radius=0.2,
+    particle_boundary_condition="Absorbing",
 )
 
 ##########################

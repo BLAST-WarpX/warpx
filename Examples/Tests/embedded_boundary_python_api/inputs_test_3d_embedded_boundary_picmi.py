@@ -51,6 +51,7 @@ L_cavity = n_cavity * unit
 embedded_boundary = picmi.EmbeddedBoundary(
     implicit_function="max(max(max(x-L_cavity/2,-L_cavity/2-x),max(y-L_cavity/2,-L_cavity/2-y)),max(z-L_cavity/2,-L_cavity/2-z))",
     L_cavity=L_cavity,
+    particle_boundary_condition="Absorbing",
 )
 
 
