@@ -160,11 +160,9 @@ BackgroundStopping::BackgroundStopping (std::string const& collision_name)
     pp_collision_name.query("use_chandrasekhar", use_chandrasekhar);
     m_use_chandrasekhar = (use_chandrasekhar != 0);
 
-    // Optional fixed Coulomb logarithm. If not given, it is computed per particle.
-    if (utils::parser::queryWithParser(pp_collision_name, "coulomb_log", m_coulomb_log)) {
-        AMREX_ALWAYS_ASSERT_WITH_MESSAGE(m_coulomb_log > 0_prt,
-                 "For background stopping, coulomb_log must be greater than 0");
-    }
+    // Optional fixed Coulomb logarithm. If not given, or not positive, it is computed per particle,
+    // as for the pairwise Coulomb collisions.
+    utils::parser::queryWithParser(pp_collision_name, "CoulombLog", m_coulomb_log);
 
 }
 

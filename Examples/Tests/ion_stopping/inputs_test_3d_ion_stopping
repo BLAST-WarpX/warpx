@@ -138,7 +138,7 @@ stopping_on_electrons_fixed_log.background_type = electrons
 stopping_on_electrons_fixed_log.background_mass = m_e
 stopping_on_electrons_fixed_log.background_density = 1.e20
 stopping_on_electrons_fixed_log.background_temperature = 1.*q_e/kb # Kelvin
-stopping_on_electrons_fixed_log.coulomb_log = 10.
+stopping_on_electrons_fixed_log.CoulombLog = 10.
 
 stopping_on_electrons_chandrasekhar.type = background_stopping
 stopping_on_electrons_chandrasekhar.species = ions6

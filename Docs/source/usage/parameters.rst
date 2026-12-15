@@ -3323,7 +3323,7 @@ Details about the collision models can be found in the :ref:`theory section <mul
     :type: ``float``
     :optional:
 
-    Only for ``pairwisecoulomb``. A provided fixed Coulomb logarithm of the
+    Only for ``pairwisecoulomb`` and ``background_stopping``. A provided fixed Coulomb logarithm of the
     collision type ``<collision_name>``.
     For example, a typical Coulomb logarithm has a form of
     :math:`\ln(\lambda_D/R)`,
@@ -3331,8 +3331,22 @@ Details about the collision models can be found in the :ref:`theory section <mul
     :math:`R\approx1.4A^{1/3}` is the effective Coulombic radius of the nucleus,
     :math:`A` is the mass number.
     If this is not provided, or if a non-positive value is provided,
-    a Coulomb logarithm will be computed automatically according to the algorithm in
+    a Coulomb logarithm will be computed automatically. For ``pairwisecoulomb``, this follows the algorithm in
     :cite:t:`param-PerezPOP2012`, including all species.
+    For ``background_stopping``, it is instead computed for each particle as
+
+    .. math::
+        \log\Lambda = \frac{1}{2}\log\left[\frac{b_{cl}^2 + (\lambda_{De} + b_q)^2}{b_{cl}^2 + b_q^2}\right],
+
+    which joins the classical and quantum limits smoothly, tends to :math:`\log(\lambda_{De}/\sqrt{b_{cl}^2 + b_q^2})`
+    when :math:`\lambda_{De} \gg b_{cl}, b_q`, and stays positive. Here
+    :math:`\lambda_{De}` is the electron Debye length of the background,
+    :math:`b_{cl} = |q q_b|/(4\pi\epsilon_0 m_r u^2)` is the classical 90-degree impact parameter,
+    :math:`b_q = \hbar/(2 m_r u)` is the quantum cutoff, :math:`m_r` is the reduced mass of the pair,
+    and :math:`u^2 = v^2 + 2T_b/m_b` with :math:`v` the speed of the particle and :math:`T_b`, :math:`m_b` the
+    temperature and mass of the background species.
+    For ``background_type = ions``, the electrons are assumed to be quasi-neutral (:math:`n_e = Z n_i`)
+    and at the background temperature.
 
 .. pp:param:: <collision_name>.event_multiplier
     :type: ``float``
@@ -3500,26 +3514,6 @@ Details about the collision models can be found in the :ref:`theory section <mul
     The equation is integrated over a time step, giving :math:`W_b(t+dt) = ((W_b(t)^{3/2}) - 3/2\beta{dt})^{2/3}`
     where :math:`\beta` is the term on the r.h.s except :math:`W_b`.
 
-.. pp:param:: <collision_name>.coulomb_log
-    :type: ``float``
-    :optional:
-
-    Only for ``background_stopping``. If given, this fixed value is used for the Coulomb logarithm :math:`\log\Lambda`.
-    If not given, it is computed for each particle as
-
-    .. math::
-        \log\Lambda = \frac{1}{2}\log\left[\frac{b_{cl}^2 + (\lambda_{De} + b_q)^2}{b_{cl}^2 + b_q^2}\right],
-
-    which joins the classical and quantum limits smoothly, tends to :math:`\log(\lambda_{De}/\sqrt{b_{cl}^2 + b_q^2})`
-    when :math:`\lambda_{De} \gg b_{cl}, b_q`, and stays positive. Here
-    :math:`\lambda_{De}` is the electron Debye length of the background,
-    :math:`b_{cl} = |q q_b|/(4\pi\epsilon_0 m_r u^2)` is the classical 90-degree impact parameter,
-    :math:`b_q = \hbar/(2 m_r u)` is the quantum cutoff, :math:`m_r` is the reduced mass of the pair,
-    and :math:`u^2 = v^2 + 2T_b/m_b` with :math:`v` the speed of the particle and :math:`T_b`, :math:`m_b` the
-    temperature and mass of the background species.
-    For ``background_type = ions``, the electrons are assumed to be quasi-neutral (:math:`n_e = Z n_i`)
-    and at the background temperature.
-
 .. pp:param:: <collision_name>.use_chandrasekhar
     :type: ``int``
     :default: ``0``
@@ -3539,7 +3533,7 @@ Details about the collision models can be found in the :ref:`theory section <mul
     The particle velocity is scaled by :math:`\exp(-\nu_\epsilon\,dt/2)` each step.
     :math:`\nu_\epsilon` is negative for particles slower than the background thermal speed, so that the mean
     energy relaxes toward the thermal level. The speed used in :math:`\nu_\epsilon` is floored at an energy of
-    :math:`10^{-3}T_b`. The Coulomb logarithm is computed as described in :pp:param:`<collision_name>.coulomb_log`.
+    :math:`10^{-3}T_b`. The Coulomb logarithm is computed as described in :pp:param:`<collision_name>.CoulombLog`.
 
 .. pp:param:: <collision_name>.scattering_processes
     :type: ``strings`` separated by spaces

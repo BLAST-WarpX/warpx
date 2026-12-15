@@ -176,7 +176,7 @@ Ti = eval(ds0.parameters["stopping_on_ions_constant.background_temperature"]) * 
 ion_mass34 = 4.0 * m_p
 
 # Backgrounds for the additional species (ions5, ions6, ions7)
-fixed_log = get_param(ds0, "stopping_on_electrons_fixed_log.coulomb_log")
+fixed_log = get_param(ds0, "stopping_on_electrons_fixed_log.CoulombLog")
 ne5 = get_param(ds0, "stopping_on_electrons_fixed_log.background_density")
 Te5 = (
     eval(ds0.parameters["stopping_on_electrons_fixed_log.background_temperature"])
