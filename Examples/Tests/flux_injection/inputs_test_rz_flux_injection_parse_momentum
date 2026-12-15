@@ -1,0 +1,62 @@
+# Flux injection in RZ with a momentum that depends on the position:
+# - electron: through a plane normal to z, the transverse momentum points away from the axis
+# - electron_r: through a cylinder (normal r), in the local (r, theta, z) frame
+max_step = 8
+amr.n_cell = 16 32
+amr.max_grid_size = 16
+amr.max_level = 0
+
+geometry.dims = RZ
+geometry.prob_lo = 0. -1.
+geometry.prob_hi = 1.  1.
+
+boundary.field_lo = none pec
+boundary.field_hi = pec pec
+boundary.particle_lo = none absorbing
+boundary.particle_hi = absorbing absorbing
+
+# No fields: the particles move on straight lines after injection
+algo.maxwell_solver = none
+algo.particle_shape = 1
+warpx.const_dt = 1.e-9
+
+my_constants.k = 0.05  # [1/m]
+my_constants.u0 = 0.1
+
+particles.species_names = electron electron_r
+
+electron.species_type = electron
+electron.injection_style = NFluxPerCell
+electron.num_particles_per_cell = 4
+electron.surface_flux_pos = 0.
+electron.flux_normal_axis = z
+electron.flux_direction = +1
+electron.xmin = 0.2
+electron.xmax = 0.8
+electron.flux_profile = constant
+electron.flux = 1.
+electron.momentum_distribution_type = parse_momentum_function
+electron.momentum_function_ux(x,y,z) = "k*x"
+electron.momentum_function_uy(x,y,z) = "k*y"
+electron.momentum_function_uz(x,y,z) = "u0"
+
+electron_r.species_type = electron
+electron_r.injection_style = NFluxPerCell
+electron_r.num_particles_per_cell = 4
+electron_r.surface_flux_pos = 0.5
+electron_r.flux_normal_axis = r
+electron_r.flux_direction = +1
+electron_r.zmin = -0.5
+electron_r.zmax = 0.5
+electron_r.flux_profile = constant
+electron_r.flux = 1.
+electron_r.momentum_distribution_type = parse_momentum_function
+# u_r, u_theta and u_z, evaluated at x = r, y = 0
+electron_r.momentum_function_ux(x,y,z) = "k*x"
+electron_r.momentum_function_uy(x,y,z) = "k*y"
+electron_r.momentum_function_uz(x,y,z) = "k*z"
+
+diagnostics.diags_names = diag1
+diag1.intervals = 8
+diag1.diag_type = Full
+diag1.fields_to_plot = none

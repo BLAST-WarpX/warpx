@@ -1,0 +1,21 @@
+{
+  "electron": {
+    "particle_momentum_x": 1.3205504592202711e-21,
+    "particle_momentum_y": 1.3396500043513848e-21,
+    "particle_momentum_z": 8.438556811466723e-21,
+    "particle_position_x": 162.12112924835935,
+    "particle_position_y": 36.91311428670666,
+    "particle_theta": 477.40848737051124,
+    "particle_weight": 1.5021647197396208e-08
+  },
+  "electron_r": {
+    "particle_momentum_x": 2.2892050399409235e-21,
+    "particle_momentum_y": 2.194310942899301e-21,
+    "particle_momentum_z": 1.7539076829027446e-21,
+    "particle_position_x": 271.3010030818354,
+    "particle_position_y": 136.1217090312707,
+    "particle_theta": 780.228904643089,
+    "particle_weight": 2.5132741228718342e-08
+  },
+  "lev=0": {}
+}

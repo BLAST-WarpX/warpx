@@ -22,6 +22,16 @@ add_warpx_test(
 )
 
 add_warpx_test(
+    test_rz_flux_injection_parse_momentum  # name
+    RZ  # dims
+    2  # nprocs
+    inputs_test_rz_flux_injection_parse_momentum  # inputs
+    "analysis_flux_injection_rz_parse_momentum.py diags/diag1000008"  # analysis
+    "analysis_default_regression.py --path diags/diag1000008"  # checksum
+    OFF  # dependency
+)
+
+add_warpx_test(
     test_3d_flux_injection_from_eb  # name
     3  # dims
     2  # nprocs

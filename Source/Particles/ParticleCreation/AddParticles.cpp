@@ -51,6 +51,7 @@
 #include <AMReX_INT.H>
 #include <AMReX_IntVect.H>
 #include <AMReX_LayoutData.H>
+#include <AMReX_Math.H>
 #include <AMReX_MFIter.H>
 #include <AMReX_MultiFab.H>
 #include <AMReX_ParGDB.H>
@@ -1534,9 +1535,54 @@ PhysicalParticleContainer::AddPlasmaFlux (PlasmaInjector const& plasma_injector,
                     pos = getCellCoords(overlap_corner, dx, r, iv);
                 }
 
+#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
+                // Set an angle theta in (-pi, pi].
+                const amrex::Real theta = MathConst::pi * (1._rt - 2._rt*r.y);
+                auto const [sin_theta, cos_theta] = amrex::Math::sincos(theta);
+
+                // Adjust the particle radius to produce the correct distribution.
+                // Note that this may shift particles outside of the current tile,
+                // but this is Ok since particles will be redistributed afterwards.
+                // The containsInclusive check below ensures
+                // that the "logical" space is uniformly filled.
+                // Particles outside [rmin, rmax] are removed by the bounds checks below;
+                // the clamp avoids a NaN from the power for them before that.
+                amrex::Real const xu = amrex::Clamp((pos.x - rmin)/(rmax - rmin), 0._rt, 1._rt);
+                amrex::Real const rc = std::pow(rmax, 1._rt + radial_numpercell_power)
+                                     - std::pow(rmin, 1._rt + radial_numpercell_power);
+                amrex::Real const rminp = std::pow(rmin, 1._rt + radial_numpercell_power);
+                amrex::Real const radial_position = std::pow(xu*rc + rminp, 1._rt/(1._rt + radial_numpercell_power));
+#endif
+                // Cartesian position of the particle, at which the flux is evaluated.
+                // In RZ, RCYLINDER and RSPHERE, `pos` is the position in the logical
+                // (r, z) or (r) space, used for the checks below.
+                // The momentum is evaluated in the same frame as its components:
+                // in the local frame (theta = 0) if it is rotated afterwards.
+#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER)
+                XDim3 const pos_cartesian{radial_position*cos_theta, radial_position*sin_theta, pos.z};
+                bool const rotate_momentum = (loc_flux_normal_axis != 2)
+#ifdef AMREX_USE_EB
+                    || inject_from_eb
+#endif
+                    ;
+                XDim3 const pos_momentum = rotate_momentum ?
+                    XDim3{radial_position, 0._rt, pos.z} : pos_cartesian;
+#elif defined(WARPX_DIM_RSPHERE)
+                // Set an angle phi in (-pi/2, pi/2].
+                const amrex::Real sin_phi = 1._rt - 2._rt*r.z;
+                amrex::Real const cos_phi = std::sqrt(1._rt - sin_phi*sin_phi);
+                amrex::Real const phi = std::atan2(sin_phi, cos_phi);
+                XDim3 const pos_cartesian{radial_position*cos_phi*cos_theta,
+                                          radial_position*cos_phi*sin_theta,
+                                          radial_position*sin_phi};
+                XDim3 const pos_momentum{radial_position, 0._rt, 0._rt};
+#else
+                XDim3 const pos_momentum = pos;
+#endif
+
                 // inj_mom would typically be InjectorMomentumGaussianFlux
                 XDim3 gamma_beta;
-                gamma_beta = inj_mom->getMomentum(pos.x, pos.y, pos.z, engine);
+                gamma_beta = inj_mom->getMomentum(pos_momentum.x, pos_momentum.y, pos_momentum.z, engine);
 
                 auto pu = XDim3(gamma_beta);
                 pu.x *= PhysConst::c;
@@ -1570,34 +1616,9 @@ PhysicalParticleContainer::AddPlasmaFlux (PlasmaInjector const& plasma_injector,
                 }
 #endif
 
-#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
-                // Replace the x and y, setting an angle theta in (-pi, pi].
-                // These x and y are used to get the momentum and flux.
-                const amrex::Real theta = MathConst::pi * (1._rt - 2._rt*r.y);
-#endif
-
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER)
-                // Adjust the particle radius to produce the correct distribution.
-                // Note that this may shift particles outside of the current tile,
-                // but this is Ok since particles will be redistributed afterwards.
-                // The containsInclusive check above ensures
-                // that the "logical" space is uniformly filled.
-                amrex::Real const xu = (pos.x - rmin)/(rmax - rmin);
-                amrex::Real const rc = std::pow(rmax, 1._rt + radial_numpercell_power)
-                                     - std::pow(rmin, 1._rt + radial_numpercell_power);
-                amrex::Real const rminp = std::pow(rmin, 1._rt + radial_numpercell_power);
-                amrex::Real const radial_position = std::pow(xu*rc + rminp, 1._rt/(1._rt + radial_numpercell_power));
-
-                // Conversion from cylindrical to Cartesian coordinates
-                amrex::Real const cos_theta = std::cos(theta);
-                amrex::Real const sin_theta = std::sin(theta);
-                pos.x = radial_position*cos_theta;
-                pos.y = radial_position*sin_theta;
-                if ((loc_flux_normal_axis != 2)
-#ifdef AMREX_USE_EB
-                    || (inject_from_eb)
-#endif
-                    ) {
+                pos = pos_cartesian;
+                if (rotate_momentum) {
                     // Rotate the momentum
                     // This because, when the flux direction is e.g. "r"
                     // the `inj_mom` objects generates a v*Gaussian distribution
@@ -1609,27 +1630,7 @@ PhysicalParticleContainer::AddPlasmaFlux (PlasmaInjector const& plasma_injector,
                     pu.y = sin_theta*ur + cos_theta*ut;
                 }
 #elif defined(WARPX_DIM_RSPHERE)
-                // Adjust the particle radius to produce the correct distribution.
-                // Note that this may shift particles outside of the current tile,
-                // but this is Ok since particles will be redistributed afterwards.
-                // The containsInclusive check above ensures
-                // that the "logical" space is uniformly filled.
-                amrex::Real const xu = (pos.x - rmin)/(rmax - rmin);
-                amrex::Real const rc = std::pow(rmax, 1._rt + radial_numpercell_power)
-                                     - std::pow(rmin, 1._rt + radial_numpercell_power);
-                amrex::Real const rminp = std::pow(rmin, 1._rt + radial_numpercell_power);
-                amrex::Real const radial_position = std::pow(xu*rc + rminp, 1._rt/(1._rt + radial_numpercell_power));
-
-                // Replace the x, y, and z, setting angles theta in (-pi, pi] and phi in (-pi/2, pi/2].
-                // These x, y, and z are used to get the momentum and flux.
-                const amrex::Real sin_phi = 1._rt - 2._rt*r.z;
-                amrex::Real const cos_phi = std::sqrt(1._rt - sin_phi*sin_phi);
-                amrex::Real const phi = std::atan2(sin_phi, cos_phi);
-                amrex::Real const cos_theta = std::cos(theta);
-                amrex::Real const sin_theta = std::sin(theta);
-                pos.x = radial_position*cos_phi*std::cos(theta);
-                pos.y = radial_position*cos_phi*std::sin(theta);
-                pos.z = radial_position*sin_phi;
+                pos = pos_cartesian;
                 // Rotate the momentum
                 // This because, when the flux direction is e.g. "r"
                 // the `inj_mom` objects generates a v*Gaussian distribution

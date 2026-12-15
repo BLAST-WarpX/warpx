@@ -1819,7 +1819,7 @@ Particle initialization
 
       * ``<species_name>.surface_flux_pos`` (``float``) only used when injecting from a plane, location of the injection plane [meter]
 
-      * ``<species_name>.flux_normal_axis`` (``string``) only used when injecting from a plane, ``x``, ``y``, or ``z`` for 3D, ``x`` or ``z`` for 2D, or ``r``, ``t``, or ``z`` for RZ, or ``r`` for RCYLINDER and RSPHERE. When ``flux_normal_axis`` is ``r`` or ``t``, the ``x`` and ``y`` components of the user-specified momentum distribution are interpreted as the ``r`` and ``t`` components respectively
+      * ``<species_name>.flux_normal_axis`` (``string``) only used when injecting from a plane, ``x``, ``y``, or ``z`` for 3D, ``x`` or ``z`` for 2D, or ``r``, ``t``, or ``z`` for RZ, or ``r`` for RCYLINDER and RSPHERE. When ``flux_normal_axis`` is ``r`` or ``t``, the ``x`` and ``y`` components of the user-specified momentum distribution are interpreted as the ``r`` and ``t`` components respectively. Position-dependent momentum distributions (e.g., ``parse_momentum_function``) are evaluated in the same frame as the momentum components: at the Cartesian position ``(x, y, z)`` of each particle, or at ``x = r``, ``y = 0`` when the components are interpreted as ``r`` and ``t`` (this includes RCYLINDER, RSPHERE, and injection from the embedded boundary in RZ).
 
       * ``<species_name>.flux_direction`` (``int``) only used when injecting from a plane, ``-1`` or ``+1``, direction of flux relative to the plane
 
