@@ -75,12 +75,9 @@ T_PR SampleNanbu (
  *        F. Perez et al., Phys.Plasmas.19.083104 (2012),
  *        which is based on Nanbu's method, PhysRevE.55.4642 (1997).
  *
- *        Masses enter only as mu = m/m_ref (with m_ref = m1 at the call site),
- *        so momenta are P = mu*u, in m/s. In SI units, p = m*u (~1e-24 kg m/s
- *        for a 10 eV electron) squares to below the smallest single-precision
- *        number, which made this function skip every collision in
- *        single-precision builds. The two quantities that need the absolute
- *        mass are passed in precomputed:
+ *        Masses normalized to prevent underflow in square momentum when using
+ *        single precision floats.
+ *        The two quantities that need the absolute mass are passed in precomputed:
  *        @param[in] mu1,mu2 are the masses divided by m_ref.
  *        @param[in] Kb0 = |q1*q2|/(2*pi*epsilon_0*m_ref), so b0 = Kb0/(muRst*vrelst*vrelst_invar).
  *        @param[in] Kqm = hbar/(2*m_ref), so bmin_qm = Kqm/P1sm.
