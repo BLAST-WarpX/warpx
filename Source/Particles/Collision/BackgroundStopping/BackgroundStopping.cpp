@@ -14,7 +14,74 @@
 #include <AMReX_ParmParse.H>
 #include <AMReX_REAL.H>
 
+#include <cmath>
 #include <string>
+
+namespace {
+
+    /** Coulomb logarithm  ln(Lambda) = ln( lambda_D / max(b_cl, b_q) ), clamped to >= 2.
+     *
+     * @param lambda_D Debye length of the background electrons (m)
+     * @param qq       |q_a*q_b|, product of the magnitudes of the two charges (C^2)
+     * @param m_r      reduced mass of the colliding pair (kg)
+     * @param u2       squared characteristic relative speed, v^2 + 2*T_b/m_b (m^2/s^2)
+     */
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::ParticleReal
+    computeCoulombLog (amrex::ParticleReal const lambda_D, amrex::ParticleReal const qq,
+                       amrex::ParticleReal const m_r, amrex::ParticleReal const u2)
+    {
+        using namespace amrex::literals;
+        using std::sqrt, std::log;
+
+        amrex::ParticleReal constexpr pi = MathConst::pi;
+        amrex::ParticleReal constexpr ep0 = PhysConst::epsilon_0;
+        amrex::ParticleReal constexpr hbar = PhysConst::hbar;
+
+        // classical distance of closest approach and quantum (de Broglie) cutoff
+        amrex::ParticleReal const b_cl = qq/(4_prt*pi*ep0*m_r*u2);
+        amrex::ParticleReal const b_q = hbar/(2_prt*m_r*sqrt(u2));
+        amrex::ParticleReal const b_max = (b_cl > b_q ? b_cl : b_q);
+
+        amrex::ParticleReal const loglambda = log(lambda_D/b_max);
+        return (loglambda > 2_prt ? loglambda : 2_prt);
+    }
+
+    /** Energy relaxation rate nu_eps of a test particle (a) on a Maxwellian background (b),
+     *  NRL Plasma Formulary (Chandrasekhar form), valid for any v/v_tb:
+     *      dE/dt = -nu_eps*E,
+     *      nu_eps = 2[(m_a/m_b) psi(x) - psi'(x)] nu_0,
+     *      nu_0 = q_a^2 q_b^2 lnLambda n_b / (4 pi eps0^2 m_a^2 v^3),  x = m_b v^2/(2 T_b),
+     *      psi(x) = erf(sqrt(x)) - (2/sqrt(pi)) sqrt(x) exp(-x).
+     * It is negative (heating) when the particle is slower than the thermal speed, so that
+     * the mean energy relaxes toward the background thermal level.
+     *
+     * @param qq2  (q_a*q_b)^2 (C^4)
+     * @param v2   squared particle speed (m^2/s^2), floored by the caller
+     */
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::ParticleReal
+    computeChandrasekharNuEps (amrex::ParticleReal const qq2, amrex::ParticleReal const loglambda,
+                               amrex::ParticleReal const n_b, amrex::ParticleReal const m_a,
+                               amrex::ParticleReal const m_b, amrex::ParticleReal const T_b,
+                               amrex::ParticleReal const v2)
+    {
+        using namespace amrex::literals;
+        using std::sqrt, std::exp, std::erf;
+
+        amrex::ParticleReal constexpr pi = MathConst::pi;
+        amrex::ParticleReal constexpr ep0 = PhysConst::epsilon_0;
+
+        amrex::ParticleReal const v = sqrt(v2);
+        amrex::ParticleReal const nu0 = qq2*loglambda*n_b/(4_prt*pi*ep0*ep0*m_a*m_a*v*v2);
+        amrex::ParticleReal const x = m_b*v2/(2_prt*T_b);
+        amrex::ParticleReal const sx = sqrt(x);
+        amrex::ParticleReal const dpsi = 2_prt/sqrt(pi)*sx*exp(-x);
+        amrex::ParticleReal const psi = erf(sx) - dpsi;
+        return 2_prt*((m_a/m_b)*psi - dpsi)*nu0;
+    }
+
+}
 
 BackgroundStopping::BackgroundStopping (std::string const& collision_name)
     : CollisionBase(collision_name)
@@ -83,6 +150,18 @@ BackgroundStopping::BackgroundStopping (std::string const& collision_name)
     AMREX_ALWAYS_ASSERT_WITH_MESSAGE(m_background_mass > 0_prt,
              "For background stopping, the background mass must be greater than 0");
 
+    // Optional: use the full Chandrasekhar energy-relaxation rate instead of the
+    // asymptotic Goldston & Rutherford formulas.
+    int use_chandrasekhar = 0;
+    pp_collision_name.query("use_chandrasekhar", use_chandrasekhar);
+    m_use_chandrasekhar = (use_chandrasekhar != 0);
+
+    // Optional fixed Coulomb logarithm. If not given, it is computed per particle.
+    if (utils::parser::queryWithParser(pp_collision_name, "coulomb_log", m_coulomb_log)) {
+        AMREX_ALWAYS_ASSERT_WITH_MESSAGE(m_coulomb_log > 0_prt,
+                 "For background stopping, coulomb_log must be greater than 0");
+    }
+
 }
 
 void
@@ -148,6 +227,10 @@ void BackgroundStopping::doBackgroundStoppingOnElectronsWithinTile (WarpXParIter
     // get background particle mass
     amrex::ParticleReal const mass_e = m_background_mass;
 
+    // fixed Coulomb logarithm override (<= 0 means compute it per particle)
+    amrex::ParticleReal const coulomb_log = m_coulomb_log;
+    bool const use_chandrasekhar = m_use_chandrasekhar;
+
     // setup parsers for the background density and temperature
     auto const n_e_func = m_background_density_func;
     auto const T_e_func = m_background_temperature_func;
@@ -186,15 +269,32 @@ void BackgroundStopping::doBackgroundStoppingOnElectronsWithinTile (WarpXParIter
             amrex::ParticleReal constexpr q_e2 = q_e*q_e;
             amrex::ParticleReal constexpr ep02 = ep0*ep0;
 
-            amrex::ParticleReal const Zb = abs(species_charge/q_e);
-
-            amrex::ParticleReal const vth = sqrt(3_prt*T_e/mass_e);
-            amrex::ParticleReal const wp = sqrt(n_e*q_e2/(ep0*mass_e));
-            amrex::ParticleReal const lambdadb = vth/wp;
-            amrex::ParticleReal const lambdadb3 = lambdadb*lambdadb*lambdadb;
-            amrex::ParticleReal const loglambda = log((12_prt*pi/Zb)*(n_e*lambdadb3));
+            amrex::ParticleReal loglambda = coulomb_log;
+            if (loglambda <= 0_prt) {
+                // Electron Debye length of the background
+                amrex::ParticleReal const lambda_De = sqrt(ep0*T_e/(n_e*q_e2));
+                amrex::ParticleReal const v2 = ux[ip]*ux[ip] + uy[ip]*uy[ip] + uz[ip]*uz[ip];
+                amrex::ParticleReal const u2 = v2 + 2_prt*T_e/mass_e;
+                amrex::ParticleReal const m_r = species_mass*mass_e/(species_mass + mass_e);
+                loglambda = computeCoulombLog(lambda_De, abs(species_charge)*q_e, m_r, u2);
+            }
 
             AMREX_ASSERT(loglambda > 0_prt);
+
+            if (use_chandrasekhar) {
+                // dE/dt = -nu_eps*E, E ~ v^2, so v -> v*exp(-nu_eps*dt/2).
+                // The speed used in nu_eps is floored at E = 1e-3*T_b, since nu_0 ~ 1/v^3.
+                amrex::ParticleReal const v2 = ux[ip]*ux[ip] + uy[ip]*uy[ip] + uz[ip]*uz[ip];
+                amrex::ParticleReal const v2_min = 2e-3_prt*T_e/species_mass;
+                amrex::ParticleReal const nu_eps = computeChandrasekharNuEps(
+                    species_charge*species_charge*q_e2, loglambda, n_e, species_mass, mass_e, T_e,
+                    (v2 > v2_min ? v2 : v2_min));
+                amrex::ParticleReal const vscale = exp(-0.5_prt*nu_eps*dt);
+                ux[ip] *= vscale;
+                uy[ip] *= vscale;
+                uz[ip] *= vscale;
+                return;
+            }
 
             amrex::ParticleReal const pi32 = pi*sqrt(pi);
             amrex::ParticleReal const q2 = species_charge*species_charge;
@@ -224,6 +324,10 @@ void BackgroundStopping::doBackgroundStoppingOnIonsWithinTile (WarpXParIter& pti
     // get background particle mass
     amrex::ParticleReal const mass_i = m_background_mass;
     amrex::ParticleReal const charge_state_i = m_background_charge_state;
+
+    // fixed Coulomb logarithm override (<= 0 means compute it per particle)
+    amrex::ParticleReal const coulomb_log = m_coulomb_log;
+    bool const use_chandrasekhar = m_use_chandrasekhar;
 
     // setup parsers for the background density and temperature
     auto const n_i_func = m_background_density_func;
@@ -265,15 +369,33 @@ void BackgroundStopping::doBackgroundStoppingOnIonsWithinTile (WarpXParIter& pti
 
             amrex::ParticleReal const qi2 = charge_state_i*charge_state_i*q_e2;
             amrex::ParticleReal const qb2 = species_charge*species_charge;
-            amrex::ParticleReal const Zb = abs(species_charge/q_e);
-
-            amrex::ParticleReal const vth = sqrt(3_prt*T_i/mass_i);
-            amrex::ParticleReal const wp = sqrt(n_i*q_e2/(ep0*mass_i));
-            amrex::ParticleReal const lambdadb = vth/wp;
-            amrex::ParticleReal const lambdadb3 = lambdadb*lambdadb*lambdadb;
-            amrex::ParticleReal const loglambda = log((12_prt*pi/Zb)*(n_i*lambdadb3));
+            amrex::ParticleReal loglambda = coulomb_log;
+            if (loglambda <= 0_prt) {
+                // Electron Debye length, assuming quasi-neutrality (n_e = Z_i*n_i)
+                // and electrons at the background temperature.
+                amrex::ParticleReal const n_e = charge_state_i*n_i;
+                amrex::ParticleReal const lambda_De = sqrt(ep0*T_i/(n_e*q_e2));
+                amrex::ParticleReal const v2 = ux[ip]*ux[ip] + uy[ip]*uy[ip] + uz[ip]*uz[ip];
+                amrex::ParticleReal const u2 = v2 + 2_prt*T_i/mass_i;
+                amrex::ParticleReal const m_r = species_mass*mass_i/(species_mass + mass_i);
+                loglambda = computeCoulombLog(lambda_De, abs(species_charge)*charge_state_i*q_e, m_r, u2);
+            }
 
             AMREX_ASSERT(loglambda > 0_prt);
+
+            if (use_chandrasekhar) {
+                // See the electron kernel: dE/dt = -nu_eps*E, v -> v*exp(-nu_eps*dt/2).
+                amrex::ParticleReal const v2 = ux[ip]*ux[ip] + uy[ip]*uy[ip] + uz[ip]*uz[ip];
+                amrex::ParticleReal const v2_min = 2e-3_prt*T_i/species_mass;
+                amrex::ParticleReal const nu_eps = computeChandrasekharNuEps(
+                    qi2*qb2, loglambda, n_i, species_mass, mass_i, T_i,
+                    (v2 > v2_min ? v2 : v2_min));
+                amrex::ParticleReal const vscale = exp(-0.5_prt*nu_eps*dt);
+                ux[ip] *= vscale;
+                uy[ip] *= vscale;
+                uz[ip] *= vscale;
+                return;
+            }
 
             amrex::ParticleReal const alpha = sqrt(2_prt)*n_i*qi2*qb2*sqrt(species_mass)*loglambda/(8_prt*pi*ep02*mass_i);
 
