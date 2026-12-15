@@ -12,6 +12,7 @@
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
 #include "LatticeElements/LatticeElementTable.H"
+#include "LatticeElements/Sol.H"
 
 #include <AMReX_ParmParse.H>
 #include <AMReX_REAL.H>
@@ -113,6 +114,9 @@ AcceleratorLattice::ReadLattice (std::string const & root_name, amrex::ParticleR
         }
         else if (element_type == "plasmalens") {
             AddElement(m_plasmalens, element_name, pp_element, z_location);
+        }
+        else if (element_type == "sol") {
+            AddElement(m_sol, element_name, pp_element, z_location);
         }
         else if (element_type == "line") {
             ReadLattice(element_name, z_location, open_lines);

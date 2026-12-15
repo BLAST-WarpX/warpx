@@ -8,6 +8,7 @@
 #include "LatticeElementFinder.H"
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
+#include "LatticeElements/Sol.H"
 #include "Particles/WarpXParticleContainer.H"
 
 #include <AMReX_REAL.H>
@@ -55,6 +56,10 @@ LatticeElementFinder::AllocateIndices (AcceleratorLattice const& accelerator_lat
     if (!accelerator_lattice.m_plasmalens.empty()) {
         d_plasmalens_indices.resize(m_nz);
     }
+
+    if (!accelerator_lattice.m_sol.empty()) {
+        d_sol_indices.resize(m_nz);
+    }
 }
 
 void
@@ -75,6 +80,10 @@ LatticeElementFinder::UpdateIndices (int const lev, amrex::MFIter const& a_mfi,
 
     if (!accelerator_lattice.m_plasmalens.empty()) {
         setup_lattice_indices(accelerator_lattice.m_plasmalens.device_view(), d_plasmalens_indices);
+    }
+
+    if (!accelerator_lattice.m_sol.empty()) {
+        setup_lattice_indices(accelerator_lattice.m_sol.device_view(), d_sol_indices);
     }
 }
 
@@ -123,6 +132,11 @@ LatticeElementFinderDevice::InitLatticeElementFinderDevice (WarpXParIter const& 
     if (!accelerator_lattice.m_plasmalens.empty()) {
         d_plasmalens = accelerator_lattice.m_plasmalens.device_view();
         d_plasmalens_indices_arr = h_finder.d_plasmalens_indices.data();
+    }
+
+    if (!accelerator_lattice.m_sol.empty()) {
+        d_sol = accelerator_lattice.m_sol.device_view();
+        d_sol_indices_arr = h_finder.d_sol_indices.data();
     }
 
 }
