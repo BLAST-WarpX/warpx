@@ -63,9 +63,13 @@ public:
         const amrex::XDim3& lo, const amrex::XDim3& hi) const noexcept;
 
     int num_particles_per_cell;
-    amrex::Real num_particles_per_cell_real;
+    amrex::Real num_particles_per_cell_real = 0.0;
 
     amrex::Vector<int> num_particles_per_cell_each_dim;
+
+    // Parser for time-dependent num_particles_per_cell in NFluxPerCell injection
+    std::unique_ptr<amrex::Parser> m_ptr_num_ppc_parser;
+    amrex::ParserExecutor<4> m_num_ppc_time_parser;
 
     // gamma * beta
     [[nodiscard]] amrex::XDim3 getMomentum (

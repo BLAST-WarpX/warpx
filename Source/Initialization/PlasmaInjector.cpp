@@ -326,9 +326,23 @@ void PlasmaInjector::setupNRandomPerCell (amrex::ParmParse const& pp_species)
 
 void PlasmaInjector::setupNFluxPerCell (amrex::ParmParse const& pp_species)
 {
-    utils::parser::getWithParser(pp_species, source_name, "num_particles_per_cell", num_particles_per_cell_real);
+    std::string const count_key = "num_particles_per_cell";
+    std::string const function_key = count_key + "(x,y,z,t)";
+    // A named source can override a species-level count in either form.
+    bool const source_has_constant = !source_name.empty() && pp_species.contains(source_name + "." + count_key);
+    bool const source_has_function = !source_name.empty() && pp_species.contains(source_name + "." + function_key);
+    if (source_has_function || (!source_has_constant && pp_species.contains(function_key))) {
+        std::string expression;
+        utils::parser::Store_parserString(pp_species, source_name, function_key, expression);
+        m_ptr_num_ppc_parser = std::make_unique<amrex::Parser>(
+            utils::parser::makeParser(expression, {"x", "y", "z", "t"}));
+        m_num_ppc_time_parser = m_ptr_num_ppc_parser->compile<4>();
+    } else {
+        utils::parser::getWithParser(pp_species, source_name, "num_particles_per_cell", num_particles_per_cell_real);
+    }
 #ifdef WARPX_DIM_RZ
-    if ((WarpX::n_rz_azimuthal_modes > 1) && (num_particles_per_cell_real < 2*WarpX::n_rz_azimuthal_modes)) {
+    if (!m_ptr_num_ppc_parser && WarpX::n_rz_azimuthal_modes > 1 &&
+        num_particles_per_cell_real < 2*WarpX::n_rz_azimuthal_modes) {
         ablastr::warn_manager::WMRecordWarning("Species",
             "Too few particles per cell for cylindrical geometry: got "
             + std::to_string(num_particles_per_cell_real) + ", but at least "
