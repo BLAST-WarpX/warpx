@@ -77,7 +77,7 @@ T_PR SampleNanbu (
  *
  *        Masses enter only as mu = m/m_ref (with m_ref = m1 at the call site),
  *        so momenta are P = mu*u, in m/s. In SI units, p = m*u (~1e-24 kg m/s
- *        for a thermal electron) squares to below the smallest single-precision
+ *        for a 10 eV electron) squares to below the smallest single-precision
  *        number, which made this function skip every collision in
  *        single-precision builds. The two quantities that need the absolute
  *        mass are passed in precomputed:
