@@ -48,30 +48,17 @@ public:
      */
     void doCollisions (amrex::Real cur_time, amrex::Real dt, MultiParticleContainer* mypc) override;
 
-    /** \brief Calculate the absorption rate of photons and either gather the data
-     *         of absorb the photons
-     *
-     * @param dt time step size
-     * @param lev refinement lev
-     * @param photons the photons particle container
-     * @tparam do_absorption whether absorption is done or gathering of the absorption data
-     */
-    template <bool do_absorption>
-    void handlePhotonAbsorption (amrex::Real dt, int lev, WarpXParticleContainer & photons) const;
+    /** Remove photon weight and tally total transfer and the recipient species' shares. */
+    void handlePhotonAbsorption (amrex::Real dt, int lev, WarpXParticleContainer & photons,
+                                 amrex::MultiFab const & rates, amrex::MultiFab & shares) const;
 
-    /** \brief Distribute a fraction of the absorbed momentum to the ion species
-     *
-     * @param lev refinement lev
-     * @param ions the ions particle container
-     */
-    void distributeMomentumToIons (int lev, WarpXParticleContainer & ions) const;
+    /** Apply one ion species' impulse and accumulate its kinetic energy change. */
+    void distributeMomentumToIons (int lev, WarpXParticleContainer & ions, amrex::MultiFab const & shares,
+                                   int momentum_comp, amrex::MultiFab & recoil) const;
 
-    /** \brief Distribute the absorbed energy to the electron species
-     *
-     * @param lev refinement lev
-     * @param electons the electons particle container
-     */
-    void distributeEnergyToElectrons (int lev, WarpXParticleContainer & electrons) const;
+    /** Apply one electron species' share of the energy remaining after ion recoil. */
+    void distributeEnergyToElectrons (int lev, WarpXParticleContainer & electrons, amrex::MultiFab const & shares,
+                                      int energy_comp, amrex::MultiFab const & recoil) const;
 
     [[nodiscard]] bool uses_global_debye_length () const override { return true; }
 

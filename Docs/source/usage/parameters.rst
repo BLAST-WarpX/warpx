@@ -3218,7 +3218,10 @@ Details about the collision models can be found in the :ref:`theory section <mul
     - ``bremsstrahlung`` for slowing of electrons due to Bremsstrahlung collisions with ions.
       This uses the cross sections as given by `Seltzer and Berger <https://doi.org/10.1016/0092-640X(86)90014-8>`__.
     - ``inverse_bremsstrahlung`` for inverse bremstrahlung absorption of photons from the collisions of electrons and ions.
-      The absorbed energy and momentum from the photons is distributed among the electrons ands ions in the cell so that the quantities are exactly conserved.
+      Each photon loses weight once, using the sum of the electron populations' Drude absorption rates at that photon energy.
+      The ion contribution to the squared plasma frequency is counted once and shared in proportion to each electron population's squared plasma frequency.
+      Ions receive the absorbed momentum according to their contributions to each population's electron-ion collision frequency.
+      After subtracting the ions' change in kinetic energy, the remaining energy is distributed to the electron populations in proportion to the energy each absorbed.
     - ``linear_breit_wheeler`` for electron-positron pair creation from the annihilation of two photons, according to the linear Breit-Wheeler mechanism
       (see for example `Gould et al. (Phys. Rev. 155, 1404, 1967) <https://doi.org/10.1103/PhysRev.155.1404>`__).
       This implements the generation of electron-positron pairs based on the analytical cross-section, e.g.

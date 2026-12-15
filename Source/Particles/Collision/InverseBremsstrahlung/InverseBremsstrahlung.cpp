@@ -98,12 +98,6 @@ InverseBremsstrahlung::AllocData ()
                                       remake, redistribute_on_remake);
         }
 
-        if (!warpx.m_fields.has(warpx::fields::FieldType::nuei, lev)) {
-            const int ncomps = 1;
-            warpx.m_fields.alloc_init(warpx::fields::FieldType::nuei, lev, ba, dmap, ncomps, ng, 0.,
-                                      remake, redistribute_on_remake);
-        }
-
         if (!warpx.m_fields.has(FieldType::photon_absorption, lev)) {
             const int ncomps = 4;
             warpx.m_fields.alloc_init(FieldType::photon_absorption, lev, ba, dmap, ncomps, ng, 0.,
@@ -120,62 +114,88 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
 
     WarpX & warpx = WarpX::GetInstance();
 
+    auto const ne = static_cast<int>(m_electron_names.size());
+    auto const ni = static_cast<int>(m_ion_names.size());
     for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
+        auto & omega_p = *warpx.m_fields.get(FieldType::global_plasma_frequency, lev);
+        auto & global_nuei = *warpx.m_fields.get(FieldType::global_nuei, lev);
+        auto & absorption = *warpx.m_fields.get(FieldType::photon_absorption, lev);
+        auto const & ba = absorption.boxArray();
+        auto const & dm = absorption.DistributionMap();
+        // Per-electron plasma frequencies, per-electron total collision frequencies,
+        // then the electron-ion pair frequencies (electron-major).
+        amrex::MultiFab rates(ba, dm, 2*ne + ne*ni, 0);
+        rates.setVal(0._rt);
+        omega_p.setVal(0._rt);
+        for (auto const & name : m_ion_names) {
+            mypc->GetParticleContainerFromName(name).AddPlasmaFrequency(lev, omega_p);
+        }
+        for (int e = 0; e < ne; ++e) {
+            auto & electrons = mypc->GetParticleContainerFromName(m_electron_names[e]);
+            amrex::MultiFab electron_omega(rates, amrex::make_alias, e, 1);
+            electrons.AddPlasmaFrequency(lev, electron_omega);
+            for (int i = 0; i < ni; ++i) {
+                amrex::MultiFab pair_rate(rates, amrex::make_alias, 2*ne+e*ni+i, 1);
+                mypc->GetParticleContainerFromName(m_ion_names[i]).AddNuei(pair_rate, electrons, lev);
+            }
+        }
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+        for (amrex::MFIter mfi(rates, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
+            auto const data = rates.array(mfi);
+            auto const plasma = omega_p.array(mfi);
+            auto const nuei = global_nuei.array(mfi);
+            amrex::ParallelFor(mfi.tilebox(), [=] AMREX_GPU_DEVICE (int x, int y, int z) noexcept {
+                amrex::Real electron_omega_sq = 0._rt;
+                amrex::Real total_nu = 0._rt;
+                for (int e = 0; e < ne; ++e) {
+                    auto const omega = data(x,y,z,e);
+                    electron_omega_sq += omega*omega;
+                    amrex::Real nu = 0._rt;
+                    for (int i = 0; i < ni; ++i) { nu += data(x,y,z,2*ne+e*ni+i); }
+                    data(x,y,z,ne+e) = nu;
+                    total_nu += nu;
+                }
+                nuei(x,y,z) = total_nu;
+                auto const ion_omega = plasma(x,y,z);
+                plasma(x,y,z) = std::sqrt(electron_omega_sq + ion_omega*ion_omega);
+                // Share the ion susceptibility in proportion to each population's
+                // electron susceptibility, so splitting electrons does not duplicate it.
+                auto const scale = electron_omega_sq > 0._rt ? plasma(x,y,z)/std::sqrt(electron_omega_sq) : 0._rt;
+                for (int e = 0; e < ne; ++e) { data(x,y,z,e) *= scale; }
+            });
+        }
 
+        // One energy component per electron population, three impulse components per ion population.
+        amrex::MultiFab shares(ba, dm, ne + 3*ni, 0);
+        shares.setVal(0._rt);
+        absorption.setVal(0._rt);
         for (std::string const & photons_name : m_photon_names) {
             auto& photons = mypc->GetParticleContainerFromName(photons_name);
-
-            for (std::string const & electron_name : m_electron_names) {
-                auto& electrons = mypc->GetParticleContainerFromName(electron_name);
-
-                // Zero out the global_plasma_frequency and global_nuei MultiFab
-                amrex::MultiFab & global_plasma_frequency_mf = *warpx.m_fields.get(FieldType::global_plasma_frequency, lev);
-                amrex::MultiFab & global_nuei_mf = *warpx.m_fields.get(FieldType::global_nuei, lev);
-                amrex::MultiFab & nuei_mf = *warpx.m_fields.get(FieldType::nuei, lev);
-                amrex::MultiFab & photon_absorption_mf = *warpx.m_fields.get(FieldType::photon_absorption, lev);
-
-                global_plasma_frequency_mf.setVal(amrex::Real(0.0));
-                global_nuei_mf.setVal(amrex::Real(0.0));
-                photon_absorption_mf.setVal(amrex::Real(0.0));
-
-                // Add the electron plasma frequency
-                electrons.AddPlasmaFrequency(lev, global_plasma_frequency_mf);
-
-                // Sum over the ion species for the current electron species
-                for (std::string const & ion_name : m_ion_names) {
-                    auto& ions = mypc->GetParticleContainerFromName(ion_name);
-                    ions.AddPlasmaFrequency(lev, global_plasma_frequency_mf);
-                    ions.AddNuei(global_nuei_mf, electrons, lev);
-                }
-
-                handlePhotonAbsorption<false>(dt, lev, photons);
-
-                for (std::string const & ion_name : m_ion_names) {
-                    auto& ions = mypc->GetParticleContainerFromName(ion_name);
-                    nuei_mf.setVal(amrex::Real(0.0));
-                    ions.AddNuei(nuei_mf, electrons, lev);
-                    distributeMomentumToIons(lev, ions);
-                }
-
-                distributeEnergyToElectrons(lev, electrons);
-
-                handlePhotonAbsorption<true>(dt, lev, photons);
-
-            }
+            handlePhotonAbsorption(dt, lev, photons, rates, shares);
+        }
+        amrex::MultiFab recoil(ba, dm, 1, 0);
+        recoil.setVal(0._rt);
+        for (int i = 0; i < ni; ++i) {
+            distributeMomentumToIons(lev, mypc->GetParticleContainerFromName(m_ion_names[i]), shares, ne+3*i, recoil);
+        }
+        for (int e = 0; e < ne; ++e) {
+            distributeEnergyToElectrons(lev, mypc->GetParticleContainerFromName(m_electron_names[e]), shares, e, recoil);
         }
     }
 }
 
-template <bool do_absorption>
 void InverseBremsstrahlung::handlePhotonAbsorption (
-        amrex::Real dt, int lev, WarpXParticleContainer & photons) const
+        amrex::Real dt, int lev, WarpXParticleContainer & photons,
+        amrex::MultiFab const & rates, amrex::MultiFab & shares) const
 {
     using namespace amrex::literals;
 
     WarpX & warpx = WarpX::GetInstance();
 
-    amrex::MultiFab const & global_nuei_mf = *warpx.m_fields.get(FieldType::global_nuei, lev);
-    amrex::MultiFab const & global_plasma_frequency_mf = *warpx.m_fields.get(FieldType::global_plasma_frequency, lev);
+    auto const ne = static_cast<int>(m_electron_names.size());
+    auto const ni = static_cast<int>(m_ion_names.size());
     amrex::MultiFab & photon_absorption_mf = *warpx.m_fields.get(FieldType::photon_absorption, lev);
 
     auto *cost = WarpX::getCosts(lev);
@@ -195,8 +215,8 @@ void InverseBremsstrahlung::handlePhotonAbsorption (
         }
         auto wt = static_cast<amrex::Real>(amrex::second());
 
-        amrex::Array4<const amrex::Real> const & global_nuei = global_nuei_mf.const_array(mfi);
-        amrex::Array4<const amrex::Real> const & global_plasma_frequency = global_plasma_frequency_mf.const_array(mfi);
+        auto const rate_data = rates.const_array(mfi);
+        auto const share_data = shares.array(mfi);
         amrex::Array4<amrex::Real> const & photon_absorption = photon_absorption_mf.array(mfi);
 
         const amrex::Box tilebox = mfi.tilebox();
@@ -224,11 +244,6 @@ void InverseBremsstrahlung::handlePhotonAbsorption (
                 const int i_cell = bins_photons_ptr[ip];
                 const amrex::IntVect global_index = tilebox.atOffset(i_cell);
 
-                amrex::ParticleReal const cell_global_wpe = global_plasma_frequency(global_index);
-                amrex::ParticleReal const cell_Eglobal_wpe_J = PhysConst::hbar*cell_global_wpe;
-
-                amrex::ParticleReal const cell_global_nuei = global_nuei(global_index);
-
                 amrex::ParticleReal const wp = w_photons[ip];
                 amrex::ParticleReal const upx = ux_photons[ip];
                 amrex::ParticleReal const upy = uy_photons[ip];
@@ -236,42 +251,54 @@ void InverseBremsstrahlung::handlePhotonAbsorption (
 
                 amrex::ParticleReal const Ephoton_J = Algorithms::KineticEnergyPhotons(upx, upy, upz);
 
-                amrex::ParticleReal const wratio = cell_global_nuei*PhysConst::hbar/Ephoton_J;
-                amrex::ParticleReal const Drude_correction = cell_global_nuei/(1._prt + wratio*wratio);
+                if (Ephoton_J <= 0._prt || wp <= 0._prt) { return; }
 
-                amrex::ParticleReal const Eratio = cell_Eglobal_wpe_J/Ephoton_J;
-                amrex::ParticleReal const global_nuIB = 0.5_prt*std::pow(Eratio, 2._prt)*Drude_correction;
+                auto const inv_omega = PhysConst::hbar/Ephoton_J;
+                auto const drude_rate = [&](int e) -> amrex::Real {
+                    auto const nu = rate_data(global_index, ne+e);
+                    if (nu <= 0._rt) { return 0._rt; }
+                    auto const wratio = nu * inv_omega;
+                    auto const Eratio = rate_data(global_index, e) * inv_omega;
+                    return 0.5_rt * Eratio * Eratio * (nu / (1._rt + wratio*wratio));
+                };
+                amrex::Real total_rate = 0._rt;
+                for (int e = 0; e < ne; ++e) {
+                    total_rate += drude_rate(e);
+                }
+                if (total_rate <= 0._rt) { return; }
 
-                // update photon weight based on absorption
-                auto const dt_prt = static_cast<amrex::ParticleReal>(dt);
-                amrex::ParticleReal const global_dw = wp*std::min(global_nuIB*dt_prt, 1.0_prt); // weight to be removed from photon
-
-                if constexpr (!do_absorption) {
-
-                    // update total energy and momentum lost
-                    // note that the photon upx, y, z is scaled by m_e
-                    auto constexpr m_e_prt = static_cast<amrex::ParticleReal>(PhysConst::m_e);
-                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,0), (amrex::Real)(global_dw*Ephoton_J));
-                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,1), (amrex::Real)(global_dw*upx*m_e_prt));
-                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,2), (amrex::Real)(global_dw*upy*m_e_prt));
-                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,3), (amrex::Real)(global_dw*upz*m_e_prt));
-
-                } else {
-
-                    // Remove weight from the photon
-                    if (global_dw < wp) {
-                        w_photons[ip] -= global_dw;
-                    } else {
-                        // set kill tag for photon if weight is too small
-                        w_photons[ip] = 0.0_prt;
-                        idcpu_photons[ip] = amrex::ParticleIdCpus::Invalid;
-                    }
-
+                auto const dw = static_cast<amrex::ParticleReal>(wp * std::min(total_rate*dt, 1._rt));
+                if (dw <= 0._prt) { return; }
+                auto const energy = dw * Ephoton_J;
+                // Photon u is momentum normalized by the electron mass.
+                constexpr auto m_e = static_cast<amrex::ParticleReal>(PhysConst::m_e);
+                amrex::ParticleReal const momentum[3] = {
+                    dw * upx * m_e, dw * upy * m_e, dw * upz * m_e};
+                amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index, 0), static_cast<amrex::Real>(energy));
+                for (int d = 0; d < 3; ++d) {
+                    amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index, 1+d), static_cast<amrex::Real>(momentum[d]));
                 }
 
-                // update probe for energy gain via absorption
-                /* m_deltaE_IBremsstrahlung += sum_deltaE_J*PhysConst::q_e; // Joules */
+                for (int e = 0; e < ne; ++e) {
+                    auto const fraction = drude_rate(e) / total_rate;
+                    if (fraction <= 0._rt) { continue; }
+                    amrex::Gpu::Atomic::AddNoRet(&share_data(global_index, e), static_cast<amrex::Real>(fraction * energy));
+                    auto const nu = rate_data(global_index, ne+e);
+                    for (int i = 0; i < ni; ++i) {
+                        auto const nu_ei = rate_data(global_index, 2*ne+e*ni+i);
+                        if (nu_ei <= 0._rt) { continue; }
+                        auto const pair_fraction = fraction * (nu_ei / nu);
+                        for (int d = 0; d < 3; ++d) {
+                            amrex::Gpu::Atomic::AddNoRet(&share_data(global_index, ne+3*i+d),
+                                                        static_cast<amrex::Real>(pair_fraction * momentum[d]));
+                        }
+                    }
+                }
 
+                w_photons[ip] = wp - dw;
+                if (dw == wp) {
+                    idcpu_photons[ip] = amrex::ParticleIdCpus::Invalid;
+                }
             });
 
         if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers) {
@@ -282,21 +309,10 @@ void InverseBremsstrahlung::handlePhotonAbsorption (
     }
 }
 
-template void InverseBremsstrahlung::handlePhotonAbsorption<false> (
-    amrex::Real dt, int lev, WarpXParticleContainer & photons) const;
-
-template void InverseBremsstrahlung::handlePhotonAbsorption<true> (
-    amrex::Real dt, int lev, WarpXParticleContainer & photons) const;
-
-void InverseBremsstrahlung::distributeMomentumToIons (int lev, WarpXParticleContainer & ions) const
+void InverseBremsstrahlung::distributeMomentumToIons (int lev, WarpXParticleContainer & ions,
+    amrex::MultiFab const & shares, int momentum_comp, amrex::MultiFab & recoil) const
 {
     using namespace amrex::literals;
-
-    WarpX & warpx = WarpX::GetInstance();
-
-    amrex::MultiFab const & global_nuei_mf = *warpx.m_fields.get(FieldType::global_nuei, lev);
-    amrex::MultiFab const & nuei_mf = *warpx.m_fields.get(FieldType::nuei, lev);
-    amrex::MultiFab & photon_absorption_mf = *warpx.m_fields.get(FieldType::photon_absorption, lev);
 
     auto *cost = WarpX::getCosts(lev);
 
@@ -311,15 +327,14 @@ void InverseBremsstrahlung::distributeMomentumToIons (int lev, WarpXParticleCont
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
-    for (amrex::MFIter mfi(photon_absorption_mf, info); mfi.isValid(); ++mfi){
+    for (amrex::MFIter mfi(shares, info); mfi.isValid(); ++mfi){
         if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers) {
             amrex::Gpu::synchronize();
         }
         auto wt = static_cast<amrex::Real>(amrex::second());
 
-        amrex::Array4<const amrex::Real> const & global_nuei = global_nuei_mf.array(mfi);
-        amrex::Array4<const amrex::Real> const & nuei = nuei_mf.array(mfi);
-        amrex::Array4<amrex::Real> const & photon_absorption = photon_absorption_mf.array(mfi);
+        auto const momentum = shares.const_array(mfi, momentum_comp);
+        auto const recoil_energy = recoil.array(mfi);
         const amrex::Box tilebox = mfi.tilebox();
 
         ParticleTileType& ptile_ions = ions.ParticlesAt(lev, mfi);
@@ -358,27 +373,29 @@ void InverseBremsstrahlung::distributeMomentumToIons (int lev, WarpXParticleCont
             {
                 const int i_cell = bins_ions_ptr[ii];
                 const amrex::IntVect global_index = tilebox.atOffset(i_cell);
-                if (global_nuei(global_index) == 0.) { return; }
+                auto const px = momentum(global_index,0);
+                auto const py = momentum(global_index,1);
+                auto const pz = momentum(global_index,2);
+                auto const weight = w_sum_ions_in_each_cell[i_cell];
+                if (weight == 0. || (px == 0. && py == 0. && pz == 0.)) { return; }
 
                 amrex::ParticleReal const KE_before = Algorithms::KineticEnergy(ux_ions[ii],
                                                                                 uy_ions[ii],
                                                                                 uz_ions[ii],
                                                                                 mass_ions);
 
-                amrex::ParticleReal const nuei_ratio = nuei(global_index)/global_nuei(global_index);
-
-                ux_ions[ii] += nuei_ratio*photon_absorption(global_index,1)/(w_sum_ions_in_each_cell[i_cell]*mass_ions);
-                uy_ions[ii] += nuei_ratio*photon_absorption(global_index,2)/(w_sum_ions_in_each_cell[i_cell]*mass_ions);
-                uz_ions[ii] += nuei_ratio*photon_absorption(global_index,3)/(w_sum_ions_in_each_cell[i_cell]*mass_ions);
+                auto const weighted_mass = weight * mass_ions;
+                ux_ions[ii] += px / weighted_mass;
+                uy_ions[ii] += py / weighted_mass;
+                uz_ions[ii] += pz / weighted_mass;
 
                 amrex::ParticleReal const KE_after = Algorithms::KineticEnergy(ux_ions[ii],
                                                                                uy_ions[ii],
                                                                                uz_ions[ii],
                                                                                mass_ions);
 
-                // Update the energy in the cell by subracting off the energy added to the electrons
                 amrex::ParticleReal const KE_change = KE_after - KE_before;
-                amrex::Gpu::Atomic::AddNoRet(&photon_absorption(global_index,0), (amrex::Real)(-w_ions[ii]*KE_change));
+                amrex::Gpu::Atomic::AddNoRet(&recoil_energy(global_index), static_cast<amrex::Real>(w_ions[ii]*KE_change));
 
             });
 
@@ -391,12 +408,13 @@ void InverseBremsstrahlung::distributeMomentumToIons (int lev, WarpXParticleCont
 
 }
 
-void InverseBremsstrahlung::distributeEnergyToElectrons (int lev, WarpXParticleContainer & electrons) const
+void InverseBremsstrahlung::distributeEnergyToElectrons (int lev, WarpXParticleContainer & electrons,
+    amrex::MultiFab const & shares, int energy_comp, amrex::MultiFab const & recoil) const
 {
     using namespace amrex::literals;
 
     WarpX & warpx = WarpX::GetInstance();
-    amrex::MultiFab & photon_absorption_mf = *warpx.m_fields.get(FieldType::photon_absorption, lev);
+    amrex::MultiFab const & photon_absorption_mf = *warpx.m_fields.get(FieldType::photon_absorption, lev);
 
     auto *cost = WarpX::getCosts(lev);
 
@@ -417,7 +435,9 @@ void InverseBremsstrahlung::distributeEnergyToElectrons (int lev, WarpXParticleC
         }
         auto wt = static_cast<amrex::Real>(amrex::second());
 
-        amrex::Array4<amrex::Real> const & photon_absorption = photon_absorption_mf.array(mfi);
+        auto const photon_absorption = photon_absorption_mf.const_array(mfi);
+        auto const energy_share = shares.const_array(mfi, energy_comp);
+        auto const recoil_energy = recoil.const_array(mfi);
         const amrex::Box tilebox = mfi.tilebox();
 
         ParticleTileType& ptile_electrons = electrons.ParticlesAt(lev, mfi);
@@ -433,23 +453,13 @@ void InverseBremsstrahlung::distributeEnergyToElectrons (int lev, WarpXParticleC
         index_type const* AMREX_RESTRICT cell_offsets_electrons = bins_electrons.offsetsPtr();
         index_type* AMREX_RESTRICT indices_electrons = bins_electrons.permutationPtr();
 
-        amrex::Gpu::DeviceVector<amrex::ParticleReal> w_sum_electrons_vec(n_cells, 0._prt);
-
-        amrex::ParticleReal* AMREX_RESTRICT w_sum_electrons_in_each_cell = w_sum_electrons_vec.dataPtr();
+        amrex::Gpu::DeviceVector<amrex::ParticleReal> residual_per_weight_vec(n_cells);
+        auto * const residual_per_weight = residual_per_weight_vec.dataPtr();
 
         amrex::ParticleReal * const AMREX_RESTRICT w_electrons = soa_electrons.m_rdata[PIdx::w];
         amrex::ParticleReal * const AMREX_RESTRICT ux_electrons = soa_electrons.m_rdata[PIdx::ux];
         amrex::ParticleReal * const AMREX_RESTRICT uy_electrons = soa_electrons.m_rdata[PIdx::uy];
         amrex::ParticleReal * const AMREX_RESTRICT uz_electrons = soa_electrons.m_rdata[PIdx::uz];
-
-        // Need total weights to determine how much momentum is given to each particle.
-        // amrex::For: iterations scatter-add into shared per-cell sums (no SIMD pragma, see issue #7097)
-        amrex::For(np_electrons,
-            [=] AMREX_GPU_DEVICE (int ie) noexcept
-            {
-                const int i_cell = bins_electrons_ptr[ie];
-                amrex::Gpu::Atomic::AddNoRet(&w_sum_electrons_in_each_cell[i_cell], w_electrons[ie]);
-            });
 
         // Shuffle the electrons so that the pairs used below are randomized
         if (m_shuffling_method == ParticleShufflingMethod::Modulus) {
@@ -474,7 +484,11 @@ void InverseBremsstrahlung::distributeEnergyToElectrons (int lev, WarpXParticleC
 
                 index_type const cell_start_electrons = cell_offsets_electrons[i_cell];
                 index_type const cell_stop_electrons  = cell_offsets_electrons[i_cell + 1];
-                amrex::ParticleReal deltaEp_subtract = -photon_absorption(global_index,0);
+                residual_per_weight[i_cell] = 0._prt;
+                auto const total = photon_absorption(global_index,0);
+                auto const share = energy_share(global_index);
+                if (total == 0. || share == 0.) { return; }
+                amrex::ParticleReal deltaEp_subtract = -(share / total) * (total - recoil_energy(global_index));
 
                 if (deltaEp_subtract != 0.) {
                     // Adjust electrons to absorb deltaEp_subtract.
@@ -483,8 +497,14 @@ void InverseBremsstrahlung::distributeEnergyToElectrons (int lev, WarpXParticleC
                                                              indices_electrons,
                                                              cell_start_electrons, cell_stop_electrons, mass_electrons,
                                                              energy_fraction, deltaEp_subtract);
-                    photon_absorption(global_index,0) = -deltaEp_subtract;
                     if (correction_failed) {
+                        amrex::ParticleReal weight = 0._prt;
+                        for (auto i = cell_start_electrons; i < cell_stop_electrons; ++i) {
+                            weight += w_electrons[indices_electrons[i]];
+                        }
+                        if (weight != 0._prt) {
+                            residual_per_weight[i_cell] = -deltaEp_subtract / weight;
+                        }
                         amrex::Gpu::Atomic::Add(failed_corrections_ptr, amrex::Long(1));
                     }
                 }
@@ -504,9 +524,7 @@ void InverseBremsstrahlung::distributeEnergyToElectrons (int lev, WarpXParticleC
                 [=] AMREX_GPU_DEVICE (int ie) noexcept
                 {
                     const int i_cell = bins_electrons_ptr[ie];
-                    const amrex::IntVect global_index = tilebox.atOffset(i_cell);
-
-                    amrex::ParticleReal const dKE = photon_absorption(global_index,0)/w_sum_electrons_in_each_cell[i_cell];
+                    amrex::ParticleReal const dKE = residual_per_weight[i_cell];
                     if (dKE == 0.) { return; }
 
                     amrex::ParticleReal constexpr c2 = PhysConst::c2;
