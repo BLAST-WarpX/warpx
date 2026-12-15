@@ -1823,7 +1823,8 @@ Particle initialization
 
       * ``<species_name>.flux_direction`` (``int``) only used when injecting from a plane, ``-1`` or ``+1``, direction of flux relative to the plane
 
-      * ``<species_name>.num_particles_per_cell`` (``float``)
+      * ``<species_name>.num_particles_per_cell`` (``float``) average number of macroparticles emitted per cell of the emitting surface *and per time step*.
+        It can therefore be a non-integer (e.g. smaller than 1): in each cell and at each time step, the number of emitted macroparticles is randomly rounded down or up, so as to obtain the correct average.
 
       * ``<species_name>.flux_tmin`` (``float``) optional time at which the flux will be turned on. Ignored when negative.
 
