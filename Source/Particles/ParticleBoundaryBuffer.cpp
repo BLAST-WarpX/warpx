@@ -391,18 +391,12 @@ void ParticleBoundaryBuffer::gatherParticlesFromDomainBoundaries (MultiParticleC
                 auto& species_buffer = buffer[i];
                 for (int lev = 0; lev < pc.numLevels(); ++lev){
                     for(PIter pti(pc, lev); pti.isValid(); ++pti){
-                        species_buffer.DefineAndReturnParticleTile(
-                            lev, pti.index(), pti.LocalTileIndex());
+                        species_buffer.GetParticles(lev)[std::make_pair(pti.index(), pti.LocalTileIndex())];
                     }
                 }
 
                 for (int lev = 0; lev < pc.numLevels(); ++lev)
                 {
-                    for (PIter pti(pc, lev); pti.isValid(); ++pti) {
-                        species_buffer.DefineAndReturnParticleTile(
-                            lev, pti.index(), pti.LocalTileIndex());
-                    }
-
                     const auto& plevel = pc.GetParticles(lev);
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
@@ -502,8 +496,7 @@ void ParticleBoundaryBuffer::gatherParticlesFromEmbeddedBoundaries (
             auto& species_buffer = buffer[i];
             for (int lev = 0; lev < pc.numLevels(); ++lev) {
                 for (PIter pti(pc, lev); pti.isValid(); ++pti) {
-                    species_buffer.DefineAndReturnParticleTile(
-                        lev, pti.index(), pti.LocalTileIndex());
+                    species_buffer.GetParticles(lev)[std::make_pair(pti.index(), pti.LocalTileIndex())];
                 }
             }
 
@@ -520,8 +513,7 @@ void ParticleBoundaryBuffer::gatherParticlesFromEmbeddedBoundaries (
                     if (!plevel.contains(index)) { continue; }
 
                     const auto getPosition = GetParticlePosition<PIdx>(pti);
-                    auto &ptile_buffer = species_buffer.DefineAndReturnParticleTile(lev, pti.index(),
-                                                                                    pti.LocalTileIndex());
+                    auto &ptile_buffer = species_buffer.ParticlesAt(lev, pti);
                     const auto &ptile = plevel.at(index);
                     auto np = ptile.numParticles();
                     if (np == 0) { continue; }
