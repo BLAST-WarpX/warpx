@@ -3506,9 +3506,14 @@ Details about the collision models can be found in the :ref:`theory section <mul
 
     Only for ``background_stopping``. If given, this fixed value is used for the Coulomb logarithm :math:`\log\Lambda`.
     If not given, it is computed for each particle as
-    :math:`\log\Lambda = \log(\lambda_{De}/\max(b_{cl}, b_q))`, bounded below by 2, where
+
+    .. math::
+        \log\Lambda = \frac{1}{2}\log\left[\frac{b_{cl}^2 + (\lambda_{De} + b_q)^2}{b_{cl}^2 + b_q^2}\right],
+
+    which joins the classical and quantum limits smoothly, tends to :math:`\log(\lambda_{De}/\sqrt{b_{cl}^2 + b_q^2})`
+    when :math:`\lambda_{De} \gg b_{cl}, b_q`, and stays positive. Here
     :math:`\lambda_{De}` is the electron Debye length of the background,
-    :math:`b_{cl} = |q q_b|/(4\pi\epsilon_0 m_r u^2)` is the classical distance of closest approach,
+    :math:`b_{cl} = |q q_b|/(4\pi\epsilon_0 m_r u^2)` is the classical 90-degree impact parameter,
     :math:`b_q = \hbar/(2 m_r u)` is the quantum cutoff, :math:`m_r` is the reduced mass of the pair,
     and :math:`u^2 = v^2 + 2T_b/m_b` with :math:`v` the speed of the particle and :math:`T_b`, :math:`m_b` the
     temperature and mass of the background species.

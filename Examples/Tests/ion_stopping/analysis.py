@@ -35,7 +35,7 @@ last_it = 10
 
 
 def coulomb_log(n_e, T, qq, m_b, m_a, E):
-    """Coulomb logarithm, ln(lambda_De/max(b_cl, b_q)), bounded below by 2.
+    """Coulomb logarithm, 1/2 ln[(b_cl^2 + (lambda_De + b_q)^2)/(b_cl^2 + b_q^2)].
     n_e: electron density used for the Debye length
     T: background temperature (J)
     qq: |q_a*q_b|, product of the charge magnitudes (C^2)
@@ -48,7 +48,7 @@ def coulomb_log(n_e, T, qq, m_b, m_a, E):
     m_r = m_a * m_b / (m_a + m_b)
     b_cl = qq / (4.0 * np.pi * epsilon_0 * m_r * u2)
     b_q = hbar / (2.0 * m_r * np.sqrt(u2))
-    return np.maximum(np.log(lambda_De / np.maximum(b_cl, b_q)), 2.0)
+    return 0.5 * np.log((b_cl**2 + (lambda_De + b_q) ** 2) / (b_cl**2 + b_q**2))
 
 
 def chandrasekhar_nu_eps(qq2, loglambda, n_b, m_a, m_b, T, E):

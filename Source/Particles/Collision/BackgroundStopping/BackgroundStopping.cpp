@@ -19,7 +19,10 @@
 
 namespace {
 
-    /** Coulomb logarithm  ln(Lambda) = ln( lambda_D / max(b_cl, b_q) ), clamped to >= 2.
+    /** Coulomb logarithm
+     *  ln(Lambda) = 1/2 ln[ (b_cl^2 + (lambda_D + b_q)^2) / (b_cl^2 + b_q^2) ],
+     * which joins the classical and quantum limits smoothly and stays positive, so needs no floor.
+     * For lambda_D >> b_cl, b_q it tends to ln( lambda_D / sqrt(b_cl^2 + b_q^2) ).
      *
      * @param lambda_D Debye length of the background electrons (m)
      * @param qq       |q_a*q_b|, product of the magnitudes of the two charges (C^2)
@@ -38,13 +41,14 @@ namespace {
         amrex::ParticleReal constexpr ep0 = PhysConst::epsilon_0;
         amrex::ParticleReal constexpr hbar = PhysConst::hbar;
 
-        // classical distance of closest approach and quantum (de Broglie) cutoff
+        // classical 90-degree impact parameter and quantum (de Broglie) cutoff
         amrex::ParticleReal const b_cl = qq/(4_prt*pi*ep0*m_r*u2);
         amrex::ParticleReal const b_q = hbar/(2_prt*m_r*sqrt(u2));
-        amrex::ParticleReal const b_max = (b_cl > b_q ? b_cl : b_q);
 
-        amrex::ParticleReal const loglambda = log(lambda_D/b_max);
-        return (loglambda > 2_prt ? loglambda : 2_prt);
+        // Lengths in units of b_q, so that the squares stay well inside single precision range
+        amrex::ParticleReal const k = b_cl/b_q;
+        amrex::ParticleReal const l = lambda_D/b_q + 1_prt;
+        return 0.5_prt*log((k*k + l*l)/(k*k + 1_prt));
     }
 
     /** Energy relaxation rate nu_eps of a test particle (a) on a Maxwellian background (b),
