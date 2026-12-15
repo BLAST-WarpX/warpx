@@ -44,6 +44,9 @@ public:
 
     void ComputeDiags(int step) final;
 
+    /** The luminosity is integrated over time */
+    [[nodiscard]] bool IsTimeIntegral () const final { return true; }
+
 private:
     /// auxiliary structure to store headers and indices of the reduced diagnostics
     struct aux_header_index
