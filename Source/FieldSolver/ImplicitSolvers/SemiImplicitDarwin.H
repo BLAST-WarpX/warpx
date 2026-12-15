@@ -166,8 +166,9 @@ public:
      *
      *  The term is added on all valid points, including those masked by an
      *  embedded boundary: the caller zeroes them afterwards (see ApplyEBtoZ).
-     *  Near the embedded boundary the masked term is then no longer exactly
-     *  curl-free, so it can change dA there slightly.
+     *  The masked term is still exactly curl-free on the updated edges, since
+     *  the curl at an updated edge only reads updated faces (see apply() in
+     *  DarwinLinearFieldOperator), so it does not change dA there either.
      */
     void AddGradDivZTerm ( const ablastr::fields::VectorField& a_rhs,
                            const ablastr::fields::VectorField& a_Z,
@@ -191,12 +192,9 @@ public:
      *  PEC walls, the source has a component along these null vectors (the
      *  domain sum of curl(J) and laplacian(B) telescopes to wall values),
      *  which GMRES can never reduce. Being constant, these components have
-     *  zero curl, so removing them does not change dA = curl(Z). With an
-     *  embedded boundary, the image values of
-     *  FillEBImageValues play the role of the PEC images: the mean is taken
-     *  over, and removed from, the updated points only (the masked points
-     *  must be zero). No-op without PEC walls or an embedded boundary (with
-     *  periodic boundaries only, the source has zero mean).
+     *  zero curl, so removing them does not change dA = curl(Z). No-op unless
+     *  a PEC boundary is present (with periodic boundaries the source has
+     *  zero mean).
      */
     void ProjectOutNullConstants ( const ablastr::fields::VectorField& a_field, int lev ) const;
 
@@ -204,28 +202,21 @@ public:
      * \brief Zero a Z-staggered (i.e., B-staggered) vector field on the valid
      *  points where the B update flags of the embedded boundary are off
      *  (staircase approximation of the conductor). These points are not
-     *  unknowns of the linear solve: the operator reads image values there
-     *  instead (see FillEBImageValues). No-op without an embedded boundary.
+     *  unknowns of the linear solve: dA = curl(Z) on the updated edges, the
+     *  only place where it is used, never reads them. No-op without an
+     *  embedded boundary.
      */
     void ApplyEBtoZ ( const ablastr::fields::VectorField& a_field, int lev ) const;
 
     /**
-     * \brief Fill the masked points of a B-staggered vector field (Z, or B
-     *  for the laplacian(B) source term) that lie within 2 points of the
-     *  plasma with the image values of a conducting wall, the same image
-     *  symmetry as at PEC domain boundaries (see ApplyPECtoZ), applied on the
-     *  staircase of the embedded boundary: a component cell-centered along the
-     *  wall normal (tangential to the wall) is mirrored evenly across the wall
-     *  face, and a component nodal along it (normal to the wall) is mirrored
-     *  oddly about its value on the wall node. Where images along several
-     *  axes are found at the same distance (corners of the staircase), they
-     *  are averaged. Masked points farther inside the conductor are not
-     *  changed. Fills the valid and guard points (up to the guard cells of the
-     *  EB update flags) and reads only updated points and wall nodes, so the
-     *  field must hold valid guard-cell data. No-op without an embedded
-     *  boundary.
+     * \brief Zero a dA-staggered (i.e., E-staggered) vector field on the
+     *  valid points and the first `ng` guard layers where the E update flags
+     *  of the embedded boundary are off: the inductive E-field vanishes on
+     *  and inside the staircase conductor, and Ampere's law is only imposed on
+     *  the updated edges. No-op without an embedded boundary.
      */
-    void FillEBImageValues ( const ablastr::fields::VectorField& a_field, int lev ) const;
+    void ApplyEBtodA ( const ablastr::fields::VectorField& a_field, int lev,
+                       const amrex::IntVect& ng ) const;
 
     /** \brief Whether any field boundary is a conducting (PEC) wall */
     [[nodiscard]] bool HasPEC () const { return m_has_pec; }
@@ -251,31 +242,10 @@ private:
     /**
      * \brief Which components of Z admit a constant null vector of the
      *  wall-projected operator: those that are not normal to any PEC wall
-     *  (see ProjectOutNullConstants). Set in Define() with PEC walls, and in
-     *  InitEBNullConstants() with an embedded boundary; all false otherwise.
+     *  (see ProjectOutNullConstants). Set in Define(); all false unless a PEC
+     *  boundary is present.
      */
     std::array<bool, 3> m_null_constant_comp = {false, false, false};
-
-    /**
-     * \brief With an embedded boundary: whether m_null_constant_comp and
-     *  m_eb_num_updated have been set (from the EB update flags of B, on the
-     *  first source computation, see InitEBNullConstants).
-     */
-    bool m_eb_null_constants_initialized = false;
-
-    /**
-     * \brief With an embedded boundary: number of unique points where each
-     *  component of Z is updated, used for the mean in ProjectOutNullConstants.
-     */
-    std::array<amrex::Real, 3> m_eb_num_updated = {0.0, 0.0, 0.0};
-
-    /**
-     * \brief With an embedded boundary, find which components of Z admit a
-     *  constant null vector of the operator with the image values of
-     *  FillEBImageValues (those with no wall face normal to them, so that only
-     *  even images apply), and count their updated points.
-     */
-    void InitEBNullConstants ( int lev );
 
     /**
      * \brief Multiplier of the grad-div penalty coefficient

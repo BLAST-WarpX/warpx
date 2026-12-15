@@ -30,7 +30,9 @@ class SemiImplicitDarwin;
  *
  *  where `chi` is the deposited mass matrix scaled by `2 mu_0 / dt`. The
  *  action of the operator on a vector is evaluated by apply(), which is
- *  called once per GMRES iteration.
+ *  called once per GMRES iteration. With an embedded boundary, the
+ *  bilaplacian is written as curl(P_E curl(curl(P_E curl(Z)))), where P_E
+ *  zeroes the edges masked by the E update flags (see apply()).
  *
  *  This class is deliberately specific to the Darwin solver rather than a
  *  generic matrix-free wrapper: it owns the scratch space the operator needs,
@@ -148,8 +150,16 @@ private:
      *   - m_chidA_* (E-staggered) holds chi curl(Z) one cell out, which is
      *     what the final curl reads;
      *   - m_lapZ_* (B-staggered) holds the result, valid region only.
+     *
+     *  With an embedded boundary, the bilaplacian is evaluated as a chain of
+     *  curls instead (see apply()), which uses two more intermediates:
+     *   - m_dB_* (B-staggered) holds curl(dA) two cells out;
+     *   - m_curldB_* (E-staggered) holds curl(curl(dA)) one cell out, which is
+     *     what the final curl reads.
      */
     amrex::MultiFab m_lapZ_x, m_lapZ_y, m_lapZ_z;
+    amrex::MultiFab m_dB_x, m_dB_y, m_dB_z;
+    amrex::MultiFab m_curldB_x, m_curldB_y, m_curldB_z;
     amrex::MultiFab m_Zscratch_x, m_Zscratch_y, m_Zscratch_z;
     amrex::MultiFab m_dA_x, m_dA_y, m_dA_z;
     amrex::MultiFab m_chidA_x, m_chidA_y, m_chidA_z;

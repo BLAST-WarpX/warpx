@@ -17,14 +17,10 @@
 
 #include <ablastr/warn_manager/WarnManager.H>
 
-#include <AMReX_GpuContainers.H>
 #include <AMReX_iMultiFab.H>
 #include <AMReX_ParallelContext.H>
 #include <AMReX_ParallelReduce.H>
 #include <AMReX_Reduce.H>
-
-#include <array>
-#include <memory>
 
 using warpx::fields::FieldType;
 using namespace amrex::literals;
@@ -595,58 +591,75 @@ void SemiImplicitDarwin::CalculateSourceVector ()
         jfield[lev][ii]->FillBoundaryAndSync(m_WarpX->Geom(lev).periodicity());
     }
 
-    // Create temporary multifabs with B-staggering for storage
-    amrex::MultiFab lapB_x(Bfield[lev][0]->boxArray(), Bfield[lev][0]->DistributionMap(),
-                           Bfield[lev][0]->nComp(), Bfield[lev][0]->nGrowVect());
-    amrex::MultiFab lapB_y(Bfield[lev][1]->boxArray(), Bfield[lev][1]->DistributionMap(),
-                           Bfield[lev][1]->nComp(), Bfield[lev][1]->nGrowVect());
-    amrex::MultiFab lapB_z(Bfield[lev][2]->boxArray(), Bfield[lev][2]->DistributionMap(),
-                           Bfield[lev][2]->nComp(), Bfield[lev][2]->nGrowVect());
-    ablastr::fields::VectorField lapB = {&lapB_x, &lapB_y, &lapB_z};
-
-    amrex::MultiFab curlJ_x(Bfield[lev][0]->boxArray(), Bfield[lev][0]->DistributionMap(),
-                            Bfield[lev][0]->nComp(), Bfield[lev][0]->nGrowVect());
-    amrex::MultiFab curlJ_y(Bfield[lev][1]->boxArray(), Bfield[lev][1]->DistributionMap(),
-                            Bfield[lev][1]->nComp(), Bfield[lev][1]->nGrowVect());
-    amrex::MultiFab curlJ_z(Bfield[lev][2]->boxArray(), Bfield[lev][2]->DistributionMap(),
-                            Bfield[lev][2]->nComp(), Bfield[lev][2]->nGrowVect());
-    ablastr::fields::VectorField curlJ = {&curlJ_x, &curlJ_y, &curlJ_z};
-
-    // With an embedded boundary, laplacian(B) reads B through image values
-    // at the wall, as at PEC walls, instead of the B held in the conductor.
-    // The images are filled on a copy, so that B itself is not changed.
-    ablastr::fields::VectorField Blap = Bfield[lev];
-    std::array<std::unique_ptr<amrex::MultiFab>, 3> Bimage;
+    const auto& b = m_source.getArrayVec();
     if (EB::enabled()) {
-        if (!m_eb_null_constants_initialized) { InitEBNullConstants(lev); }
+        // With an embedded boundary, the system is the projection of Ampere's
+        // law onto the inductive fields that the solve can represent (see
+        // DarwinLinearFieldOperator::apply), and its right-hand side is
+        //     curl( P_E (2 mu_0 J - 2 curl(B)) )
+        // where P_E zeroes the edges masked by the E update flags. This is
+        // 2 * laplacian(B) + 2 * mu_0 curl(J) away from the wall. curl(B) on
+        // an updated edge only reads updated faces (all 4 cells around the
+        // edge are regular), so the B held in the conductor does not enter.
+        // The outer curl is zero on the masked faces, whose 4 edges are all
+        // masked.
+        const ablastr::fields::VectorField& J = jfield[lev];
+        amrex::MultiFab ampere_x(J[0]->boxArray(), J[0]->DistributionMap(), 1, 1);
+        amrex::MultiFab ampere_y(J[1]->boxArray(), J[1]->DistributionMap(), 1, 1);
+        amrex::MultiFab ampere_z(J[2]->boxArray(), J[2]->DistributionMap(), 1, 1);
+        ablastr::fields::VectorField ampere = {&ampere_x, &ampere_y, &ampere_z};
+
+        // curl(B), on the edges read by the outer curl
+        m_WarpX->get_pointer_fdtd_solver_fp(lev)->ComputeCurlB(
+            ampere, Bfield[lev], m_WarpX->GetEBUpdateEFlag_fp()[lev], lev, amrex::IntVect(1)
+        );
         for (int ii = 0; ii < 3; ii++)
         {
-            const amrex::MultiFab& B = *Bfield[lev][ii];
-            Bimage[ii] = std::make_unique<amrex::MultiFab>(
-                B.boxArray(), B.DistributionMap(), B.nComp(), B.nGrowVect());
-            amrex::MultiFab::Copy(*Bimage[ii], B, 0, 0, B.nComp(), B.nGrowVect());
-            Blap[ii] = Bimage[ii].get();
+            amrex::MultiFab::LinComb(
+                *ampere[ii], 2.0*PhysConst::mu0, *J[ii], 0, -2.0, *ampere[ii], 0, 0, 1, 1
+            );
         }
-        FillEBImageValues(Blap, lev);
-    }
+        ApplyEBtodA(ampere, lev, amrex::IntVect(1));
 
-    // Calculate the vector Laplacian of B and write result into first temporary MF
-    m_WarpX->get_pointer_fdtd_solver_fp(lev)->ComputeVectorLaplacian(
-        lapB, Blap, m_WarpX->GetEBUpdateBFlag_fp()[lev], lev
-    );
-
-    // Calculate the curl of J and write result into second temporary MF
-    m_WarpX->get_pointer_fdtd_solver_fp(lev)->ComputeCurlA(
-        curlJ, jfield[lev], m_WarpX->GetEBUpdateBFlag_fp()[lev], lev
-    );
-
-    // Calculate 2 * laplacian(B) + 2 * mu_0 curl(J) and write result in m_source
-    const auto& b = m_source.getArrayVec();
-    for (int ii = 0; ii < 3; ii++)
-    {
-        amrex::MultiFab::LinComb(
-            *b[lev][ii], 2.0*PhysConst::mu0, *curlJ[ii], 0, 2.0, *lapB[ii], 0, 0, 1, 0
+        ablastr::fields::VectorField b_lev = b[lev];
+        m_WarpX->get_pointer_fdtd_solver_fp(lev)->ComputeCurlA(
+            b_lev, ampere, m_WarpX->GetEBUpdateBFlag_fp()[lev], lev
         );
+    } else {
+        // Create temporary multifabs with B-staggering for storage
+        amrex::MultiFab lapB_x(Bfield[lev][0]->boxArray(), Bfield[lev][0]->DistributionMap(),
+                               Bfield[lev][0]->nComp(), Bfield[lev][0]->nGrowVect());
+        amrex::MultiFab lapB_y(Bfield[lev][1]->boxArray(), Bfield[lev][1]->DistributionMap(),
+                               Bfield[lev][1]->nComp(), Bfield[lev][1]->nGrowVect());
+        amrex::MultiFab lapB_z(Bfield[lev][2]->boxArray(), Bfield[lev][2]->DistributionMap(),
+                               Bfield[lev][2]->nComp(), Bfield[lev][2]->nGrowVect());
+        ablastr::fields::VectorField lapB = {&lapB_x, &lapB_y, &lapB_z};
+
+        amrex::MultiFab curlJ_x(Bfield[lev][0]->boxArray(), Bfield[lev][0]->DistributionMap(),
+                                Bfield[lev][0]->nComp(), Bfield[lev][0]->nGrowVect());
+        amrex::MultiFab curlJ_y(Bfield[lev][1]->boxArray(), Bfield[lev][1]->DistributionMap(),
+                                Bfield[lev][1]->nComp(), Bfield[lev][1]->nGrowVect());
+        amrex::MultiFab curlJ_z(Bfield[lev][2]->boxArray(), Bfield[lev][2]->DistributionMap(),
+                                Bfield[lev][2]->nComp(), Bfield[lev][2]->nGrowVect());
+        ablastr::fields::VectorField curlJ = {&curlJ_x, &curlJ_y, &curlJ_z};
+
+        // Calculate the vector Laplacian of B and write result into first temporary MF
+        m_WarpX->get_pointer_fdtd_solver_fp(lev)->ComputeVectorLaplacian(
+            lapB, Bfield[lev], m_WarpX->GetEBUpdateBFlag_fp()[lev], lev
+        );
+
+        // Calculate the curl of J and write result into second temporary MF
+        m_WarpX->get_pointer_fdtd_solver_fp(lev)->ComputeCurlA(
+            curlJ, jfield[lev], m_WarpX->GetEBUpdateBFlag_fp()[lev], lev
+        );
+
+        // Calculate 2 * laplacian(B) + 2 * mu_0 curl(J) and write result in m_source
+        for (int ii = 0; ii < 3; ii++)
+        {
+            amrex::MultiFab::LinComb(
+                *b[lev][ii], 2.0*PhysConst::mu0, *curlJ[ii], 0, 2.0, *lapB[ii], 0, 0, 1, 0
+            );
+        }
     }
 
     // This is the RHS GMRES solves against for the entire step.
@@ -708,8 +721,6 @@ void SemiImplicitDarwin::ComputeInductiveEfromdA ( int astep )
     // image symmetry so that the tangential components of dA = curl(Z)
     // vanish on the wall.
     ApplyPECtoZ(Zscratch, lev, curl_ng);
-    // Same at the embedded boundary, as in the linear operator
-    FillEBImageValues(Zscratch, lev);
 
     // Calculate dA = curl(Z)
     m_WarpX->get_pointer_fdtd_solver_fp(lev)->ComputeCurlB(
@@ -982,186 +993,42 @@ void SemiImplicitDarwin::ApplyEBtoZ ( const ablastr::fields::VectorField& a_fiel
     }
 }
 
-void SemiImplicitDarwin::FillEBImageValues ( const ablastr::fields::VectorField& a_field,
-                                             int lev ) const
+void SemiImplicitDarwin::ApplyEBtodA ( const ablastr::fields::VectorField& a_field,
+                                      int lev, const amrex::IntVect& ng ) const
 {
     if (!EB::enabled()) { return; }
-    BL_PROFILE("SemiImplicitDarwin::FillEBImageValues()");
+    BL_PROFILE("SemiImplicitDarwin::ApplyEBtodA()");
 
-    // Depth of the image layer: the bilaplacian and grad-div stencils of an
-    // updated point reach 2 points into the conductor.
-    constexpr int max_depth = 2;
-
-    auto const& eb_update_B = m_WarpX->GetEBUpdateBFlag_fp()[lev];
+    // dA shares E's staggering, so the E update flags mark the edges on and
+    // inside the staircase conductor.
+    auto const& eb_update_E = m_WarpX->GetEBUpdateEFlag_fp()[lev];
     for (int comp = 0; comp < 3; ++comp) {
-        amrex::MultiFab& F = *a_field[comp];
-        // The images read the original values (wall nodes included), so they
-        // are computed from a copy.
-        amrex::MultiFab Fsrc(F.boxArray(), F.DistributionMap(), 1, F.nGrowVect());
-        amrex::MultiFab::Copy(Fsrc, F, 0, 0, 1, F.nGrowVect());
-
-        // A component nodal along an axis is normal to the wall faces
-        // normal to that axis (odd image); cell-centered, it is tangential
-        // (even image).
-        amrex::GpuArray<int, AMREX_SPACEDIM> nodal{};
-        for (int a = 0; a < AMREX_SPACEDIM; ++a) {
-            nodal[a] = F.ixType().nodeCentered(a) ? 1 : 0;
-        }
-
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            a_field[comp]->nGrowVect().allGE(ng) && eb_update_E[comp]->nGrowVect().allGE(ng),
+            "ApplyEBtodA: the field or the E update flags have fewer guard cells than requested.");
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
-        for (amrex::MFIter mfi(F, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
+        for (amrex::MFIter mfi(*a_field[comp], amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
         {
-            amrex::Array4<amrex::Real> const& out = F.array(mfi);
-            amrex::Array4<const amrex::Real> const& src = Fsrc.const_array(mfi);
-            amrex::Array4<const int> const& update = eb_update_B[comp]->const_array(mfi);
-            const amrex::Box bx = mfi.growntilebox() & (*eb_update_B[comp])[mfi].box();
-
-            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
+            const amrex::Box& tbx = mfi.tilebox(a_field[comp]->ixType().toIntVect(), ng);
+            amrex::Array4<amrex::Real> const& dA = a_field[comp]->array(mfi);
+            amrex::Array4<const int> const& update = eb_update_E[comp]->const_array(mfi);
+            amrex::ParallelFor(tbx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
             {
-                if (update(i,j,k) != 0) { return; }
-
-                // Point at `n` steps from (i,j,k) along axis `a`, and whether
-                // it is updated (false outside of the available data)
-                auto is_updated = [&] (int a, int n) -> bool {
-                    int o[3] = {0, 0, 0};
-                    o[a] = n;
-                    const int ii = i + o[0], jj = j + o[1], kk = k + o[2];
-                    return update.contains(ii,jj,kk) && src.contains(ii,jj,kk)
-                        && update(ii,jj,kk) != 0;
-                };
-                auto value_at = [&] (int a, int n) -> amrex::Real {
-                    int o[3] = {0, 0, 0};
-                    o[a] = n;
-                    return src(i + o[0], j + o[1], k + o[2]);
-                };
-
-                int m_min = max_depth + 1;
-                amrex::Real sum = 0.0_rt;
-                int count = 0;
-                for (int a = 0; a < AMREX_SPACEDIM; ++a) {
-                    for (int s = -1; s <= 1; s += 2) {
-                        // distance to the first updated point along this side
-                        int m = 0;
-                        for (int n = 1; n <= max_depth; ++n) {
-                            if (is_updated(a, n*s)) { m = n; break; }
-                        }
-                        if (m == 0 || m > m_min) { continue; }
-
-                        amrex::Real image = 0.0_rt;
-                        if (nodal[a]) {
-                            // The wall is on the last masked node, at m-1.
-                            // On it, the value is kept; beyond it, odd image
-                            // about the wall value.
-                            if (m == 1) {
-                                image = src(i,j,k);
-                            } else {
-                                if (!is_updated(a, 2*(m-1)*s)) { continue; }
-                                image = 2.0_rt*value_at(a, (m-1)*s) - value_at(a, 2*(m-1)*s);
-                            }
-                        } else {
-                            // The wall is on the face between m-1 and m:
-                            // even image
-                            if (!is_updated(a, (2*m-1)*s)) { continue; }
-                            image = value_at(a, (2*m-1)*s);
-                        }
-                        if (m < m_min) { m_min = m; sum = 0.0_rt; count = 0; }
-                        sum += image;
-                        ++count;
-                    }
-                }
-                if (count > 0) { out(i,j,k) = sum / static_cast<amrex::Real>(count); }
+                if (update(i,j,k) == 0) { dA(i,j,k) = 0.0_rt; }
             });
         }
     }
-}
-
-void SemiImplicitDarwin::InitEBNullConstants ( int lev )
-{
-    BL_PROFILE("SemiImplicitDarwin::InitEBNullConstants()");
-
-    const amrex::Geometry& geom = m_WarpX->Geom(lev);
-    auto const& eb_update_B = m_WarpX->GetEBUpdateBFlag_fp()[lev];
-    for (int comp = 0; comp < 3; ++comp) {
-        const amrex::iMultiFab& update_mf = *eb_update_B[comp];
-
-        // A wall face normal to the component exists where an updated point
-        // has a masked neighbor along an axis on which the component is
-        // nodal: there the image is odd, and a constant is not a null vector.
-        amrex::GpuArray<int, AMREX_SPACEDIM> nodal{};
-        for (int a = 0; a < AMREX_SPACEDIM; ++a) {
-            nodal[a] = update_mf.ixType().nodeCentered(a) ? 1 : 0;
-        }
-        amrex::ReduceOps<amrex::ReduceOpMax> reduce_op;
-        amrex::ReduceData<int> reduce_data(reduce_op);
-        using ReduceTuple = typename decltype(reduce_data)::Type;
-
-        // Number of unique updated points, from the flags as a real field
-        amrex::MultiFab updated(update_mf.boxArray(), update_mf.DistributionMap(), 1, 0);
-
-        for (amrex::MFIter mfi(update_mf); mfi.isValid(); ++mfi)
-        {
-            const amrex::Box& bx = mfi.validbox();
-            amrex::Array4<const int> const& update = update_mf.const_array(mfi);
-            amrex::Array4<amrex::Real> const& upd = updated.array(mfi);
-            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
-            {
-                upd(i,j,k) = (update(i,j,k) != 0) ? 1.0_rt : 0.0_rt;
-            });
-            reduce_op.eval(bx, reduce_data,
-            [=] AMREX_GPU_DEVICE (int i, int j, int k) -> ReduceTuple
-            {
-                if (update(i,j,k) == 0) { return {0}; }
-                for (int a = 0; a < AMREX_SPACEDIM; ++a) {
-                    if (!nodal[a]) { continue; }
-                    int o[3] = {0, 0, 0};
-                    o[a] = 1;
-                    if (update(i-o[0], j-o[1], k-o[2]) == 0 ||
-                        update(i+o[0], j+o[1], k+o[2]) == 0) { return {1}; }
-                }
-                return {0};
-            });
-        }
-        int has_normal_wall = amrex::get<0>(reduce_data.value(reduce_op));
-        amrex::ParallelAllReduce::Max(has_normal_wall, amrex::ParallelContext::CommunicatorSub());
-
-        m_null_constant_comp[comp] = (has_normal_wall == 0);
-        m_eb_num_updated[comp] = updated.sum_unique(0, false, geom.periodicity());
-    }
-    m_eb_null_constants_initialized = true;
 }
 
 void SemiImplicitDarwin::ProjectOutNullConstants ( const ablastr::fields::VectorField& a_field,
                                                    int lev ) const
 {
-    if (!m_has_pec && !EB::enabled()) { return; }
+    if (!m_has_pec) { return; }
     BL_PROFILE("SemiImplicitDarwin::ProjectOutNullConstants()");
 
     const amrex::Geometry& geom = m_WarpX->Geom(lev);
-    if (EB::enabled()) {
-        // The masked points are zero, so the sum runs over the updated
-        // points, and the mean is removed from those only.
-        auto const& eb_update_B = m_WarpX->GetEBUpdateBFlag_fp()[lev];
-        for (int comp = 0; comp < 3; ++comp) {
-            if (!m_null_constant_comp[comp] || m_eb_num_updated[comp] <= 0.0_rt) { continue; }
-            const amrex::Real mean = a_field[comp]->sum_unique(0, false, geom.periodicity())
-                / m_eb_num_updated[comp];
-#ifdef AMREX_USE_OMP
-#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
-#endif
-            for (amrex::MFIter mfi(*a_field[comp], amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi)
-            {
-                amrex::Array4<amrex::Real> const& Z = a_field[comp]->array(mfi);
-                amrex::Array4<const int> const& update = eb_update_B[comp]->const_array(mfi);
-                amrex::ParallelFor(mfi.tilebox(), [=] AMREX_GPU_DEVICE (int i, int j, int k)
-                {
-                    if (update(i,j,k) != 0) { Z(i,j,k) -= mean; }
-                });
-            }
-        }
-        return;
-    }
     for (int comp = 0; comp < 3; ++comp) {
         if (!m_null_constant_comp[comp]) { continue; }
         // The component is only nodal in periodic directions, so its number

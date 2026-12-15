@@ -1726,9 +1726,8 @@ WarpX::LoadExternalFields (int const lev)
     if (m_p_ext_field_params->B_ext_grid_type == ExternalFieldType::parse_ext_grid_function) {
         // Initialize Bfield_fp_external with external function.
         // With the Darwin scheme, B is also set inside the embedded boundary:
-        // a perfect conductor keeps its initial B, and the Darwin source term
-        // laplacian(B) reads B there, so a zero B in the conductor would act
-        // as a spurious surface current at the wall.
+        // a perfect conductor keeps its initial B, and the particles in the
+        // cut cells next to the wall gather B from the faces in the conductor.
         bool const use_eb_flags = (evolve_scheme != EvolveScheme::Semi_Implicit_Darwin);
         ComputeExternalFieldOnGridUsingParser(
             FieldType::Bfield_fp_external,
