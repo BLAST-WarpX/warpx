@@ -226,26 +226,34 @@ int SemiImplicitDarwin::OneStep ( amrex::Real  start_time,
     // WarpX::ExplicitFillBoundaryEBUpdateAux for explicit solvers).
     m_WarpX->FillBoundaryE(m_WarpX->getngEB());
 
+    // Particles gather from the aux fields, which add the external particle
+    // fields read from file (at t^n) to the fp fields. Refresh them here, since
+    // E^n has just been computed. B does not change until after the corrector
+    // push, so the aux B-field stays valid for the whole velocity update.
+    m_WarpX->UpdateAuxiliaryData(m_field_time);
+    m_WarpX->FillBoundaryAux(m_WarpX->getngUpdateAux());
+
     // Save u and x at the start of the time step
     // TODO: only save u since we don't need to keep x
     m_WarpX->SaveParticlesAtImplicitStepStart();
 
-    // Push particle velocities with E_fp (which currently just contains -grad(phi) since
-    // the E-field was cleared during the last Poisson solve). E is gathered with the
-    // Galerkin scheme (unless the user explicitly requested momentum-conserving
-    // gathering), with the electrostatic particle shape. B is gathered exactly as in
-    // the corrector push and the mass matrices, i.e., with the magnetostatic particle shape.
+    // Push particle velocities with E_aux (which currently just contains -grad(phi),
+    // since the E-field was cleared during the last Poisson solve, plus any external
+    // particle E-field). E is gathered with the Galerkin scheme (unless the user
+    // explicitly requested momentum-conserving gathering), with the electrostatic
+    // particle shape. B is gathered exactly as in the corrector push and the mass
+    // matrices, i.e., with the magnetostatic particle shape.
     for (int lev = 0; lev <= finest_level; ++lev)
     {
         m_WarpX->GetPartContainer().PushP(
             lev,
             m_dt,
-            *m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{0}, lev),
-            *m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{1}, lev),
-            *m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{2}, lev),
-            *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{0}, lev),
-            *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{1}, lev),
-            *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{2}, lev),
+            *m_WarpX->m_fields.get(FieldType::Efield_aux, Direction{0}, lev),
+            *m_WarpX->m_fields.get(FieldType::Efield_aux, Direction{1}, lev),
+            *m_WarpX->m_fields.get(FieldType::Efield_aux, Direction{2}, lev),
+            *m_WarpX->m_fields.get(FieldType::Bfield_aux, Direction{0}, lev),
+            *m_WarpX->m_fields.get(FieldType::Bfield_aux, Direction{1}, lev),
+            *m_WarpX->m_fields.get(FieldType::Bfield_aux, Direction{2}, lev),
             MomentumPushType::Full,
             FieldGatherOrders{/*e_shape=*/WarpX::nox, /*e_galerkin=*/m_predictor_use_galerkin,
                               /*b_shape=*/m_magnetostatic_particle_shape}
@@ -298,7 +306,8 @@ int SemiImplicitDarwin::OneStep ( amrex::Real  start_time,
     // E and B are gathered with the magnetostatic particle shape and without order
     // reduction, as the mass matrices assume: the E gather is then the transpose of the
     // (direct) current deposition, and B is the same as in the predictor push and the
-    // mass matrices.
+    // mass matrices. E is gathered from E_fp rather than E_aux, since the external
+    // particle E-field was already applied in the predictor push.
     for (int lev = 0; lev <= finest_level; ++lev)
     {
         m_WarpX->GetPartContainer().PushP(
@@ -307,9 +316,9 @@ int SemiImplicitDarwin::OneStep ( amrex::Real  start_time,
             *m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{0}, lev),
             *m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{1}, lev),
             *m_WarpX->m_fields.get(FieldType::Efield_fp, Direction{2}, lev),
-            *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{0}, lev),
-            *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{1}, lev),
-            *m_WarpX->m_fields.get(FieldType::Bfield_fp, Direction{2}, lev),
+            *m_WarpX->m_fields.get(FieldType::Bfield_aux, Direction{0}, lev),
+            *m_WarpX->m_fields.get(FieldType::Bfield_aux, Direction{1}, lev),
+            *m_WarpX->m_fields.get(FieldType::Bfield_aux, Direction{2}, lev),
             MomentumPushType::Full,
             FieldGatherOrders{/*e_shape=*/m_magnetostatic_particle_shape,
                               /*e_galerkin=*/false,
