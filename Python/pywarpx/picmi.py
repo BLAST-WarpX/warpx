@@ -843,6 +843,13 @@ class FluxDistributionBase(object):
                 "UniformFluxDistribution only supports the PseudoRandomLayout in WarpX"
             )
         if self.gaussian_flux_momentum_distribution:
+            # gaussianflux only reads constant mean and thermal momenta
+            for arg_name in ("momentum_expressions", "momentum_spread_expressions"):
+                if np.any(np.not_equal(getattr(self, arg_name), None)):
+                    self._unsupported_value(
+                        arg_name,
+                        message="WarpX does not support momentum expressions together with gaussian_flux_momentum_distribution.",
+                    )
             species.add_new_group_attr(
                 source_name, "momentum_distribution_type", "gaussianflux"
             )
