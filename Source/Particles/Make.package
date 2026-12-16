@@ -10,6 +10,7 @@ CEXE_sources += SpeciesPhysicalProperties.cpp
 CEXE_sources += ExternalParticleFields.cpp
 
 include $(WARPX_HOME)/Source/Particles/Algorithms/Make.package
+include $(WARPX_HOME)/Source/Particles/BoundaryConditions/Make.package
 include $(WARPX_HOME)/Source/Particles/Pusher/Make.package
 include $(WARPX_HOME)/Source/Particles/Deposition/Make.package
 include $(WARPX_HOME)/Source/Particles/Gather/Make.package

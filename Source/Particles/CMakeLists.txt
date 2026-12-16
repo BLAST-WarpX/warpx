@@ -16,6 +16,7 @@ foreach(D IN LISTS WarpX_DIMS)
 endforeach()
 
 #add_subdirectory(Algorithms)
+add_subdirectory(BoundaryConditions)
 add_subdirectory(Collision)
 add_subdirectory(Deposition)
 add_subdirectory(ElementaryProcess)
