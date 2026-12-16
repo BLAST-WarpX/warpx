@@ -808,6 +808,9 @@ void HybridPICModel::CalculateElectronPressure(const int lev, bool const floor_d
     ablastr::fields::ScalarField rho_fp = warpx.m_fields.get(FieldType::rho_fp, lev);
 
     // Calculate the electron pressure (and its implied temperature) using rho^{n+1}.
+    // No guard-cell exchange is needed afterwards: P_e and T_e are pointwise
+    // functions of rho, evaluated on all guard cells, and the guard cells of
+    // rho are already consistent with neighboring boxes after the deposition.
     FillElectronPressureMF(
         *electron_pressure_fp,
         *electron_temperature_fp,
@@ -815,23 +818,6 @@ void HybridPICModel::CalculateElectronPressure(const int lev, bool const floor_d
         floor_density
     );
     warpx.ApplyElectronPressureBoundary(lev, PatchType::fine);
-    ablastr::utils::communication::FillBoundary(
-        *electron_pressure_fp,
-        WarpX::do_single_precision_comms,
-        warpx.Geom(lev).periodicity(),
-        true);
-
-    // The resistive-drag operator gathers T_e at particle positions (for the
-    // per-species resistivity parser), so its ghosts must be exchanged too.
-    // On the energy-equation path this happens where T_e is evolved; here on
-    // the closure path it is only needed (and paid) when the drag is active.
-    if (m_need_fluid_velocities) {
-        amrex::MultiFab & Te = *warpx.m_fields.get(
-            FieldType::hybrid_electron_temperature_fp, lev);
-        ablastr::utils::communication::FillBoundary(
-            Te, WarpX::do_single_precision_comms,
-            warpx.Geom(lev).periodicity(), true);
-    }
 }
 
 void HybridPICModel::CalculateElectronFluidVelocity () const
@@ -2384,10 +2370,15 @@ void HybridPICModel::BfieldEvolve (
             dt_sub *= std::max(0.1_rt, step_change_factor);
         }
 
-        if (++n_attempts > m_max_substep_attempts) { break; }
+        // The attempt limit only applies to the adaptive (RKF45) integrator;
+        // fixed-step RK4 takes exactly m_substeps/2 steps.
+        ++n_attempts;
+        if (use_rkf45 && n_attempts > m_max_substep_attempts) { break; }
     }
 
-    // Adjust the number of substeps for the next RKF45/RK4 half-step.
+    // After an RKF45 half-step, adjust the number of substeps used for the
+    // next half-step (RKF45 initial guess, or RK4 on steps without RKF45).
+    // A fixed-step RK4 half-step leaves it unchanged.
     // Jump up immediately when this half needed more attempts; otherwise
     // slowly relax toward target = 2*n_attempts.
     // Blend on the half-step counts M = m_substeps/2 and N = n_attempts via
@@ -2396,7 +2387,7 @@ void HybridPICModel::BfieldEvolve (
     // N < M (e.g. m=40, n_attempts=10 → 38 → … → 20). Floating-point
     // 0.95*M+0.05*N can undershoot M slightly so floor would leak even at
     // equilibrium.
-    {
+    if (use_rkf45) {
         const int target = 2 * n_attempts;
         if (m_substeps < target) {
             m_substeps = target;
@@ -2423,7 +2414,7 @@ void HybridPICModel::BfieldEvolve (
             << ", m_substeps = " << m_substeps << ")\n";
     }
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        n_attempts <= m_max_substep_attempts,
+        !use_rkf45 || n_attempts <= m_max_substep_attempts,
         "BfieldEvolve: exceeded max substep attempts;"
         "consider relaxing hybrid_pic_model.substep_rtol/substep_atol."
     );
@@ -2975,14 +2966,28 @@ void HybridPICModel::FieldPush (
 
     // Calculate J = curl x B / mu0 - J_ext
     CalculatePlasmaCurrent(Bfield, eb_update_E);
+
     // Calculate the E-field from Ohm's law
     HybridPICSolveE(Efield, Jfield, Bfield, rhofield, eb_update_E, true);
-    // Call FillBoundary if a collocated grid is used
+    // Call FillBoundary if a collocated grid is used followed by the boundary
+    // application (for the same reason as with the B-field below)
     if (Bz_IndexType[0] == Ez_IndexType[0]) {
         warpx.FillBoundaryE(ng, nodal_sync);
+        for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
+            warpx.ApplyEfieldBoundary(lev, PatchType::fine, t_old + warpx.getdt(0));
+        }
     }
 
     // Push forward the B-field using Faraday's law
     warpx.EvolveB(dt, subcycling_half, t_old);
     warpx.FillBoundaryB(ng, nodal_sync);
+    // EvolveB applied the field boundary conditions before the exchange, so
+    // guard cells outside the domain that mirror guard cells of a neighboring
+    // box (e.g., where a PEC wall meets a box boundary) still hold values from
+    // before the exchange. Apply the boundary conditions again to update them.
+    // This is safe because the boundary conditions allowed with the hybrid
+    // solver give the same result when applied twice.
+    for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
+        warpx.ApplyBfieldBoundary(lev, PatchType::fine, subcycling_half, t_old + dt);
+    }
 }

@@ -548,7 +548,7 @@ WarpX::WarpX ()
     }
 
 
-    m_accelerator_lattice.resize(nlevs_max);
+    m_accelerator_lattice = std::make_unique<AcceleratorLattice>();
 
 }
 
@@ -2345,6 +2345,10 @@ void
 WarpX::MakeNewLevelFromScratch (int lev, Real time, const BoxArray& new_grids,
                                 const DistributionMapping& new_dmap)
 {
+    // AMReX can call this again for a level whose grids changed while it
+    // iterates on the initial grids, so remove any existing data first.
+    ClearLevel(lev);
+
     AllocLevelData(lev, new_grids, new_dmap);
     InitLevelData(lev, time);
 }
@@ -2379,6 +2383,16 @@ WarpX::ClearLevel (int lev)
 
     costs[lev].reset();
     load_balance_efficiency[lev] = -1;
+}
+
+amrex::Vector<int>
+WarpX::EBFactoryGuardCells () const
+{
+    int const ng_solver = guard_cells.ng_FieldSolver.max();
+    // The reduced-shape mask (MarkReducedShapeCells) reads the EB cell flags up to
+    // particle_shape/2 cells beyond each valid cell. Only the flags need that width.
+    int const ng_flags = std::max(ng_solver, WarpX::nox/2);
+    return {ng_flags, ng_solver, ng_solver};
 }
 
 void
@@ -2426,10 +2440,9 @@ WarpX::AllocLevelData (int lev, const BoxArray& ba, const DistributionMapping& d
 #ifdef AMREX_USE_EB
     bool const eb_enabled = EB::enabled();
     if (eb_enabled) {
-        int const max_guard = guard_cells.ng_FieldSolver.max();
         auto const* eb_index_space = GetEBIndexSpace(lev);
         m_field_factory[lev] = amrex::makeEBFabFactory(eb_index_space, Geom(lev), ba, dm,
-                                                       {max_guard, max_guard, max_guard},
+                                                       EBFactoryGuardCells(),
                                                        amrex::EBSupport::full);
     } else
 #endif
@@ -2457,8 +2470,7 @@ WarpX::AllocLevelData (int lev, const BoxArray& ba, const DistributionMapping& d
     AllocLevelMFs(lev, ba, dm, guard_cells.ng_alloc_EB, guard_cells.ng_alloc_J,
                   guard_cells.ng_alloc_Rho, guard_cells.ng_alloc_F, guard_cells.ng_alloc_G, aux_is_nodal);
 
-    m_accelerator_lattice[lev] = std::make_unique<AcceleratorLattice>();
-    m_accelerator_lattice[lev]->InitElementFinder(lev, gamma_boost, gett_new(), ba, dm);
+    m_accelerator_lattice->InitElementFinder(lev, gamma_boost, gett_new(), ba, dm);
 
 }
 

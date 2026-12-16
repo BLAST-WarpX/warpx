@@ -9,11 +9,15 @@
 
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
+#include "LatticeElements/LatticeElementTable.H"
+#include "LatticeElements/Sol.H"
 #include "Particles/Pusher/GetAndSetPosition.H"
 #include "Particles/WarpXParticleContainer_fwd.H"
 
 #include <AMReX_REAL.H>
 #include <AMReX_GpuContainers.H>
+
+#include <type_traits>
 
 class AcceleratorLattice;
 struct LatticeElementFinderDevice;
@@ -33,7 +37,7 @@ struct LatticeElementFinder
      * @param[in] gamma_boost the Lorentz factor of the boosted frame
      * @param[in] time the current time on all refinement levels
      * @param[in] a_mfi specifies the grid where the finder is defined
-     * @param[in] accelerator_lattice a reference to the accelerator lattice at the refinement level
+     * @param[in] accelerator_lattice a reference to the accelerator lattice, which is shared by all levels of refinement
      */
     void InitElementFinder (int lev, amrex::Real gamma_boost,
                             const amrex::Vector<amrex::Real>& time,
@@ -43,7 +47,7 @@ struct LatticeElementFinder
     /**
      * \brief Allocate the index lookup tables for each element type
      *
-     * @param[in] accelerator_lattice a reference to the accelerator lattice at the refinement level
+     * @param[in] accelerator_lattice a reference to the accelerator lattice, which is shared by all levels of refinement
      */
     void AllocateIndices (AcceleratorLattice const& accelerator_lattice);
 
@@ -52,7 +56,7 @@ struct LatticeElementFinder
      *
      * @param[in] lev the refinement level
      * @param[in] a_mfi specifies the grid where the finder is defined
-     * @param[in] accelerator_lattice a reference to the accelerator lattice at the refinement level
+     * @param[in] accelerator_lattice a reference to the accelerator lattice, which is shared by all levels of refinement
      * @param[in] time the current time on all refinement levels
      */
     void UpdateIndices (int lev, amrex::MFIter const& a_mfi,
@@ -76,27 +80,28 @@ struct LatticeElementFinder
      *
      * @param[in] a_pti specifies the grid where the finder is defined
      * @param[in] a_offset particle index offset needed to access particle info
-     * @param[in] accelerator_lattice a reference to the accelerator lattice at the refinement level
-     * @param[in] dts vector containing the timestep sizes at all refinement levels
+     * @param[in] accelerator_lattice a reference to the accelerator lattice, which is shared by all levels of refinement
+     * @param[in] time the time of the particle positions
+     * @param[in] push_t_start, push_t_end the start and end times of the momentum push, relative to time
      */
     [[nodiscard]] LatticeElementFinderDevice GetFinderDeviceInstance (
         WarpXParIter const& a_pti, int a_offset, AcceleratorLattice const& accelerator_lattice,
-        const amrex::Vector<amrex::Real>&  dts) const;
+        amrex::Real time, amrex::Real push_t_start, amrex::Real push_t_end) const;
 
     /* The index lookup tables for each lattice element type */
     amrex::Gpu::DeviceVector<int> d_quad_indices;
     amrex::Gpu::DeviceVector<int> d_plasmalens_indices;
+    amrex::Gpu::DeviceVector<int> d_sol_indices;
 
     /**
      * \brief Fill in the index lookup tables
      * This loops over the grid (in z) and finds the lattice element closest to each grid point
      *
-     * @param[in] zs list of the starts of the lattice elements
-     * @param[in] ze list of the ends of the lattice elements
+     * @param[in] elements the lattice elements of one type, on the device
      * @param[in] indices the index lookup table to be filled in
      */
-    void setup_lattice_indices (amrex::Gpu::DeviceVector<amrex::ParticleReal> const & zs,
-                                amrex::Gpu::DeviceVector<amrex::ParticleReal> const & ze,
+    template <typename T_Element>
+    void setup_lattice_indices (LatticeElementTableView<T_Element> const & elements,
                                 amrex::Gpu::DeviceVector<int> & indices) const;
 };
 
@@ -112,15 +117,16 @@ struct LatticeElementFinderDevice
      *
      * @param[in] a_pti specifies the grid where the finder is defined
      * @param[in] a_offset particle index offset needed to access particle info
-     * @param[in] accelerator_lattice a reference to the accelerator lattice at the refinement level
+     * @param[in] accelerator_lattice a reference to the accelerator lattice, which is shared by all levels of refinement
      * @param[in] h_finder The host level instance of the element finder that this is associated with
-     * @param[in] dts vector containing the timestep sizes at all refinement levels
+     * @param[in] time the time of the particle positions
+     * @param[in] push_t_start, push_t_end the start and end times of the momentum push, relative to time
      */
     void
     InitLatticeElementFinderDevice (WarpXParIter const& a_pti, int a_offset,
                                     AcceleratorLattice const& accelerator_lattice,
                                     LatticeElementFinder const & h_finder,
-                                    const amrex::Vector<amrex::Real>& dts);
+                                    amrex::Real time, amrex::Real push_t_start, amrex::Real push_t_end);
 
     /* Whether the class has been initialized */
     bool m_initialized = false;
@@ -129,7 +135,10 @@ struct LatticeElementFinderDevice
     int m_nz;
     amrex::Real m_zmin;
     amrex::Real m_dz;
-    amrex::Real m_dt;
+
+    /* Start and end times of the momentum push, relative to m_time */
+    amrex::Real m_push_t_start;
+    amrex::Real m_push_t_end;
 
     /* Parameters needed for the Lorentz transforms into and out of the boosted frame */
     amrex::ParticleReal m_gamma_boost;
@@ -141,13 +150,16 @@ struct LatticeElementFinderDevice
     const amrex::ParticleReal* AMREX_RESTRICT m_uy = nullptr;
     const amrex::ParticleReal* AMREX_RESTRICT m_uz = nullptr;
 
-    /* Device level instances for each lattice element type */
-    HardEdgedQuadrupoleDevice d_quad;
-    HardEdgedPlasmaLensDevice d_plasmalens;
+    /* Views of the elements of each lattice element type on the device,
+     * valid until the elements are next changed on the host */
+    LatticeElementTableView<HardEdgedQuadrupole> d_quad;
+    LatticeElementTableView<HardEdgedPlasmaLens> d_plasmalens;
+    LatticeElementTableView<Sol> d_sol;
 
     /* Device level index lookup tables for each element type */
     int const* d_quad_indices_arr = nullptr;
     int const* d_plasmalens_indices_arr = nullptr;
+    int const* d_sol_indices_arr = nullptr;
 
     /**
      * \brief Gather the field for the particle from the lattice elements
@@ -182,12 +194,14 @@ struct LatticeElementFinderDevice
         amrex::ParticleReal const gamma = std::sqrt(1._prt + (m_ux[i]*m_ux[i] + m_uy[i]*m_uy[i] + m_uz[i]*m_uz[i])*inv_c2);
         amrex::ParticleReal const vzp = m_uz[i]/gamma;
 
-        amrex::ParticleReal zpvdt = z + vzp*m_dt;
+        // The residence corrections need the positions at the start and end of the momentum push
+        amrex::ParticleReal z_start = z + vzp*m_push_t_start;
+        amrex::ParticleReal z_end = z + vzp*m_push_t_end;
 
-        // The position passed to the get_field methods needs to be in the lab frame.
+        // The positions passed to the get_field methods need to be in the lab frame.
         if (m_gamma_boost > 1._prt) {
-            z = m_gamma_boost*z + m_uz_boost*m_time;
-            zpvdt = m_gamma_boost*zpvdt + m_uz_boost*(m_time + m_dt);
+            z_start = m_gamma_boost*z_start + m_uz_boost*(m_time + m_push_t_start);
+            z_end = m_gamma_boost*z_end + m_uz_boost*(m_time + m_push_t_end);
         }
 
         amrex::ParticleReal Ex_sum = 0._prt;
@@ -195,13 +209,13 @@ struct LatticeElementFinderDevice
         const amrex::ParticleReal Ez_sum = 0._prt;
         amrex::ParticleReal Bx_sum = 0._prt;
         amrex::ParticleReal By_sum = 0._prt;
-        const amrex::ParticleReal Bz_sum = 0._prt;
+        amrex::ParticleReal Bz_sum = 0._prt;
 
-        if (d_quad.nelements > 0) {
+        if (d_quad.size() > 0) {
             if (d_quad_indices_arr[iz] > -1) {
                 const auto ielement = d_quad_indices_arr[iz];
                 amrex::ParticleReal Ex, Ey, Bx, By;
-                d_quad.get_field(ielement, x, y, z, zpvdt, Ex, Ey, Bx, By);
+                d_quad[ielement].get_field(x, y, z_start, z_end, Ex, Ey, Bx, By);
                 Ex_sum += Ex;
                 Ey_sum += Ey;
                 Bx_sum += Bx;
@@ -209,15 +223,26 @@ struct LatticeElementFinderDevice
             }
         }
 
-        if (d_plasmalens.nelements > 0) {
+        if (d_plasmalens.size() > 0) {
             if (d_plasmalens_indices_arr[iz] > -1) {
                 const auto ielement = d_plasmalens_indices_arr[iz];
                 amrex::ParticleReal Ex, Ey, Bx, By;
-                d_plasmalens.get_field(ielement, x, y, z, zpvdt, Ex, Ey, Bx, By);
+                d_plasmalens[ielement].get_field(x, y, z_start, z_end, Ex, Ey, Bx, By);
                 Ex_sum += Ex;
                 Ey_sum += Ey;
                 Bx_sum += Bx;
                 By_sum += By;
+            }
+        }
+
+        if (d_sol.size() > 0) {
+            if (d_sol_indices_arr[iz] > -1) {
+                const auto ielement = d_sol_indices_arr[iz];
+                amrex::ParticleReal Bx, By, Bz;
+                d_sol[ielement].get_field(x, y, z, Bx, By, Bz);
+                Bx_sum += Bx;
+                By_sum += By;
+                Bz_sum += Bz;
             }
         }
 
@@ -244,5 +269,8 @@ struct LatticeElementFinderDevice
     }
 
 };
+
+static_assert(std::is_trivially_copyable_v<LatticeElementFinderDevice>,
+              "The element finder is copied into kernels and must be trivially copyable");
 
 #endif // WARPX_ACCELERATORLATTICE_LATTICEELEMENTS_LATTICEELEMENTFINDER_H_

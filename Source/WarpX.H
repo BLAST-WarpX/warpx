@@ -992,6 +992,12 @@ public:
      */
     void InitializeEBGridData(int lev);
 
+    /**
+     * \brief Guard cells of the EB factory data: cell flags, volume fractions and
+     * cut-cell geometry (the widths passed to amrex::makeEBFabFactory)
+     */
+    [[nodiscard]] amrex::Vector<int> EBFactoryGuardCells () const;
+
     /** \brief adds particle and cell contributions in cells to compute heuristic
      * cost in each box on each level, and records in `costs`
      * @param[in] costs vector of (`unique_ptr` to) vectors; expected to be initialized
@@ -1062,8 +1068,8 @@ public:
     //! Tagging cells for refinement
     void ErrorEst (int lev, amrex::TagBoxArray& tags, amrex::Real time, int /*ngrow*/) final;
 
-    // Return the accelerator lattice instance defined at the given refinement level
-    const AcceleratorLattice& get_accelerator_lattice (int lev) {return *(m_accelerator_lattice[lev]);}
+    // Return the accelerator lattice, which is shared by all levels of refinement
+    const AcceleratorLattice& get_accelerator_lattice () {return *m_accelerator_lattice;}
 
     // for cuda
     void BuildBufferMasksInBox ( amrex::Box tbx, amrex::IArrayBox &buffer_mask,
@@ -1602,7 +1608,7 @@ private:
     std::unique_ptr<ParticleBoundaryBuffer> m_particle_boundary_buffer;
 
     // Accelerator lattice elements
-    amrex::Vector< std::unique_ptr<AcceleratorLattice> > m_accelerator_lattice;
+    std::unique_ptr<AcceleratorLattice> m_accelerator_lattice;
 
     //
     // Embedded Boundary

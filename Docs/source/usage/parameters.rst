@@ -340,6 +340,14 @@ Overall simulation parameters
           When ``true``, the plasma current density is computed using the mass matrices during the linear stage of PS-JFNK, replacing direct particle calculations. This can enable large speed ups for simulations with many particles.
           In 3D, this option is currently only implemented for ``algo.current_deposition = direct``.
 
+          - ``implicit_evolve.update_mass_matrices_newton_interval`` (``integer``, default: 1).
+            With ``implicit_evolve.use_mass_matrices_jacobian = true``, controls how often the Jacobian mass matrices are refreshed within each nonlinear solve.
+            Must be non-negative. A value of 1 refreshes them every Newton iteration;
+            a value of N > 1 refreshes them at iterations 0, N, 2N, and so on;
+            0 refreshes them only at iteration 0.
+            When ``implicit_evolve.use_mass_matrices_pc = true``, a preconditioner update also refreshes the shared mass matrices, even if this interval would skip the Jacobian refresh.
+            Applies to both the native Newton solver and PETSc SNES.
+
           - ``implicit_evolve.skip_particle_picard_init`` (``bool``, default: false).
             When ``true`` and ``implicit_evolve.use_mass_matrices_jacobian = true``, the full Picard update of the particles is skipped on the initial Newton step, and only a single iteration is performed.
             This can enhance the overall efficiency of the Newton solver.
@@ -469,6 +477,10 @@ Overall simulation parameters
           **not** disable the electromagnetic solver, since the magnetic field is still evolved.
         - The electromagnetic solver must be the Yee solver, i.e. :pp:param:`algo.maxwell_solver` = ``yee``
           (the default). No other Maxwell solver is compatible with the Darwin scheme.
+        - External particle fields read from file (``particles.E/B_ext_particle_init_style = read_from_file``)
+          and momentum-conserving field gathering (:pp:param:`algo.field_gathering` ``= momentum-conserving``)
+          are not yet supported, and the code aborts if either is used
+          (see `issue #7543 <https://github.com/BLAST-WarpX/warpx/issues/7543>`__).
         - Mesh refinement is not supported, i.e. ``amr.max_level`` must be 0.
 
       - **Particle shapes:**
@@ -1845,7 +1857,8 @@ Particle initialization
 
       * ``<species_name>.flux_direction`` (``int``) only used when injecting from a plane, ``-1`` or ``+1``, direction of flux relative to the plane
 
-      * ``<species_name>.num_particles_per_cell`` (``float``)
+      * ``<species_name>.num_particles_per_cell`` (``float``) average number of macroparticles emitted per cell of the emitting surface *and per time step*.
+        It can therefore be a non-integer (e.g. smaller than 1): in each cell and at each time step, the number of emitted macroparticles is randomly rounded down or up, so as to obtain the correct average.
 
       * ``<species_name>.flux_tmin`` (``float``) optional time at which the flux will be turned on. Ignored when negative.
 
@@ -2183,13 +2196,13 @@ Particle initialization
           and
           `RSPHERE <https://github.com/BLAST-WarpX/warpx/blob/development/Examples/Tests/initial_distribution/inputs_test_rsphere_initial_distribution_prepare.py>`__.
 
-      Sampling uses the Sobol and flipping methods described in :cite:t:`param-ZenitaniPOP2015`.
-      For :math:`\theta \lesssim 0.1`, the Sobol method becomes inefficient (its acceptance
-      efficiency tends to zero as :math:`\theta \rightarrow 0`) and, at the same time, the Maxwell-Juttner
-      distribution becomes almost indistinguishable from a non-relativistic Maxwellian.
-      Thus, for :math:`\theta < 0.1`, the code instead samples an isotropic Maxwellian with thermal spread
-      :math:`\sqrt{\theta}` per component in the drift frame, then applies the same flipping
-      method and Lorentz transform as for the Sobol-sampled momenta.
+      WarpX samples the isotropic Maxwell-Juttner distribution in the drift frame.
+      For :math:`\theta \geq 0.5`, it uses the Sobol method described in :cite:t:`param-ZenitaniPOP2015`.
+      The Sobol acceptance rate tends to zero as :math:`\theta \to 0`.
+      For :math:`\theta < 0.5`, WarpX therefore uses a Gaussian proposal with rejection sampling
+      to draw the normalized kinetic energy :math:`\gamma - 1` and retains the isotropic direction of the proposal.
+      For a nonzero bulk drift, both branches apply Zenitani's flipping method followed by a Lorentz
+      transformation to the simulation frame.
 
     * ``parse_momentum_function``: the momentum :math:`u = (u_{x},u_{y},u_{z})=(\gamma v_{x}/c,\gamma v_{y}/c,\gamma v_{z}/c)` is given by a function in the input
       file. It requires additional arguments ``<species_name>.momentum_function_ux(x,y,z)``,
@@ -3173,6 +3186,36 @@ The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries
             * ``<element_name>.dBdx`` (``float``, in Tesla/meter) optional (default: 0.) the magnetic field gradient
               The field applied to the particles will be ``Bx = dBdx*y`` and ``By = -dBdx*x``.
 
+        * ``sol`` for a solenoid with fringe fields.
+          The magnetic field :math:`B_0(z)` on the axis is the one of a cylindrical current sheet (length :math:`l`, radius :math:`R`) in the center of the element.
+          The field off the axis is its expansion in the radius :math:`r`.
+          This is the model of ``addnewsolenoid`` by D. P. Grote in Warp
+          (:cite:t:`param-Friedman2014`, `source code <https://bitbucket.org/berkeleylab/warp/src/19c22cfe887dcbbf1c6ade459109e04b13baeb06/scripts/lattice/solenoid.py>`__):
+
+          .. math::
+
+             B_0(z) &= \frac{\mathrm{bscale}}{2} \sqrt{1 + \frac{4R^2}{l^2}} \left[ \frac{z + l/2}{\sqrt{(z + l/2)^2 + R^2}} - \frac{z - l/2}{\sqrt{(z - l/2)^2 + R^2}} \right] \\
+             B_z &= B_0 - \frac{r^2}{4} \frac{d^2B_0}{dz^2} + \frac{r^4}{64} \frac{d^4B_0}{dz^4} - \dots \\
+             B_r &= -\frac{r}{2} \frac{dB_0}{dz} + \frac{r^3}{16} \frac{d^3B_0}{dz^3} - \dots
+
+          where :math:`z` is relative to the center of the element.
+          The field is zero outside of the element and for :math:`r \geq R`.
+          This element is not supported in 2D (XZ).
+          This requires these additional parameters:
+
+            * ``<element_name>.ds`` (``float``, in meters) the segment length, including the fringe fields.
+              For comparison, Warp by default includes fringe fields of 10 coil radii on each side of the coil.
+              There is a warning if the field on the axis at the ends of the element is more than 1% of ``bscale``.
+
+            * ``<element_name>.bscale`` (``float``, in Tesla) the magnetic field on the axis in the center of the solenoid
+
+            * ``<element_name>.coil_length`` (``float``, in meters) the length :math:`l` of the current sheet
+
+            * ``<element_name>.coil_radius`` (``float``, in meters) the radius :math:`R` of the current sheet
+
+            * ``<element_name>.nonlinear_terms`` (``integer``, between 0 and 3) optional (default: 1) the number of terms after the linear one in the expansion in the radius.
+              The expansion converges slowly for particles close to the coil radius, where more terms can also be less accurate.
+
         * ``line`` a sub-lattice (line) of elements to append to the lattice.
 
             * ``<element_name>.elements`` (``list of strings``) optional (default: no elements)
@@ -3354,17 +3397,7 @@ Details about the collision models can be found in the :ref:`theory section <mul
     :math:`A` is the mass number.
     If this is not provided, or if a non-positive value is provided,
     a Coulomb logarithm will be computed automatically according to the algorithm in
-    :cite:t:`param-PerezPOP2012`.
-
-.. pp:param:: <collision_name>.use_global_debye_length
-    :type: ``bool``
-    :optional:
-
-    Only for ``pairwisecoulomb``. When set, the Debye length used in the Coulomb log
-    is calculated including all species in the simulation. The lengths are combined
-    using the square root of one over the sum of one over the squares of the Debye lengths
-    of each species. By default, this is turned off. Note that if :pp:param:`<collision_name>.CoulombLog`
-    is specified, this Debye length is not used.
+    :cite:t:`param-PerezPOP2012`, including all species.
 
 .. pp:param:: <collision_name>.event_multiplier
     :type: ``float``
@@ -4397,6 +4430,8 @@ Maxwell solver: kinetic-fluid hybrid
 
     If :pp:param:`hybrid_pic_model.use_rkf45` is active, this sets the maximum number of substep attempts
     (accepted and rejected combined) per half-step before the simulation aborts.
+    It also caps the substep count learned by the adaptive solver.
+    It does not apply to fixed-step RK4 half-steps.
 
 .. pp:param:: hybrid_pic_model.holmstrom_vacuum_region
     :type: ``bool``
@@ -4496,7 +4531,7 @@ Grid types (collocated, staggered, hybrid)
 
     Default: :pp:param:`interpolation.galerkin_scheme = 0` with collocated grids, or momentum-conserving field gathering, or when :pp:param:`algo.current_deposition = direct` ; :pp:param:`interpolation.galerkin_scheme = 1` otherwise.
 
-    With ``algo.evolve_scheme = semi_implicit_darwin``, the particle pushes of the Darwin solver do not use this parameter: the electrostatic field is always gathered with the Galerkin scheme (unless momentum-conserving field gathering is used), while the magnetic field and the inductive electric field are always gathered without it, consistent with the mass matrices.
+    With ``algo.evolve_scheme = semi_implicit_darwin``, the particle pushes of the Darwin solver do not use this parameter: the electrostatic field is always gathered with the Galerkin scheme, while the magnetic field and the inductive electric field are always gathered without it, consistent with the mass matrices.
 
     .. warning::
 
@@ -4709,7 +4744,7 @@ Additional parameters
     on AMD GPUs such as the MI250X and MI300A for greater than ~4 particles per cell,
     but not neccesarily on NVIDIA hardware such as the A100. This feature is only available
     for CUDA and HIP, and is only recommended for 3D or 2D. It supports the ``direct``,
-    ``esirkepov`` and ``villasenor`` values of :pp:param:`algo.current_deposition` with the
+    ``esirkepov``, ``villasenor`` and ``vay`` values of :pp:param:`algo.current_deposition` with the
     explicit particle push, and cannot be used with more than one azimuthal mode in RZ.
 
 .. pp:param:: warpx.shared_tilesize
