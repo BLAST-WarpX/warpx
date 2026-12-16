@@ -36,11 +36,13 @@ class CylindricalNormalModes(object):
     B_perturb_strength = 0.01  # mode amplitude, as a fraction of B0
 
     # Plasma species parameters
-    # A reduced mass ratio keeps w_ce*dt moderate (10 with DT below). At
-    # w_ce*dt = 20 the Hall response of the electrons is off, which lowers
-    # the mode frequency by about 12% at omega = 0.74 w_ci. Electron inertia
-    # corrections to the dispersion scale as m_e/M.
-    m_ion = 100.0  # Ion mass (electron masses)
+    # A reduced mass ratio keeps w_ce*dt small (2.5 with DT below). The
+    # electrostatic field is computed explicitly (effective potential), so it
+    # lags the implicit inductive field. This lowers the mode frequency and
+    # excites a numerical oscillation near 1 rad/step, both of which grow
+    # with w_ce*dt. Electron inertia corrections to the dispersion scale as
+    # m_e/M.
+    m_ion = 25.0  # Ion mass (electron masses)
     n_plasma = 2.6e20  # m^-3
 
     # mode numbers (radial m, axial n) and run length
@@ -49,8 +51,11 @@ class CylindricalNormalModes(object):
     periods = 2.0  # mode periods
 
     # Grid size in cells (the cell size is DZ, so this sets the box size)
-    Nx = Ny = 16
-    Nz = 32
+    # The staircase EB sets the inductive E to zero on every edge that
+    # touches a cut cell, which moves the wall inward by about half a cell
+    # and raises the mode frequency (about +3% with 24 cells, +8% with 16).
+    Nx = Ny = 24
+    Nz = 24
 
     # Numerical parameters
     NPPC = [2, 2, 2]  # Number of particles per cell, along each axis

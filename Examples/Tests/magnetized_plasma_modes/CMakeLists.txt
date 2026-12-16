@@ -48,7 +48,7 @@ if(WarpX_EB)
         2  # nprocs
         "inputs_test_3d_darwin_solver_cylinder_normal_modes_picmi.py"  # inputs
         "analysis_cylinder_normal_modes.py"  # analysis
-        "analysis_default_regression.py --path diags/diag1000170"  # checksum
+        "analysis_default_regression.py --path diags/diag1000249"  # checksum
         OFF  # dependency
     )
     label_warpx_test(test_3d_darwin_solver_cylinder_normal_modes_picmi slow)
