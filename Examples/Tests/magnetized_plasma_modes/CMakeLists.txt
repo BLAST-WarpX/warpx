@@ -71,7 +71,7 @@ if(WarpX_EB)
         2  # nprocs
         "inputs_test_3d_ohm_solver_cylinder_normal_modes_picmi.py"  # inputs
         "analysis_cylinder_normal_modes.py"  # analysis
-        "analysis_default_regression.py --path diags/diag1000085"  # checksum
+        "analysis_default_regression.py --path diags/diag1000124"  # checksum
         OFF  # dependency
     )
 endif()

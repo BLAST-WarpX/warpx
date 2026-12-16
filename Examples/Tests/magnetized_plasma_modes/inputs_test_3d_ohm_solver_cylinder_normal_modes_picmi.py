@@ -41,8 +41,12 @@ class CylindricalNormalModes(object):
     periods = 2.0  # mode periods
 
     # Grid size in cells (the cell size is DZ, so this sets the box size)
-    Nx = Ny = 16
-    Nz = 32
+    # The staircase EB sets E to zero on every edge that touches a cut cell,
+    # which moves the wall inward by about half a cell and raises the mode
+    # frequency (about +3% with 24 cells, +8% with 16). Same grid as the
+    # Darwin version of the test.
+    Nx = Ny = 24
+    Nz = 24
 
     # Numerical parameters
     NPPC = 16  # Number of particles per cell
