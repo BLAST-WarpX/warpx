@@ -12,9 +12,9 @@
 # script checks the frequency and amplitude of the mode against the analytic
 # values.
 #
-# Same setup as inputs_test_3d_cylinder_normal_modes_picmi.py, but with the
-# semi-implicit Darwin solver and kinetic ions and electrons, instead of the
-# kinetic-fluid hybrid (Ohm's law) solver.
+# Same setup as inputs_test_3d_ohm_solver_cylinder_normal_modes_picmi.py, but
+# with the semi-implicit Darwin solver and kinetic ions and electrons, instead
+# of the kinetic-fluid hybrid (Ohm's law) solver.
 
 import dill
 import numpy as np
@@ -36,8 +36,10 @@ class CylindricalNormalModes(object):
     B_perturb_strength = 0.01  # mode amplitude, as a fraction of B0
 
     # Plasma species parameters
-    # a reduced mass ratio keeps w_ce*dt manageable; electron inertia
-    # corrections to the dispersion scale as m_e/M
+    # A reduced mass ratio keeps w_ce*dt moderate (10 with DT below). At
+    # w_ce*dt = 20 the Hall response of the electrons is off, which lowers
+    # the mode frequency by about 12% at omega = 0.74 w_ci. Electron inertia
+    # corrections to the dispersion scale as m_e/M.
     m_ion = 100.0  # Ion mass (electron masses)
     n_plasma = 2.6e20  # m^-3
 
@@ -47,17 +49,17 @@ class CylindricalNormalModes(object):
     periods = 2.0  # mode periods
 
     # Grid size in cells (the cell size is DZ, so this sets the box size)
-    Nx = Ny = 32
-    Nz = 64
+    Nx = Ny = 16
+    Nz = 32
 
     # Numerical parameters
     NPPC = [2, 2, 2]  # Number of particles per cell, along each axis
     DZ = 1.0  # Cell size (ion skin depths)
-    DT = 0.2  # Time step (1/w_ci)
+    DT = 0.1  # Time step (1/w_ci)
 
     # Embedded-boundary cylinder: distance between the wall and the edge of
     # the box, in cells
-    WALL_BUFFER_CELLS = 3.5
+    WALL_BUFFER_CELLS = 2.5
 
     def __init__(self):
         self.get_plasma_parameters()

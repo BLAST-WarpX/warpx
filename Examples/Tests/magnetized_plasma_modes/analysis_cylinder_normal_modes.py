@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 #
-# Analysis script for the cylindrical normal mode test
-# (inputs_test_3d_cylinder_normal_modes_picmi.py).
+# Analysis script for the cylindrical normal mode tests
+# (inputs_test_3d_ohm_solver_cylinder_normal_modes_picmi.py and
+# inputs_test_3d_darwin_solver_cylinder_normal_modes_picmi.py).
 #
 # Fits B_r(t) at the probe point, where the mode has its radial and axial
 # maximum, with  a * cos(w t + phi) * exp(-g t)  and compares w and a to the

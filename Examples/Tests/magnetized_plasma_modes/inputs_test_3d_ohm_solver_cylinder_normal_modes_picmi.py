@@ -41,8 +41,8 @@ class CylindricalNormalModes(object):
     periods = 2.0  # mode periods
 
     # Grid size in cells (the cell size is DZ, so this sets the box size)
-    Nx = Ny = 32
-    Nz = 64
+    Nx = Ny = 16
+    Nz = 32
 
     # Numerical parameters
     NPPC = 16  # Number of particles per cell
@@ -54,7 +54,7 @@ class CylindricalNormalModes(object):
 
     # Embedded-boundary cylinder: distance between the wall and the edge of
     # the box, in cells
-    WALL_BUFFER_CELLS = 3.5
+    WALL_BUFFER_CELLS = 2.5
 
     def __init__(self):
         self.get_plasma_parameters()
