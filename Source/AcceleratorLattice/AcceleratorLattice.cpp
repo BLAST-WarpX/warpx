@@ -12,6 +12,7 @@
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
 #include "LatticeElements/LatticeElementTable.H"
+#include "LatticeElements/Sol.H"
 
 #include <AMReX_ParmParse.H>
 #include <AMReX_REAL.H>
@@ -114,6 +115,9 @@ AcceleratorLattice::ReadLattice (std::string const & root_name, amrex::ParticleR
         else if (element_type == "plasmalens") {
             AddElement(m_plasmalens, element_name, pp_element, z_location);
         }
+        else if (element_type == "sol") {
+            AddElement(m_sol, element_name, pp_element, z_location);
+        }
         else if (element_type == "line") {
             ReadLattice(element_name, z_location, open_lines);
         }
@@ -157,8 +161,9 @@ AcceleratorLattice::UpdateElementFinder (int const lev, const amrex::Vector<amre
 }
 
 LatticeElementFinderDevice
-AcceleratorLattice::GetFinderDeviceInstance (WarpXParIter const& a_pti, int const a_offset, const amrex::Vector<amrex::Real>& dts) const
+AcceleratorLattice::GetFinderDeviceInstance (WarpXParIter const& a_pti, int const a_offset, amrex::Real const time,
+                                             amrex::Real const push_t_start, amrex::Real const push_t_end) const
 {
     const LatticeElementFinder & finder = (*m_element_finder[a_pti.GetLevel()])[a_pti];
-    return finder.GetFinderDeviceInstance(a_pti, a_offset, *this, dts);
+    return finder.GetFinderDeviceInstance(a_pti, a_offset, *this, time, push_t_start, push_t_end);
 }

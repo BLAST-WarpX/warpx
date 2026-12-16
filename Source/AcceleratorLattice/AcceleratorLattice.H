@@ -12,6 +12,7 @@
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
 #include "LatticeElements/LatticeElementTable.H"
+#include "LatticeElements/Sol.H"
 
 #include <AMReX_LayoutData.H>
 #include <AMReX_Vector.H>
@@ -76,15 +77,18 @@ public:
      *
      * @param[in] a_pti the grid where the finder is needed
      * @param[in] a_offset the particle offset since the finded needs information about the particles as well
-     * @param[in] dts vector containing the timestep sizes at all refinement levels
+     * @param[in] time the time of the particle positions
+     * @param[in] push_t_start, push_t_end the start and end times of the momentum push, relative to time
      */
     [[nodiscard]] LatticeElementFinderDevice
-    GetFinderDeviceInstance (WarpXParIter const& a_pti, int a_offset, const amrex::Vector<amrex::Real>& dts) const;
+    GetFinderDeviceInstance (WarpXParIter const& a_pti, int a_offset, amrex::Real time,
+                             amrex::Real push_t_start, amrex::Real push_t_end) const;
 
     /* All of the available lattice element types */
     LatticeElementTable<Drift> m_drift;
     LatticeElementTable<HardEdgedQuadrupole> m_quad;
     LatticeElementTable<HardEdgedPlasmaLens> m_plasmalens;
+    LatticeElementTable<Sol> m_sol;
 
 private:
 

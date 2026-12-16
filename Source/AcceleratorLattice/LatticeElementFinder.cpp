@@ -8,6 +8,7 @@
 #include "LatticeElementFinder.H"
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
+#include "LatticeElements/Sol.H"
 #include "Particles/WarpXParticleContainer.H"
 
 #include <AMReX_REAL.H>
@@ -55,6 +56,10 @@ LatticeElementFinder::AllocateIndices (AcceleratorLattice const& accelerator_lat
     if (!accelerator_lattice.m_plasmalens.empty()) {
         d_plasmalens_indices.resize(m_nz);
     }
+
+    if (!accelerator_lattice.m_sol.empty()) {
+        d_sol_indices.resize(m_nz);
+    }
 }
 
 void
@@ -76,15 +81,20 @@ LatticeElementFinder::UpdateIndices (int const lev, amrex::MFIter const& a_mfi,
     if (!accelerator_lattice.m_plasmalens.empty()) {
         setup_lattice_indices(accelerator_lattice.m_plasmalens.device_view(), d_plasmalens_indices);
     }
+
+    if (!accelerator_lattice.m_sol.empty()) {
+        setup_lattice_indices(accelerator_lattice.m_sol.device_view(), d_sol_indices);
+    }
 }
 
 LatticeElementFinderDevice
 LatticeElementFinder::GetFinderDeviceInstance (WarpXParIter const& a_pti, int const a_offset,
                                               AcceleratorLattice const& accelerator_lattice,
-                                              const amrex::Vector<amrex::Real>& dts) const
+                                              amrex::Real const time,
+                                              amrex::Real const push_t_start, amrex::Real const push_t_end) const
 {
     LatticeElementFinderDevice result;
-    result.InitLatticeElementFinderDevice(a_pti, a_offset, accelerator_lattice, *this, dts);
+    result.InitLatticeElementFinderDevice(a_pti, a_offset, accelerator_lattice, *this, time, push_t_start, push_t_end);
     return result;
 }
 
@@ -92,19 +102,19 @@ void
 LatticeElementFinderDevice::InitLatticeElementFinderDevice (WarpXParIter const& a_pti, int const a_offset,
                                                             AcceleratorLattice const& accelerator_lattice,
                                                             LatticeElementFinder const & h_finder,
-                                                            const amrex::Vector<amrex::Real>& dts)
+                                                            amrex::Real const time,
+                                                            amrex::Real const push_t_start, amrex::Real const push_t_end)
 {
 
     m_initialized = true;
-
-    int const lev = a_pti.GetLevel();
 
     m_get_position = GetParticlePosition<PIdx>(a_pti, a_offset);
     const auto& attribs = a_pti.GetAttribs();
     m_ux = attribs[PIdx::ux].dataPtr() + a_offset;
     m_uy = attribs[PIdx::uy].dataPtr() + a_offset;
     m_uz = attribs[PIdx::uz].dataPtr() + a_offset;
-    m_dt = dts[lev];
+    m_push_t_start = push_t_start;
+    m_push_t_end = push_t_end;
 
     m_gamma_boost = WarpX::gamma_boost;
     m_uz_boost = std::sqrt(WarpX::gamma_boost*WarpX::gamma_boost - 1._prt)*PhysConst::c;
@@ -112,7 +122,7 @@ LatticeElementFinderDevice::InitLatticeElementFinderDevice (WarpXParIter const& 
     m_nz = h_finder.m_nz;
     m_zmin = h_finder.m_zmin;
     m_dz = h_finder.m_dz;
-    m_time = h_finder.m_time;
+    m_time = time;
 
     if (!accelerator_lattice.m_quad.empty()) {
         d_quad = accelerator_lattice.m_quad.device_view();
@@ -122,6 +132,11 @@ LatticeElementFinderDevice::InitLatticeElementFinderDevice (WarpXParIter const& 
     if (!accelerator_lattice.m_plasmalens.empty()) {
         d_plasmalens = accelerator_lattice.m_plasmalens.device_view();
         d_plasmalens_indices_arr = h_finder.d_plasmalens_indices.data();
+    }
+
+    if (!accelerator_lattice.m_sol.empty()) {
+        d_sol = accelerator_lattice.m_sol.device_view();
+        d_sol_indices_arr = h_finder.d_sol_indices.data();
     }
 
 }

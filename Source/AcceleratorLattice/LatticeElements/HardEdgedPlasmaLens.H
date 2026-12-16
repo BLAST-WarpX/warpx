@@ -39,15 +39,15 @@ struct HardEdgedPlasmaLens
     /**
      * \brief Fetch the field of the element at the given location
      *
-     * @param[in] x, y, z the particle position in the lab frame
-     * @param[in] zpvdt the estimated next particle z position, z + v*dt
+     * @param[in] x, y the particle position in the lab frame
+     * @param[in] z_start, z_end the particle z position in the lab frame at the start and end of the momentum push
      * @param[out] Ex, Ey, Bx, By the fetched field in the lab frame
      */
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
     void get_field (const amrex::ParticleReal x,
                     const amrex::ParticleReal y,
-                    const amrex::ParticleReal z,
-                    const amrex::ParticleReal zpvdt,
+                    const amrex::ParticleReal z_start,
+                    const amrex::ParticleReal z_end,
                     amrex::ParticleReal& Ex,
                     amrex::ParticleReal& Ey,
                     amrex::ParticleReal& Bx,
@@ -55,7 +55,7 @@ struct HardEdgedPlasmaLens
     {
         // Calculate the residence correction, the fraction of the time step that the particle
         // spends inside the hard edged element.
-        amrex::ParticleReal const frac = hard_edged_fraction(z, zpvdt, m_zs, m_ze);
+        amrex::ParticleReal const frac = hard_edged_fraction(z_start, z_end, m_zs, m_ze);
 
         const amrex::ParticleReal dEdx = frac*m_dEdx;
         const amrex::ParticleReal dBdx = frac*m_dBdx;

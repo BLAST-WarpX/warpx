@@ -1,0 +1,22 @@
+{
+  "electron": {
+    "particle_momentum_x": 4.035745373345629e-24,
+    "particle_momentum_y": 3.7033663230069796e-24,
+    "particle_momentum_z": 8.192472568691183e-22,
+    "particle_position_x": 0.008594313564119202,
+    "particle_position_y": 0.008251476263737248,
+    "particle_position_z": 3.8155228326730724,
+    "particle_weight": 3.0
+  },
+  "lev=0": {
+    "Bx": 0.0,
+    "By": 0.0,
+    "Bz": 0.0,
+    "Ex": 0.0,
+    "Ey": 0.0,
+    "Ez": 0.0,
+    "jx": 6.424492517054931e-08,
+    "jy": 5.8953949617057665e-08,
+    "jz": 1.3041592961187093e-05
+  }
+}
