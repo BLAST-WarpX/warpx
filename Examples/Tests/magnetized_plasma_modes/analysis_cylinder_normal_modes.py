@@ -45,8 +45,15 @@ def model(t, w, g, a, p):
     return a * np.cos(w * t + p) * np.exp(-g * t)
 
 
-p, _ = curve_fit(model, t, s, p0=[sim.omega, gamma, 1.0, 0.0])
+# Fit in time units of 1/w_ci, so that all parameters are of order 1. In SI
+# units, the finite-difference step that curve_fit takes for a damping rate
+# that starts at 0 (eta = 0) is too small to change the model, so the
+# damping rate stays at 0 and biases the amplitude.
+tn = t * sim.w_ci
+p, _ = curve_fit(model, tn, s, p0=[sim.omega / sim.w_ci, gamma / sim.w_ci, 1.0, 0.0])
 w_fit, g_fit, a_fit, ph_fit = p
+w_fit *= sim.w_ci
+g_fit *= sim.w_ci
 
 n_periods = t[-1] * sim.omega / (2 * np.pi)
 w_err = w_fit / sim.omega - 1.0
@@ -62,7 +69,7 @@ else:
     print(f"amplitude change over run   = {100 * (np.exp(-g_fit * t[-1]) - 1):+.1f}%")
 print(f"starting amplitude          = {a_fit:.4f} of analytic")
 print(f"phase                       = {ph_fit:+.4f} rad")
-resid = np.sqrt(np.mean((s - model(t, *p)) ** 2))
+resid = np.sqrt(np.mean((s - model(tn, *p)) ** 2))
 print(f"fit rms residual            = {resid:.3f}")
 
 # plot B_r(t), normalized by the analytic amplitude, against the analytic
@@ -70,7 +77,7 @@ print(f"fit rms residual            = {resid:.3f}")
 periods = t * sim.omega / (2.0 * np.pi)
 fig, ax = plt.subplots(figsize=(6, 3), constrained_layout=True)
 ax.plot(periods, s, lw=1.0, label=f"WarpX, (m, n) = ({sim.m}, {sim.n})")
-ax.plot(periods, model(t, *p), ":", lw=1.0, color="tab:orange", label="fit")
+ax.plot(periods, model(tn, *p), ":", lw=1.0, color="tab:orange", label="fit")
 if gamma > 0:
     ax.plot(periods, np.exp(-gamma * t), "k--", lw=0.8, label=r"$\exp(-\gamma t)$")
 ax.set_ylim(-1.1, 1.1)
