@@ -232,18 +232,15 @@ cmake --build ${build_dir}/catalyst-pm-gpu-build --target install --parallel ${P
 rm -rf ${build_dir}/catalyst-pm-gpu-build
 
 # Viskores (formerly VTK-m, rendering for Ascent)
-#   main branch with https://github.com/Viskores/viskores/pull/480 applied,
-#   which adds the ScalarRenderer::Render(rays) that Ascent uses
+#   main branch: Ascent uses ScalarRenderer::Render(rays) from
+#   https://github.com/Viskores/viskores/pull/480, which is not in a release yet
 if [ -d $HOME/src/viskores ]
 then
   git -C $HOME/src/viskores fetch --prune --tags
 else
   git clone https://github.com/Viskores/viskores.git $HOME/src/viskores
 fi
-git -C $HOME/src/viskores fetch https://github.com/Viskores/viskores.git pull/480/head
-#   --force: discards local changes, i.e., PR #480 applied by an earlier run
-git -C $HOME/src/viskores checkout --detach --force a42fc8f0cae1c79ba8f70179623e3062cc6ab027  # main, 2026-11-26
-git -C $HOME/src/viskores cherry-pick --no-commit a970d48e0e57bb592dd75ab34935cec240584558 d185e29c145e7f335d2faf115d4d3763d5334198
+git -C $HOME/src/viskores checkout 7f84ade16d782be97add6aa3febfc2844839c975  # main, 2026-12-11
 cmake -S $HOME/src/viskores -B ${build_dir}/viskores-pm-gpu-build \
   -DCMAKE_BUILD_TYPE=Release           \
   -DBUILD_SHARED_LIBS=ON               \
@@ -259,7 +256,7 @@ cmake -S $HOME/src/viskores -B ${build_dir}/viskores-pm-gpu-build \
   -DViskores_USE_64BIT_IDS=OFF         \
   -DViskores_USE_DOUBLE_PRECISION=ON   \
   -DViskores_USE_DEFAULT_TYPES_FOR_ASCENT=OFF \
-  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/viskores-main-a42fc8f
+  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/viskores-main-7f84ade
 cmake --build ${build_dir}/viskores-pm-gpu-build --target install --parallel ${PARALLEL}
 rm -rf ${build_dir}/viskores-pm-gpu-build
 
@@ -340,7 +337,7 @@ then
 else
   git clone https://github.com/Alpine-DAV/ascent.git $HOME/src/ascent
 fi
-git -C $HOME/src/ascent checkout 766d8abc58845583f866b0dbeeb7d1f75c2d2dfd  # develop, 2026-11-23
+git -C $HOME/src/ascent checkout cc9980b410af34998379bedc6a7fa11a4fc08533  # develop, 2026-12-16
 git -C $HOME/src/ascent submodule update --init --recursive
 cmake -S $HOME/src/ascent/src -B ${build_dir}/ascent-pm-gpu-build \
   -DCMAKE_BUILD_TYPE=Release           \
@@ -364,11 +361,11 @@ cmake -S $HOME/src/ascent/src -B ${build_dir}/ascent-pm-gpu-build \
   -DCALIPER_DIR=${SW_DIR}/caliper-2.11.0 \
   -DCONDUIT_DIR=${SW_DIR}/conduit-develop-aeefa9d \
   -DCATALYST_DIR=${SW_DIR}/catalyst-2.1.0/lib/cmake/catalyst-2.1 \
-  -DVISKORES_DIR=${SW_DIR}/viskores-main-a42fc8f \
+  -DVISKORES_DIR=${SW_DIR}/viskores-main-7f84ade \
   -DCAMP_DIR=${SW_DIR}/camp-2026.07.2  \
   -DRAJA_DIR=${SW_DIR}/raja-2026.07.1  \
   -DUMPIRE_DIR=${SW_DIR}/umpire-2026.07.2 \
-  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/ascent-develop-766d8ab
+  -DCMAKE_INSTALL_PREFIX=${SW_DIR}/ascent-develop-cc9980b
 cmake --build ${build_dir}/ascent-pm-gpu-build --target install --parallel ${PARALLEL}
 rm -rf ${build_dir}/ascent-pm-gpu-build
 
