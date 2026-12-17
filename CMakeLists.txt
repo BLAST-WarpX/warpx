@@ -588,9 +588,11 @@ if(WarpX_COMPUTE STREQUAL CUDA)
     endforeach()
 
     # A static Ascent contains relocatable device code (Viskores, VTK-h, Devil Ray)
-    # that must be device linked into the executable or shared library. CMake cannot
-    # see this in an imported library, so we request the device link step. With a
-    # shared Ascent, this step has no relocatable device code to link.
+    # that must be device linked into the executable or shared library. CMake adds
+    # this step on its own only for relocatable device code it builds (RDC), not for
+    # an imported library, so we request it. With a shared Ascent, this step has no
+    # relocatable device code to link. Projects that link our static libraries into
+    # their own executables or shared libraries must set this property, too.
     if(WarpX_ASCENT)
         foreach(warpx_tgt IN LISTS _ALL_TARGETS)
             get_target_property(_warpx_tgt_type ${warpx_tgt} TYPE)
