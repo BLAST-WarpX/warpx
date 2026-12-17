@@ -1418,6 +1418,10 @@ void ComputeExternalFieldOnGridUsingParser_template (
     const amrex::IntVect y_nodal_flag = mfy->ixType().toIntVect();
     const amrex::IntVect z_nodal_flag = mfz->ixType().toIntVect();
 
+    // The loop below covers the field's grown box, which can have more ghost
+    // cells than the EB update flags (`ng_alloc_EB` vs. `ng_FieldSolver`), so
+    // each flag read is bounds-checked. Points without a flag are set from the
+    // parser, as they would be without an embedded boundary.
     for ( MFIter mfi(*mfx, TilingIfNotGPU()); mfi.isValid(); ++mfi) {
         const amrex::Box& tbx = mfi.tilebox( x_nodal_flag, mfx->nGrowVect() );
         const amrex::Box& tby = mfi.tilebox( y_nodal_flag, mfy->nGrowVect() );
@@ -1438,7 +1442,8 @@ void ComputeExternalFieldOnGridUsingParser_template (
             [=] AMREX_GPU_DEVICE (int i, int j, int k) {
 
                 // Do not set fields inside the embedded boundary
-                if (update_fx_arr && update_fx_arr(i,j,k) == 0) { return; }
+                if (update_fx_arr && update_fx_arr.contains(i,j,k)
+                    && update_fx_arr(i,j,k) == 0) { return; }
 
                 // Shift required in the x-, y-, or z- position
                 // depending on the index type of the multifab
@@ -1472,7 +1477,8 @@ void ComputeExternalFieldOnGridUsingParser_template (
             [=] AMREX_GPU_DEVICE (int i, int j, int k) {
 
                 // Do not set fields inside the embedded boundary
-                if (update_fy_arr && update_fy_arr(i,j,k) == 0) { return; }
+                if (update_fy_arr && update_fy_arr.contains(i,j,k)
+                    && update_fy_arr(i,j,k) == 0) { return; }
 
 #if defined(WARPX_DIM_1D_Z)
                 const amrex::Real x = 0._rt;
@@ -1504,7 +1510,8 @@ void ComputeExternalFieldOnGridUsingParser_template (
             [=] AMREX_GPU_DEVICE (int i, int j, int k) {
 
                 // Do not set fields inside the embedded boundary
-                if (update_fz_arr && update_fz_arr(i,j,k) == 0) { return; }
+                if (update_fz_arr && update_fz_arr.contains(i,j,k)
+                    && update_fz_arr(i,j,k) == 0) { return; }
 
 #if defined(WARPX_DIM_1D_Z)
                 const amrex::Real x = 0._rt;
