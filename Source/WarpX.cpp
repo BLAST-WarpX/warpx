@@ -2712,18 +2712,18 @@ WarpX::AllocLevelMFs (int lev, const BoxArray& ba, const DistributionMapping& dm
                 // `ComputeExternalFieldOnGridUsingParser`). This matches the
                 // initialization of the corresponding PML flags in PML.cpp.
                 AllocInitMultiFab(m_eb_update_E_fp[lev][0], amrex::convert(ba, Ex_nodal_flag), dm, ncomps,
-                                  guard_cells.ng_FieldSolver, lev, "m_eb_update_E_fp[x]", 1);
+                                  guard_cells.ng_EBUpdateFlags, lev, "m_eb_update_E_fp[x]", 1);
                 AllocInitMultiFab(m_eb_update_E_fp[lev][1], amrex::convert(ba, Ey_nodal_flag), dm, ncomps,
-                                  guard_cells.ng_FieldSolver, lev, "m_eb_update_E_fp[y]", 1);
+                                  guard_cells.ng_EBUpdateFlags, lev, "m_eb_update_E_fp[y]", 1);
                 AllocInitMultiFab(m_eb_update_E_fp[lev][2], amrex::convert(ba, Ez_nodal_flag), dm, ncomps,
-                                  guard_cells.ng_FieldSolver, lev, "m_eb_update_E_fp[z]", 1);
+                                  guard_cells.ng_EBUpdateFlags, lev, "m_eb_update_E_fp[z]", 1);
 
                 AllocInitMultiFab(m_eb_update_B_fp[lev][0], amrex::convert(ba, Bx_nodal_flag), dm, ncomps,
-                                  guard_cells.ng_FieldSolver, lev, "m_eb_update_B_fp[x]", 1);
+                                  guard_cells.ng_EBUpdateFlags, lev, "m_eb_update_B_fp[x]", 1);
                 AllocInitMultiFab(m_eb_update_B_fp[lev][1], amrex::convert(ba, By_nodal_flag), dm, ncomps,
-                                  guard_cells.ng_FieldSolver, lev, "m_eb_update_B_fp[y]", 1);
+                                  guard_cells.ng_EBUpdateFlags, lev, "m_eb_update_B_fp[y]", 1);
                 AllocInitMultiFab(m_eb_update_B_fp[lev][2], amrex::convert(ba, Bz_nodal_flag), dm, ncomps,
-                                  guard_cells.ng_FieldSolver, lev, "m_eb_update_B_fp[z]", 1);
+                                  guard_cells.ng_EBUpdateFlags, lev, "m_eb_update_B_fp[z]", 1);
             }
             if (WarpX::electromagnetic_solver_id == ElectromagneticSolverAlgo::ECT) {
 

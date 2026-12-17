@@ -23,6 +23,8 @@
 
 #include "ImplicitSolver.H"
 
+#include <array>
+
 /** @file
  *  Semi-implicit Darwin field solver: advances the vector potential A
  *  (through an auxiliary variable Z) and derives E and B from it each step.
@@ -115,7 +117,9 @@ public:
     /**
      * \brief Domain mean of the (2 mu0/dt)-scaled row sums of the diagonal
      *  mass-matrix blocks (see ComputeScaledMassMatrixCC), averaged over the
-     *  three blocks, computed in a single reduction without storing them
+     *  three blocks, computed in a single reduction without storing them.
+     *  With an embedded boundary, the mean only includes the points where E
+     *  is updated (outside the conductor).
      */
     [[nodiscard]] amrex::Real ComputeMeanScaledMassMatrix () const;
 
@@ -127,6 +131,28 @@ public:
     void FinishVelocityUpdate ();
 
     /**
+     * \brief Apply conducting-wall (PEC) boundary conditions to a Z-staggered
+     *  (i.e., B-staggered) vector field: zero the wall-normal components on
+     *  the wall plane and fill `ng` guard layers with the B-type image
+     *  symmetry (tangential components even-mirrored, normal components
+     *  odd-mirrored). With ng = 0 only the on-wall zeroing (the projection of
+     *  the constrained degrees of freedom) is performed. No-op unless a PEC
+     *  boundary is present.
+     */
+    void ApplyPECtoZ ( const ablastr::fields::VectorField& a_field,
+                       int lev, const amrex::IntVect& ng ) const;
+
+    /**
+     * \brief Apply conducting-wall (PEC) boundary conditions to a dA-staggered
+     *  (i.e., E-staggered) vector field: zero the wall-tangential components
+     *  on the wall plane and fill `ng` guard layers with the E-type image
+     *  symmetry (tangential components odd-mirrored, normal components
+     *  even-mirrored). No-op unless a PEC boundary is present.
+     */
+    void ApplyPECtodA ( const ablastr::fields::VectorField& a_field,
+                        int lev, const amrex::IntVect& ng ) const;
+
+    /**
      * \brief Add the grad-div (Coulomb-gauge penalty) term
      *  -grad(alpha div(Z)) to the operator output `a_rhs`, on its valid cells.
      *  The curl(chi curl(Z)) term annihilates curl-free Z modes, which are then
@@ -134,12 +160,66 @@ public:
      *  magnitude below the k^4 + chi k^2 of the solenoidal modes in domains
      *  large compared to the electron skin depth), and this term lifts them to
      *  k^4 + alpha k^2. With alpha spatially uniform, the term is discretely
-     *  curl-free, so it does not change dA = curl(Z). No-op if
+     *  curl-free, so it does not change dA = curl(Z). `a_Z` must have 2 guard
+     *  layers filled (with the periodic and PEC image values). No-op if
      *  implicit_evolve.graddiv_factor is zero.
+     *
+     *  The term is added on all valid points, including those masked by an
+     *  embedded boundary: the caller zeroes them afterwards (see ApplyEBtoZ).
+     *  The masked term is still exactly curl-free on the updated edges, since
+     *  the curl at an updated edge only reads updated faces (see apply() in
+     *  DarwinLinearFieldOperator), so it does not change dA there either.
      */
     void AddGradDivZTerm ( const ablastr::fields::VectorField& a_rhs,
                            const ablastr::fields::VectorField& a_Z,
                            int lev );
+
+    /**
+     * \brief At conducting (PEC) walls, fold the guard-cell values of an
+     *  E-staggered vector field deposited from the particles (the current
+     *  density, or the product of the mass matrices with dA) back into the
+     *  domain, with the image symmetry of the E-field (tangential components
+     *  odd, normal components even), and set the image guard values. No-op
+     *  unless a PEC boundary is present.
+     */
+    void FoldGuardCellsAtPEC ( const ablastr::fields::VectorField& a_field, int lev ) const;
+
+    /**
+     * \brief Subtract the mean of each component of a Z-staggered vector
+     *  field whose uniform (constant) field is an exact null vector of the
+     *  wall-projected operator: zero curl, zero bilaplacian, and untouched by
+     *  the wall projection, which only zeroes wall-normal components. With
+     *  PEC walls, the source has a component along these null vectors (the
+     *  domain sum of curl(J) and laplacian(B) telescopes to wall values),
+     *  which GMRES can never reduce. Being constant, these components have
+     *  zero curl, so removing them does not change dA = curl(Z). No-op unless
+     *  a PEC boundary is present (with periodic boundaries the source has
+     *  zero mean).
+     */
+    void ProjectOutNullConstants ( const ablastr::fields::VectorField& a_field, int lev ) const;
+
+    /**
+     * \brief Zero a Z-staggered (i.e., B-staggered) vector field on the valid
+     *  points where the B update flags of the embedded boundary are off
+     *  (staircase approximation of the conductor). These points are not
+     *  unknowns of the linear solve: dA = curl(Z) on the updated edges, the
+     *  only place where it is used, never reads them. No-op without an
+     *  embedded boundary.
+     */
+    void ApplyEBtoZ ( const ablastr::fields::VectorField& a_field, int lev ) const;
+
+    /**
+     * \brief Zero a dA-staggered (i.e., E-staggered) vector field on the
+     *  valid points and the first `ng` guard layers where the E update flags
+     *  of the embedded boundary are off: the inductive E-field vanishes on
+     *  and inside the staircase conductor, and Ampere's law is only imposed on
+     *  the updated edges. No-op without an embedded boundary.
+     */
+    void ApplyEBtodA ( const ablastr::fields::VectorField& a_field, int lev,
+                       const amrex::IntVect& ng ) const;
+
+    /** \brief Whether any field boundary is a conducting (PEC) wall */
+    [[nodiscard]] bool HasPEC () const { return m_has_pec; }
 
     // This parameter is used for the time-step fraction in the PC for implicit
     // treatment of light waves in the curl-curl MLMG solver.
@@ -152,6 +232,20 @@ private:
      * \brief Solver vectors for delta A
      */
     WarpXSolverVec m_Z, m_source;
+
+    /**
+     * \brief True if any field boundary is a conducting (PEC) wall; set in
+     *  Define(). Gates all wall boundary handling so periodic runs are untouched.
+     */
+    bool m_has_pec = false;
+
+    /**
+     * \brief Which components of Z admit a constant null vector of the
+     *  wall-projected operator: those that are not normal to any PEC wall
+     *  (see ProjectOutNullConstants). Set in Define(); all false unless a PEC
+     *  boundary is present.
+     */
+    std::array<bool, 3> m_null_constant_comp = {false, false, false};
 
     /**
      * \brief Multiplier of the grad-div penalty coefficient

@@ -111,6 +111,8 @@ public:
     amrex::IntVect ng_MovingWindow = amrex::IntVect::TheZeroVector();
     // Number of guard cells of E and B that are exchanged immediately after the main PSATD push
     amrex::IntVect ng_afterPushPSATD = amrex::IntVect::TheZeroVector();
+    // Guard cells allocated for the embedded-boundary update flags of E and B
+    amrex::IntVect ng_EBUpdateFlags = amrex::IntVect::TheZeroVector();
 
     // Number of guard cells for local deposition of J and rho
     amrex::IntVect ng_depos_J   = amrex::IntVect::TheZeroVector();

@@ -41,6 +41,19 @@ add_warpx_test(
     OFF  # dependency
 )
 
+if(WarpX_EB)
+    add_warpx_test(
+        test_3d_darwin_solver_cylinder_normal_modes_picmi  # name
+        3  # dims
+        2  # nprocs
+        "inputs_test_3d_darwin_solver_cylinder_normal_modes_picmi.py"  # inputs
+        "analysis_cylinder_normal_modes.py"  # analysis
+        "analysis_default_regression.py --path diags/diag1000249"  # checksum
+        OFF  # dependency
+    )
+    label_warpx_test(test_3d_darwin_solver_cylinder_normal_modes_picmi slow)
+endif()
+
 add_warpx_test(
     test_3d_darwin_solver_oblique_modes_picmi  # name
     3  # dims
@@ -50,6 +63,18 @@ add_warpx_test(
     "analysis_default_regression.py --path diags/field_diag000130"  # checksum
     OFF  # dependency
 )
+
+if(WarpX_EB)
+    add_warpx_test(
+        test_3d_ohm_solver_cylinder_normal_modes_picmi  # name
+        3  # dims
+        2  # nprocs
+        "inputs_test_3d_ohm_solver_cylinder_normal_modes_picmi.py"  # inputs
+        "analysis_cylinder_normal_modes.py"  # analysis
+        "analysis_default_regression.py --path diags/diag1000124"  # checksum
+        OFF  # dependency
+    )
+endif()
 
 add_warpx_test(
     test_rz_ohm_solver_em_modes_picmi  # name

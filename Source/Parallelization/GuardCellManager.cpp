@@ -401,6 +401,8 @@ guardCellManager::Init (
         ng_FieldGather.max( ng_alloc_J );
     }
 
+    ng_EBUpdateFlags = ng_FieldSolver;
+
     if (evolve_scheme == EvolveScheme::Semi_Implicit_Darwin) {
         // The semi-implicit Darwin scheme sums the guard cells of the mass
         // matrices into the valid cells before applying them to the E-field
@@ -408,6 +410,15 @@ guardCellManager::Init (
         // reaches one cell beyond the guard cells of J, and would otherwise be
         // silently clipped by ApplyMassMatrices.
         ng_alloc_EB.max( ng_alloc_J + 1 );
+
+        // The Darwin linear operator computes dA = curl(Z), masked by the EB
+        // update flags of E, over 1 + (mass matrices stencil half-width)
+        // guard cells (see DarwinLinearFieldOperator::define). The half-width
+        // is shape + 1 with direct deposition and shape + max_grid_crossings
+        // with Villasenor deposition, and the magnetostatic particle shape is
+        // at most nox.
+        const int mm_half_width = nox + std::max(1, particle_max_grid_crossings);
+        ng_EBUpdateFlags.max( amrex::IntVect(1 + mm_half_width) );
     }
 
 }
