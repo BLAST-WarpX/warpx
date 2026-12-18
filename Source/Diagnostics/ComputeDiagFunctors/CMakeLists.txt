@@ -3,7 +3,6 @@ foreach(D IN LISTS WarpX_DIMS)
     target_sources(lib_${SD}
       PRIVATE
         CellCenterFunctor.cpp
-        DielectricMaskFunctor.cpp
         DarwinEfieldFunctor.cpp
         DivBFunctor.cpp
         DivEFunctor.cpp

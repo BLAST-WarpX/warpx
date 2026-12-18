@@ -2,7 +2,6 @@
 
 #include "ComputeDiagFunctors/CellCenterFunctor.H"
 #include "ComputeDiagFunctors/DarwinEfieldFunctor.H"
-#include "ComputeDiagFunctors/DielectricMaskFunctor.H"
 #include "ComputeDiagFunctors/DivBFunctor.H"
 #include "ComputeDiagFunctors/DivEFunctor.H"
 #include "ComputeDiagFunctors/EBCoveredFunctor.H"
@@ -216,6 +215,8 @@ FullDiagnostics::ReadParameters ()
 #else
     amrex::ignore_unused(m_dump_rz_modes);
 #endif
+
+    AddRZModeNamesToDiags();
 
     if (m_format == "checkpoint"){
         WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
@@ -587,32 +588,6 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
                 // Use 1 instead of ncomp here because eb_covered is only computed/stored for mode m=0
                 AddRZModesToOutputNames(std::string("eb_covered"), 1);
             }
-        } else if ( m_varnames_fields[comp] == "dielectric_epsilon" ){
-            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-                warpx.HasDielectricMaterials(),
-                "The dielectric_epsilon diagnostic requires dielectrics.names.");
-            m_all_field_functors[lev][comp] = std::make_unique<CellCenterFunctor>(
-                warpx.m_fields.get(FieldType::dielectric_epsilon, lev), lev, m_crse_ratio, false, 1);
-            if (update_varnames) {
-                m_varnames.push_back(std::string("dielectric_epsilon"));
-            }
-        } else if ( m_varnames_fields[comp] == "dielectric_signed_distance" ){
-            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-                warpx.HasDielectricMaterials(),
-                "The dielectric_signed_distance diagnostic requires dielectrics.names.");
-            m_all_field_functors[lev][comp] = std::make_unique<CellCenterFunctor>(
-                warpx.m_fields.get(FieldType::dielectric_signed_distance, lev), lev, m_crse_ratio, false, 1);
-            if (update_varnames) {
-                m_varnames.push_back(std::string("dielectric_signed_distance"));
-            }
-        } else if ( m_varnames_fields[comp] == "dielectric_mask" ){
-            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-                warpx.HasDielectricMaterials(),
-                "The dielectric_mask diagnostic requires dielectrics.names.");
-            m_all_field_functors[lev][comp] = std::make_unique<DielectricMaskFunctor>(lev, m_crse_ratio);
-            if (update_varnames) {
-                m_varnames.push_back(std::string("dielectric_mask"));
-            }
         } else if ( m_varnames_fields[comp] == "dielectric_surface_charge" ){
             WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
                 warpx.m_fields.has(FieldType::dielectric_surface_charge, lev),
@@ -669,6 +644,36 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
 }
 
 void
+FullDiagnostics::AddRZModeNamesToDiags ()
+{
+#ifdef WARPX_DIM_RZ
+    if (!m_dump_rz_modes) { return; }
+
+    const int ncomp_multimodefab = 2 * WarpX::n_rz_azimuthal_modes - 1;
+
+    const bool divE_requested = utils::algorithms::is_in(m_varnames_fields, "divE");
+    const bool rho_requested = utils::algorithms::is_in(m_varnames_fields, "rho");
+    const std::array<std::string, 3> coord {"r", "theta", "z"};
+
+    for (int dim = 0; dim < 3; ++dim) {
+        AddRZModesToOutputNames(std::string("E") + coord[dim], ncomp_multimodefab);
+    }
+    for (int dim = 0; dim < 3; ++dim) {
+        AddRZModesToOutputNames(std::string("B") + coord[dim], ncomp_multimodefab);
+    }
+    for (int dim = 0; dim < 3; ++dim) {
+        AddRZModesToOutputNames(std::string("J") + coord[dim], ncomp_multimodefab);
+    }
+    if (divE_requested) {
+        AddRZModesToOutputNames(std::string("divE"), ncomp_multimodefab);
+    }
+    if (rho_requested) {
+        AddRZModesToOutputNames(std::string("rho"), ncomp_multimodefab);
+    }
+#endif
+}
+
+void
 FullDiagnostics::AddRZModesToDiags (int lev)
 {
 #ifdef WARPX_DIM_RZ
@@ -690,10 +695,8 @@ FullDiagnostics::AddRZModesToDiags (int lev)
 
     // Check if divE is requested
     // If so, all components will be written out
-    const bool divE_requested = std::any_of(
-        std::begin(m_varnames),
-        std::end(m_varnames),
-        [](const auto& varname) { return varname == "divE"; });
+    const bool divE_requested = std::ranges::any_of(
+        m_varnames, [](const auto& varname) { return varname == "divE"; });
 
     // If rho is requested, all components will be written out
     const bool rho_requested = utils::algorithms::is_in( m_varnames, "rho" );
@@ -720,7 +723,6 @@ FullDiagnostics::AddRZModesToDiags (int lev)
         m_all_field_functors[lev].push_back(std::make_unique<CellCenterFunctor>(
                 warpx.m_fields.get(FieldType::Efield_aux, Direction{dim}, lev), lev,
                     m_crse_ratio, false, ncomp_multimodefab));
-        AddRZModesToOutputNames(std::string("E") + coord[dim], ncomp_multimodefab);
     }
     // B
     for (int dim=0; dim<3; dim++){
@@ -728,7 +730,6 @@ FullDiagnostics::AddRZModesToDiags (int lev)
         m_all_field_functors[lev].push_back(std::make_unique<CellCenterFunctor>(
                 warpx.m_fields.get(FieldType::Bfield_aux, Direction{dim}, lev), lev,
                     m_crse_ratio, false, ncomp_multimodefab));
-        AddRZModesToOutputNames(std::string("B") + coord[dim], ncomp_multimodefab);
     }
     // j
     for (int dim=0; dim<3; dim++){
@@ -736,20 +737,17 @@ FullDiagnostics::AddRZModesToDiags (int lev)
         m_all_field_functors[lev].push_back(std::make_unique<JFunctor>(
             dim, lev, m_crse_ratio, false, deposit_current, ncomp_multimodefab));
         deposit_current = false;
-        AddRZModesToOutputNames(std::string("J") + coord[dim], ncomp_multimodefab);
     }
     // divE
     if (divE_requested) {
         m_all_field_functors[lev].push_back(std::make_unique<DivEFunctor>(
             warpx.m_fields.get_alldirs(FieldType::Efield_aux, lev),
             lev, m_crse_ratio, false, ncomp_multimodefab));
-        AddRZModesToOutputNames(std::string("divE"), ncomp_multimodefab);
     }
     // rho
     if (rho_requested) {
         m_all_field_functors[lev].push_back(std::make_unique<RhoFunctor>(
             lev, m_crse_ratio, true, -1, false, ncomp_multimodefab));
-        AddRZModesToOutputNames(std::string("rho"), ncomp_multimodefab);
     }
     // Sum the number of components in input vector m_all_field_functors
     // and check that it corresponds to the number of components in m_varnames
@@ -1062,23 +1060,6 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
             m_all_field_functors[lev][comp] = std::make_unique<DivEFunctor>(warpx.m_fields.get_alldirs(FieldType::Efield_aux, lev), lev, m_crse_ratio);
         } else if ( m_varnames[comp] == "eb_covered" ){
             m_all_field_functors[lev][comp] = std::make_unique<EBCoveredFunctor>(lev, m_crse_ratio);
-        } else if ( m_varnames[comp] == "dielectric_epsilon" ){
-            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-                warpx.HasDielectricMaterials(),
-                "The dielectric_epsilon diagnostic requires dielectrics.names.");
-            m_all_field_functors[lev][comp] = std::make_unique<CellCenterFunctor>(
-                warpx.m_fields.get(FieldType::dielectric_epsilon, lev), lev, m_crse_ratio);
-        } else if ( m_varnames[comp] == "dielectric_signed_distance" ){
-            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-                warpx.HasDielectricMaterials(),
-                "The dielectric_signed_distance diagnostic requires dielectrics.names.");
-            m_all_field_functors[lev][comp] = std::make_unique<CellCenterFunctor>(
-                warpx.m_fields.get(FieldType::dielectric_signed_distance, lev), lev, m_crse_ratio);
-        } else if ( m_varnames[comp] == "dielectric_mask" ){
-            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-                warpx.HasDielectricMaterials(),
-                "The dielectric_mask diagnostic requires dielectrics.names.");
-            m_all_field_functors[lev][comp] = std::make_unique<DielectricMaskFunctor>(lev, m_crse_ratio);
         } else if ( m_varnames[comp] == "dielectric_surface_charge" ){
             WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
                 warpx.m_fields.has(FieldType::dielectric_surface_charge, lev),

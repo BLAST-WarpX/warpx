@@ -11,10 +11,34 @@
 #include "LatticeElements/Drift.H"
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
+#include "LatticeElements/LatticeElementTable.H"
+#include "LatticeElements/Sol.H"
 
+#include <AMReX_ParmParse.H>
 #include <AMReX_REAL.H>
 
 #include <algorithm>
+#include <string>
+#include <vector>
+
+namespace
+{
+    /** \brief Read in an element of the given type and add it at the end of its table
+     *
+     * @param[inout] table the elements of this type
+     * @param[in] element_name the name of the element in the inputs
+     * @param[in] pp_element The ParmParse instance to read in the data
+     * @param[inout] z_location The current z location in the lattice, moved to the end of the element
+     */
+    template <typename T_Element>
+    void AddElement (LatticeElementTable<T_Element> & table, std::string const & element_name,
+                     amrex::ParmParse const & pp_element, amrex::ParticleReal & z_location)
+    {
+        T_Element element;
+        element.ReadInputs(pp_element, z_location);
+        table.push_back(element_name, element);
+    }
+}
 
 
 AcceleratorLattice::AcceleratorLattice ()
@@ -28,8 +52,12 @@ AcceleratorLattice::AcceleratorLattice ()
     amrex::ParticleReal z_location = 0._prt;
     ReadLattice("lattice", z_location);
 
-    h_quad.WriteToDevice();
-    h_plasmalens.WriteToDevice();
+#else
+
+    // The lattice elements are laid out along z, which these geometries do not have
+    amrex::ParmParse const pp_lattice("lattice");
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!pp_lattice.contains("elements"),
+        "The accelerator lattice (lattice.elements) is not supported in the RCYLINDER and RSPHERE geometries.");
 
 #endif
 
@@ -38,6 +66,23 @@ AcceleratorLattice::AcceleratorLattice ()
 void
 AcceleratorLattice::ReadLattice (std::string const & root_name, amrex::ParticleReal & z_location)
 {
+    std::vector<std::string> open_lines;
+    ReadLattice(root_name, z_location, open_lines);
+}
+
+void
+AcceleratorLattice::ReadLattice (std::string const & root_name, amrex::ParticleReal & z_location,
+                                 std::vector<std::string> & open_lines)
+{
+    // A line that contains itself, directly or through other lines, would be read forever.
+    // Using the same line several times one after the other is fine.
+    if (std::ranges::find(open_lines, root_name) != open_lines.end()) {
+        std::string chain;
+        for (std::string const & line : open_lines) { chain += line + " -> "; }
+        WARPX_ABORT_WITH_MESSAGE("The accelerator lattice line " + root_name + " contains itself: " + chain + root_name);
+    }
+    open_lines.push_back(root_name);
+
     amrex::ParmParse pp_lattice(root_name);
     std::vector<std::string> lattice_elements;
     pp_lattice.queryarr("elements", lattice_elements);
@@ -50,34 +95,39 @@ AcceleratorLattice::ReadLattice (std::string const & root_name, amrex::ParticleR
     pp_lattice.queryAdd("reverse", reverse);
 
     if (reverse) {
-        std::reverse(lattice_elements.begin(), lattice_elements.end());
+        std::ranges::reverse(lattice_elements);
     }
 
     // Loop through lattice elements
     for (std::string const & element_name : lattice_elements) {
         // Check the element type
-        amrex::ParmParse pp_element(element_name);
+        amrex::ParmParse const pp_element(element_name);
         std::string element_type;
         pp_element.get("type", element_type);
 
         // Initialize the corresponding element according to its type
         if (element_type == "drift") {
-            h_drift.AddElement(pp_element, z_location);
+            AddElement(m_drift, element_name, pp_element, z_location);
         }
         else if (element_type == "quad") {
-            h_quad.AddElement(pp_element, z_location);
+            AddElement(m_quad, element_name, pp_element, z_location);
         }
         else if (element_type == "plasmalens") {
-            h_plasmalens.AddElement(pp_element, z_location);
+            AddElement(m_plasmalens, element_name, pp_element, z_location);
+        }
+        else if (element_type == "sol") {
+            AddElement(m_sol, element_name, pp_element, z_location);
         }
         else if (element_type == "line") {
-            ReadLattice(element_name, z_location);
+            ReadLattice(element_name, z_location, open_lines);
         }
         else {
             WARPX_ALWAYS_ASSERT_WITH_MESSAGE(false,
                 "ERROR: Unknown accelerator lattice element type " + element_type);
         }
     }
+
+    open_lines.pop_back();
 }
 
 void
@@ -87,10 +137,13 @@ AcceleratorLattice::InitElementFinder (
     amrex::BoxArray const & ba, amrex::DistributionMapping const & dm)
 {
     if (m_lattice_defined) {
-        m_element_finder = std::make_unique<amrex::LayoutData<LatticeElementFinder>>(ba, dm);
-        for (amrex::MFIter mfi(*m_element_finder); mfi.isValid(); ++mfi)
+        if (lev >= static_cast<int>(m_element_finder.size())) {
+            m_element_finder.resize(lev + 1);
+        }
+        m_element_finder[lev] = std::make_unique<amrex::LayoutData<LatticeElementFinder>>(ba, dm);
+        for (amrex::MFIter mfi(*m_element_finder[lev]); mfi.isValid(); ++mfi)
         {
-            (*m_element_finder)[mfi].InitElementFinder(lev, gamma_boost, time, mfi, *this);
+            (*m_element_finder[lev])[mfi].InitElementFinder(lev, gamma_boost, time, mfi, *this);
         }
     }
 }
@@ -98,18 +151,19 @@ AcceleratorLattice::InitElementFinder (
 void
 AcceleratorLattice::UpdateElementFinder (int const lev, const amrex::Vector<amrex::Real>& time) // NOLINT(readability-make-member-function-const)
 {                                                       // Technically clang-tidy is correct because
-                                                        // m_element_finder is unique_ptr, not const*.
+                                                        // m_element_finder holds unique_ptrs, not const*.
     if (m_lattice_defined) {
-        for (amrex::MFIter mfi(*m_element_finder); mfi.isValid(); ++mfi)
+        for (amrex::MFIter mfi(*m_element_finder[lev]); mfi.isValid(); ++mfi)
         {
-            (*m_element_finder)[mfi].UpdateIndices(lev, mfi, *this, time);
+            (*m_element_finder[lev])[mfi].UpdateIndices(lev, mfi, *this, time);
         }
     }
 }
 
 LatticeElementFinderDevice
-AcceleratorLattice::GetFinderDeviceInstance (WarpXParIter const& a_pti, int const a_offset, const amrex::Vector<amrex::Real>& dts) const
+AcceleratorLattice::GetFinderDeviceInstance (WarpXParIter const& a_pti, int const a_offset, amrex::Real const time,
+                                             amrex::Real const push_t_start, amrex::Real const push_t_end) const
 {
-    const LatticeElementFinder & finder = (*m_element_finder)[a_pti];
-    return finder.GetFinderDeviceInstance(a_pti, a_offset, *this, dts);
+    const LatticeElementFinder & finder = (*m_element_finder[a_pti.GetLevel()])[a_pti];
+    return finder.GetFinderDeviceInstance(a_pti, a_offset, *this, time, push_t_start, push_t_end);
 }

@@ -13,11 +13,9 @@
 #include <AMReX_Array.H>
 #include <AMReX_BaseFwd.H>
 #include <AMReX_IntVect.H>
-#include <AMReX_iMultiFab.H>
 #include <AMReX_REAL.H>
 #include <AMReX_Vector.H>
 
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -32,8 +30,6 @@ class WarpX;
 class DielectricMaterials
 {
 public:
-    explicit DielectricMaterials (int nlevs_max);
-
     void ReadParameters ();
 
     [[nodiscard]] bool hasDielectrics () const noexcept { return !m_materials.empty(); }
@@ -43,30 +39,22 @@ public:
     {
         return hasDielectrics() && m_absorb_particles;
     }
-    [[nodiscard]] bool hasTimeDependentPermittivity () const noexcept
-    {
-        return m_has_time_dependent_permittivity;
-    }
 
     void AllocLevelData (
         WarpX& warpx,
         int lev,
         amrex::BoxArray const& ba,
-        amrex::DistributionMapping const& dm);
-
-    void RemakeLevelData (
-        WarpX& warpx,
-        int lev,
-        amrex::BoxArray const& ba,
-        amrex::DistributionMapping const& dm);
-
-    void ClearLevel (int lev);
+        amrex::DistributionMapping const& dm) const;
 
     void InitData (WarpX& warpx);
-    void InitLevelData (WarpX& warpx, int lev);
-    void UpdateEpsilon (WarpX& warpx, int max_level, amrex::Real time);
 
-    [[nodiscard]] amrex::iMultiFab const* MaterialID (int lev) const;
+    /**
+     * \brief Build the signed-distance function, material mask, and permittivity on one level.
+     *
+     * \param[in,out] warpx the WarpX instance that owns the dielectric fields
+     * \param[in] lev mesh-refinement level
+     */
+    void InitLevelData (WarpX& warpx, int lev);
 
     /**
      * \brief Absorb the particles that have entered a dielectric material during the last push.
@@ -114,24 +102,19 @@ private:
         amrex::Real stl_scale = 1.0;
         amrex::Array<amrex::Real, 3> stl_center{{0.0, 0.0, 0.0}};
         int stl_reverse_normal = 0;
-        int stl_use_bvh = 1;
 
         PermittivityType permittivity_type = PermittivityType::Constant;
         amrex::Real permittivity = 1.0;
         std::string permittivity_function;
     };
 
-    void ReadMaterial (std::string const& name, int default_stl_use_bvh);
+    void ReadMaterial (std::string const& name);
 
-    void FillSignedDistanceAndMask (
-        amrex::MultiFab& sdf,
-        amrex::iMultiFab& material_id,
-        amrex::Geometry const& geom) const;
-
-    void FillEpsilon (
+    void SetMaterialPermittivity (
         amrex::MultiFab& epsilon,
-        amrex::Geometry const& geom,
-        amrex::Real time) const;
+        amrex::MultiFab const& object_sdf,
+        Material const& material,
+        amrex::Geometry const& geom) const;
 
     void FillParserSignedDistance (
         amrex::MultiFab& object_sdf,
@@ -143,16 +126,7 @@ private:
         Material const& material,
         amrex::Geometry const& geom) const;
 
-    void MergeSignedDistanceAndMask (
-        amrex::MultiFab& sdf,
-        amrex::iMultiFab& material_id,
-        amrex::MultiFab const& object_sdf,
-        int object_id) const;
-
     std::vector<Material> m_materials;
-    amrex::Vector<std::unique_ptr<amrex::iMultiFab> > m_material_id;
-    bool m_has_time_dependent_permittivity = false;
-    int m_nlevs_max = 1;
 
     //! Whether particles that enter a dielectric material are absorbed
     bool m_absorb_particles = true;

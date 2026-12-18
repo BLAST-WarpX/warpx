@@ -7,6 +7,7 @@
 #include "Utils/WarpXConst.H"
 
 #include "AcceleratorLattice/LatticeElementFinder.H"
+#include "AcceleratorLattice/LatticeElements/HardEdged_K.H"
 
 #include <AMReX.H>
 #include <AMReX_Array.H>
@@ -14,6 +15,10 @@
 #include <AMReX_GpuQualifiers.H>
 #include <AMReX_Parser.H>
 #include <AMReX_REAL.H>
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
 
 
 /** \brief Functor class that assigns external
@@ -25,7 +30,17 @@ struct GetExternalEBField
 
     GetExternalEBField () = default;
 
-    explicit GetExternalEBField (const WarpXParIter& a_pti, long a_offset = 0) noexcept;
+    /**
+     * @param[in] a_pti the particles that the fields are applied to
+     * @param[in] a_offset particle index offset
+     * @param[in] a_field_time the time of the particle positions, by default the current time.
+     *            Implicit stages need to set this.
+     * @param[in] a_push_dt the duration of the momentum push that the fields are used for, by default dt.
+     *            The push starts dt/2 before the time of the particle positions.
+     */
+    explicit GetExternalEBField (const WarpXParIter& a_pti, long a_offset = 0,
+                                 std::optional<amrex::Real> a_field_time = std::nullopt,
+                                 std::optional<amrex::Real> a_push_dt = std::nullopt) noexcept;
 
     ExternalFieldInitType m_Etype;
     ExternalFieldInitType m_Btype;
@@ -41,7 +56,7 @@ struct GetExternalEBField
     amrex::ParserExecutor<4> m_Bzfield_partparser;
 
     GetParticlePosition<PIdx> m_get_position;
-    amrex::Real m_time;
+    amrex::Real m_time; // the time of the particle positions
 
     amrex::ParticleReal m_repeated_plasma_lens_period;
     const amrex::ParticleReal* AMREX_RESTRICT m_repeated_plasma_lens_starts = nullptr;
@@ -49,7 +64,9 @@ struct GetExternalEBField
     const amrex::ParticleReal* AMREX_RESTRICT m_repeated_plasma_lens_strengths_E = nullptr;
     const amrex::ParticleReal* AMREX_RESTRICT m_repeated_plasma_lens_strengths_B = nullptr;
     int m_n_lenses;
-    amrex::Real m_dt;
+    // Start and end times of the momentum push, relative to m_time
+    amrex::Real m_push_t_start;
+    amrex::Real m_push_t_end;
     const amrex::ParticleReal* AMREX_RESTRICT m_ux = nullptr;
     const amrex::ParticleReal* AMREX_RESTRICT m_uy = nullptr;
     const amrex::ParticleReal* AMREX_RESTRICT m_uz = nullptr;
@@ -127,39 +144,34 @@ struct GetExternalEBField
             const amrex::ParticleReal gamma = std::sqrt(1._prt + (uxp*uxp + uyp*uyp + uzp*uzp)*inv_c2);
             const amrex::ParticleReal vzp = uzp/gamma;
 
-            // the current slice in z between now and the next time step
-            amrex::ParticleReal zl = z;
-            amrex::ParticleReal zr = z + vzp*m_dt;
+            // The residence correction needs the positions at the start and end of the momentum push
+            amrex::ParticleReal z_start = z + vzp*m_push_t_start;
+            amrex::ParticleReal z_end = z + vzp*m_push_t_end;
 
             if (m_gamma_boost > 1._prt) {
-                zl = m_gamma_boost*zl + m_uz_boost*m_time;
-                zr = m_gamma_boost*zr + m_uz_boost*(m_time + m_dt);
+                z_start = m_gamma_boost*z_start + m_uz_boost*(m_time + m_push_t_start);
+                z_end = m_gamma_boost*z_end + m_uz_boost*(m_time + m_push_t_end);
             }
 
-            // the plasma lens periods do not start before z=0
-            if (zl > 0) {
-                // find which is the next lens
-                const auto i_lens = static_cast<int>(std::floor(zl/m_repeated_plasma_lens_period));
-                if (i_lens < m_n_lenses) {
-                    amrex::ParticleReal const lens_start = m_repeated_plasma_lens_starts[i_lens] + i_lens*m_repeated_plasma_lens_period;
-                    amrex::ParticleReal const lens_end = lens_start + m_repeated_plasma_lens_lengths[i_lens];
+            // Loop over the periods that the particle passes during the push.
+            // The plasma lens periods do not start before z=0.
+            amrex::ParticleReal const inv_period = 1._prt/m_repeated_plasma_lens_period;
+            int const i_first = std::max(static_cast<int>(std::floor(std::min(z_start, z_end)*inv_period)), 0);
+            int const i_last = std::min(static_cast<int>(std::floor(std::max(z_start, z_end)*inv_period)), m_n_lenses - 1);
+            for (int i_lens = i_first; i_lens <= i_last; ++i_lens) {
+                amrex::ParticleReal const lens_start = m_repeated_plasma_lens_starts[i_lens] + i_lens*m_repeated_plasma_lens_period;
+                amrex::ParticleReal const lens_end = lens_start + m_repeated_plasma_lens_lengths[i_lens];
 
-                    // Calculate the residence correction
-                    // frac will be 1 if the step is completely inside the lens, between 0 and 1
-                    // when entering or leaving the lens, and otherwise 0.
-                    // This accounts for the case when particles step over the element without landing in it.
-                    // This assumes that vzp > 0.
-                    amrex::ParticleReal const zl_bounded = std::min(std::max(zl, lens_start), lens_end);
-                    amrex::ParticleReal const zr_bounded = std::min(std::max(zr, lens_start), lens_end);
-                    amrex::ParticleReal const frac = ((zr - zl) == 0._rt ? 1._rt : (zr_bounded - zl_bounded)/(zr - zl));
+                // Calculate the residence correction, the fraction of the time step
+                // the particle spends inside the lens
+                amrex::ParticleReal const frac = hard_edged_fraction(z_start, z_end, lens_start, lens_end);
 
-                    // Note that "+=" is used since the fields may have been set above
-                    // if a different E or Btype was specified.
-                    Ex += x*frac*m_repeated_plasma_lens_strengths_E[i_lens];
-                    Ey += y*frac*m_repeated_plasma_lens_strengths_E[i_lens];
-                    Bx += +y*frac*m_repeated_plasma_lens_strengths_B[i_lens];
-                    By += -x*frac*m_repeated_plasma_lens_strengths_B[i_lens];
-                }
+                // Note that "+=" is used since the fields may have been set above
+                // if a different E or Btype was specified.
+                Ex += x*frac*m_repeated_plasma_lens_strengths_E[i_lens];
+                Ey += y*frac*m_repeated_plasma_lens_strengths_E[i_lens];
+                Bx += +y*frac*m_repeated_plasma_lens_strengths_B[i_lens];
+                By += -x*frac*m_repeated_plasma_lens_strengths_B[i_lens];
             }
 
         }
@@ -179,10 +191,13 @@ struct GetExternalEBField
         field_Ex += Ex;
         field_Ey += Ey;
         field_Ez += Ez;
+#if defined(WARPX_DIM_RSPHERE)
+        amrex::ignore_unused(Bx, By, Bz);
+#else
         field_Bx += Bx;
         field_By += By;
         field_Bz += Bz;
-
+#endif
     }
 };
 

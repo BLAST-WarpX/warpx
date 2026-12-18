@@ -188,15 +188,9 @@ ColliderRelevant::ColliderRelevant (const std::string& rd_name)
     }
 }
 
-void ColliderRelevant::ComputeDiags (int step)
+void ColliderRelevant::ComputeDiags (int /*step*/)
 {
-#if (defined WARPX_DIM_RZ) || (defined WARPX_DIM_RCYLINDER) || (defined WARPX_DIM_RSPHERE)
-    amrex::ignore_unused(step);
-#else
-
-    // Judge if the diags should be done
-    if (!m_intervals.contains(step+1)) { return; }
-
+#if !((defined WARPX_DIM_RZ) || (defined WARPX_DIM_RCYLINDER) || (defined WARPX_DIM_RSPHERE))
     // get MultiParticleContainer class object
     const MultiParticleContainer& mypc = WarpX::GetInstance().GetPartContainer();
 
@@ -223,7 +217,7 @@ void ColliderRelevant::ComputeDiags (int step)
 
         using PType = typename WarpXParticleContainer::SuperParticleType;
 
-        num_dens[i_s] = myspc.GetChargeDensity(0);
+        num_dens[i_s] = myspc.GetChargeDensityOnLevel(/*lev=*/0,/*local=*/false,/*finalize=*/true);
         num_dens[i_s]->mult(1._prt/q);
 
 #if (AMREX_SPACEDIM == 1)

@@ -104,14 +104,14 @@ void WarpX::HybridPICEvolveFields ()
     for (int lev = 0; lev <= finest_level; ++lev)
     {
         for (int idim = 0; idim < 3; ++idim) {
-            // Perform a linear combination of values in the 0'th index (1 comp)
-            // of J_i^{n-1/2} and J_i^{n+1/2} (with 0.5 prefactors), writing
-            // the result into the 0'th index of `current_fp_temp[lev][idim]`
+            // Perform a linear combination of all components (every azimuthal
+            // mode in RZ) of J_i^{n-1/2} and J_i^{n+1/2} (with 0.5 prefactors),
+            // writing the result into `current_fp_temp[lev][idim]`
             MultiFab::LinComb(
                 *current_fp_temp[lev][idim],
                 0.5_rt, *current_fp_temp[lev][idim], 0,
                 0.5_rt, *m_fields.get(FieldType::current_fp, Direction{idim}, lev), 0,
-                0, 1, current_fp_temp[lev][idim]->nGrowVect()
+                0, current_fp_temp[lev][idim]->nComp(), current_fp_temp[lev][idim]->nGrowVect()
             );
         }
     }
@@ -119,11 +119,14 @@ void WarpX::HybridPICEvolveFields ()
     // Push the B field from t=n to t=n+1/2 using the current and density
     // at t=n, while updating the E field along with B using the electron
     // momentum equation
+    if (m_hybrid_pic_model->m_solve_electron_energy_equation) {
+        m_hybrid_pic_model->QDSMCFillElectronPressureFromTe(rho_fp_temp);
+    }
     m_hybrid_pic_model->BfieldEvolve(
         m_fields.get_mr_levels_alldirs(FieldType::Bfield_fp, finest_level),
         m_fields.get_mr_levels_alldirs(FieldType::Efield_fp, finest_level),
         current_fp_temp, rho_fp_temp,
-        m_eb_update_E,
+        m_eb_update_E_fp,
         getistep(0),
         0.5_rt*dt[0],
         SubcyclingHalf::FirstHalf, guard_cells.ng_FieldSolver,
@@ -133,12 +136,12 @@ void WarpX::HybridPICEvolveFields ()
     // Average rho^{n} and rho^{n+1} to get rho^{n+1/2} in rho_fp_temp
     for (int lev = 0; lev <= finest_level; ++lev)
     {
-        // Perform a linear combination of values in the 0'th index (1 comp)
-        // of rho^{n} and rho^{n+1} (with 0.5 prefactors), writing
-        // the result into the 0'th index of `rho_fp_temp[lev]`
+        // Perform a linear combination of all components (every azimuthal
+        // mode in RZ) of rho^{n} and rho^{n+1} (with 0.5 prefactors), writing
+        // the result into `rho_fp_temp[lev]`
         MultiFab::LinComb(
             *rho_fp_temp[lev], 0.5_rt, *rho_fp_temp[lev], 0,
-            0.5_rt, *m_fields.get(FieldType::rho_fp, lev), 0, 0, 1, rho_fp_temp[lev]->nGrowVect()
+            0.5_rt, *m_fields.get(FieldType::rho_fp, lev), 0, 0, rho_fp_temp[lev]->nComp(), rho_fp_temp[lev]->nGrowVect()
         );
     }
 
@@ -156,17 +159,20 @@ void WarpX::HybridPICEvolveFields ()
     if (m_hybrid_pic_model->m_has_per_species_eta) {
         m_hybrid_pic_model->CalculatePlasmaCurrent(
             m_fields.get_mr_levels_alldirs(FieldType::Bfield_fp, finest_level),
-            m_eb_update_E);
+            m_eb_update_E_fp);
         m_hybrid_pic_model->ComputeResistiveOverlay();
     }
 
     // Now push the B field from t=n+1/2 to t=n+1 using the n+1/2 quantities
+    if (m_hybrid_pic_model->m_solve_electron_energy_equation) {
+        m_hybrid_pic_model->QDSMCFillElectronPressureFromTe(rho_fp_temp);
+    }
     m_hybrid_pic_model->BfieldEvolve(
         m_fields.get_mr_levels_alldirs(FieldType::Bfield_fp, finest_level),
         m_fields.get_mr_levels_alldirs(FieldType::Efield_fp, finest_level),
         m_fields.get_mr_levels_alldirs(FieldType::current_fp, finest_level),
         rho_fp_temp,
-        m_eb_update_E,
+        m_eb_update_E_fp,
         getistep(0),
         0.5_rt*dt[0],
         SubcyclingHalf::SecondHalf, guard_cells.ng_FieldSolver,
@@ -179,14 +185,14 @@ void WarpX::HybridPICEvolveFields ()
     for (int lev = 0; lev <= finest_level; ++lev)
     {
         for (int idim = 0; idim < 3; ++idim) {
-            // Perform a linear combination of values in the 0'th index (1 comp)
-            // of J_i^{n-1/2} and J_i^{n+1/2} (with -1.0 and 2.0 prefactors),
-            // writing the result into the 0'th index of `current_fp_temp[lev][idim]`
+            // Perform a linear combination of all components (every azimuthal
+            // mode in RZ) of J_i^{n-1/2} and J_i^{n+1/2} (with -1.0 and 2.0
+            // prefactors), writing the result into `current_fp_temp[lev][idim]`
             MultiFab::LinComb(
                 *current_fp_temp[lev][idim],
                 -1._rt, *current_fp_temp[lev][idim], 0,
                 2._rt, *m_fields.get(FieldType::current_fp, Direction{idim}, lev), 0,
-                0, 1, current_fp_temp[lev][idim]->nGrowVect()
+                0, current_fp_temp[lev][idim]->nComp(), current_fp_temp[lev][idim]->nGrowVect()
             );
         }
     }
@@ -198,16 +204,25 @@ void WarpX::HybridPICEvolveFields ()
     }
 
     // Update the E field to t=n+1 using the extrapolated J_i^n+1 value
+    if (m_hybrid_pic_model->m_solve_electron_energy_equation) {
+        m_hybrid_pic_model->QDSMCFillElectronPressureFromTe(
+            m_fields.get_mr_levels(FieldType::rho_fp, finest_level));
+    }
     m_hybrid_pic_model->CalculatePlasmaCurrent(
         m_fields.get_mr_levels_alldirs(FieldType::Bfield_fp, finest_level),
-        m_eb_update_E);
+        m_eb_update_E_fp);
     m_hybrid_pic_model->HybridPICSolveE(
         m_fields.get_mr_levels_alldirs(FieldType::Efield_fp, finest_level),
         current_fp_temp,
         m_fields.get_mr_levels_alldirs(FieldType::Bfield_fp, finest_level),
         m_fields.get_mr_levels(FieldType::rho_fp, finest_level),
-        m_eb_update_E, false);
+        m_eb_update_E_fp, false);
     FillBoundaryE(guard_cells.ng_FieldSolver, WarpX::sync_nodal_points);
+    // Update the guard cells outside the domain that the boundary conditions
+    // fill from guard cells refreshed by the exchange above (see FieldPush).
+    for (int lev = 0; lev <= finest_level; ++lev) {
+        ApplyEfieldBoundary(lev, PatchType::fine, gett_old(0) + getdt(0));
+    }
 
     // Update Ve_fp and per-species Vs_fp at t=n+1 for the next step's
     // particle-level drag operator and per-species resistive overlay.
@@ -259,12 +274,12 @@ void WarpX::HybridPICEvolveFields ()
     // rho^{n} and J_i^{n-1/2}.
     for (int lev = 0; lev <= finest_level; ++lev)
     {
-        // copy 1 component value starting at index 0 to index 0
+        // copy all components (every azimuthal mode in RZ)
         MultiFab::Copy(*rho_fp_temp[lev], *m_fields.get(FieldType::rho_fp, lev),
-                        0, 0, 1, rho_fp_temp[lev]->nGrowVect());
+                        0, 0, rho_fp_temp[lev]->nComp(), rho_fp_temp[lev]->nGrowVect());
         for (int idim = 0; idim < 3; ++idim) {
             MultiFab::Copy(*current_fp_temp[lev][idim], *m_fields.get(FieldType::current_fp, Direction{idim}, lev),
-                           0, 0, 1, current_fp_temp[lev][idim]->nGrowVect());
+                           0, 0, current_fp_temp[lev][idim]->nComp(), current_fp_temp[lev][idim]->nGrowVect());
         }
     }
 }
@@ -299,7 +314,6 @@ void WarpX::HybridPICDepositRhoAndJ ()
             }
             pc.DepositCurrent(J_spec, dt[0], -0.5_rt * dt[0]);
             pc.DepositCharge(rho_spec, /*local*/true, /*reset*/true,
-                             /*apply_boundary_and_scale_volume*/false,
                              /*interpolate_across_levels*/false);
             // Accumulate the RAW (locally deposited, unsummed) per-species
             // fields into the totals: shape-spread contributions near box
@@ -308,24 +322,13 @@ void WarpX::HybridPICDepositRhoAndJ ()
             // as in the single-pass deposition path.
             for (int lev = 0; lev <= finest_level; ++lev) {
                 MultiFab::Add(*rho_fp[lev], *rho_spec[lev],
-                              0, 0, 1, rho_fp[lev]->nGrowVect());
+                              0, 0, rho_fp[lev]->nComp(), rho_fp[lev]->nGrowVect());
                 for (int idim = 0; idim < 3; ++idim) {
                     MultiFab::Add(*current_fp[lev][idim], *J_spec[lev][idim],
-                                  0, 0, 1, current_fp[lev][idim]->nGrowVect());
+                                  0, 0, current_fp[lev][idim]->nComp(), current_fp[lev][idim]->nGrowVect());
                 }
             }
-#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
-            // Radial geometries: apply the inverse-volume scaling to the
-            // per-species deposits so they carry physical charge/current
-            // densities, like the totals below. The per-species fields are
-            // compared with the physical rho_floor (species fractions,
-            // Vs = Js/rhos) and exposed to SI-unit parsers.
-            for (int lev = 0; lev <= finest_level; ++lev) {
-                ApplyInverseVolumeScalingToChargeDensity(rho_spec[lev], lev);
-                ApplyInverseVolumeScalingToCurrentDensity(
-                    J_spec[lev][0], J_spec[lev][1], J_spec[lev][2], lev);
-            }
-#endif
+
             // The per-species fields themselves are consumed directly
             // (Vs = Js/rhos, species fractions, per-species resistivity,
             // resistive drag) and need their own guard-cell sum here;
@@ -342,6 +345,11 @@ void WarpX::HybridPICDepositRhoAndJ ()
                         J_spec[lev][idim]->nGrowVect(), J_spec[lev][idim]->nGrowVect(),
                         WarpX::do_single_precision_comms, Geom(lev).periodicity());
                 }
+                // Apply boundary conditions to rho_spec, and then apply volume scaling
+                FinalizeRhoOnLevel(lev, rho_spec[lev], PatchType::fine);
+                // Apply boundary conditions to J_spec, and then apply volume scaling
+                FinalizeJOnLevel(lev, J_spec[lev][0], J_spec[lev][1],
+                                 J_spec[lev][2], PatchType::fine);
             }
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
             // Below-axis guard cells still hold raw deposit remnants after
@@ -360,21 +368,15 @@ void WarpX::HybridPICDepositRhoAndJ ()
             // guard-cell sum so its valid and ghost cells are final.
             for (int lev = 0; lev <= finest_level; ++lev) {
                 MultiFab::Add(*rho_species_sum[lev], *rho_spec[lev],
-                              0, 0, 1, rho_species_sum[lev]->nGrowVect());
+                              0, 0, rho_species_sum[lev]->nComp(), rho_species_sum[lev]->nGrowVect());
             }
         }
-#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
-        for (int lev = 0; lev <= finest_level; ++lev) {
-            ApplyInverseVolumeScalingToChargeDensity(rho_fp[lev], lev);
-            ApplyInverseVolumeScalingToCurrentDensity(
-                current_fp[lev][0], current_fp[lev][1], current_fp[lev][2], lev);
-        }
-#endif
     } else {
         // Single-pass deposition (rho at t_{n+1}, J at t_{n-1/2}): no active
         // feature consumes the per-species fields, so skip the per-species
-        // deposits and guard-cell sums entirely. Zeroing and the RZ inverse
-        // volume scaling are handled inside.
+        // deposits and guard-cell sums entirely. Zeroing is handled inside;
+        // boundary conditions and radial volume scaling are applied below,
+        // in FinalizeRho() and FinalizeJ().
         mypc->DepositCharge(rho_fp, 0._rt);
         mypc->DepositCurrent(current_fp, dt[0], -0.5_rt * dt[0]);
     }
@@ -396,8 +398,11 @@ void WarpX::HybridPICDepositRhoAndJ ()
 
     // Synchronize J and rho:
     // filter (if used), exchange guard cells, interpolate across MR levels
-    // and apply boundary conditions
     SyncCurrentAndRho();
+
+    // Apply boundary conditions to Rho and J, and then apply volume scaling.
+    FinalizeRho();
+    FinalizeJ();
 
     // SyncCurrent does not include a call to FillBoundary, but it is needed
     // for the hybrid-PIC solver since current values are interpolated to
@@ -489,20 +494,22 @@ void WarpX::HybridPICInitializeRhoJandB ()
         // needs) rather than re-running the adiabat seed, which would
         // overwrite it and discard the evolved thermal structure.
         for (int lev = 0; lev <= finest_level; ++lev) {
-            m_hybrid_pic_model->QDSMCFillElectronPressureFromTe(lev);
-            ApplyElectronPressureBoundary(lev, PatchType::fine);
-            ablastr::utils::communication::FillBoundary(
-                *m_fields.get(FieldType::hybrid_electron_pressure_fp, lev),
-                do_single_precision_comms,
-                Geom(lev).periodicity(),
-                true);
+            m_hybrid_pic_model->QDSMCFillElectronPressureFromTe(
+                lev, *m_fields.get(FieldType::rho_fp, lev));
         }
     } else {
         m_hybrid_pic_model->CalculateElectronPressure(energy_eq);
     }
 
-    if (restart_chkfile.empty()) {
-        // Handle field splitting for Hybrid field push
+    // Handle field splitting for the hybrid field push: stage the external
+    // fields and add their contribution to the total field once, at the
+    // true start of the run. This entry point executes at the first step
+    // of EVERY Evolve() call, and beyond the first entry Bfield_fp already
+    // carries the external contribution (segmented stepping through
+    // repeated sim.step() calls re-enters here mid-run) -- adding it again
+    // double-counts the external field on every re-entry. On restart the
+    // checkpointed fields likewise already contain it.
+    if (restart_chkfile.empty() && istep[0] == 0) {
         if (m_hybrid_pic_model->m_add_external_fields) {
             // Get the external fields
             // Currently t_new is what t_old will be when entering the solver since
@@ -539,12 +546,12 @@ void WarpX::HybridPICInitializeRhoJandB ()
     ablastr::fields::MultiLevelVectorField current_fp_temp = m_fields.get_mr_levels_alldirs(FieldType::hybrid_current_fp_temp, finest_level);
     for (int lev = 0; lev <= finest_level; ++lev)
     {
-        // copy 1 component value starting at index 0 to index 0
+        // copy all components (every azimuthal mode in RZ)
         MultiFab::Copy(*rho_fp_temp[lev], *m_fields.get(FieldType::rho_fp, lev),
-                        0, 0, 1, rho_fp_temp[lev]->nGrowVect());
+                        0, 0, rho_fp_temp[lev]->nComp(), rho_fp_temp[lev]->nGrowVect());
         for (int idim = 0; idim < 3; ++idim) {
             MultiFab::Copy(*current_fp_temp[lev][idim], *m_fields.get(FieldType::current_fp, Direction{idim}, lev),
-                        0, 0, 1, current_fp_temp[lev][idim]->nGrowVect());
+                        0, 0, current_fp_temp[lev][idim]->nComp(), current_fp_temp[lev][idim]->nGrowVect());
         }
     }
 
@@ -557,7 +564,7 @@ void WarpX::HybridPICInitializeRhoJandB ()
         m_hybrid_pic_model->GetCurrentExternal();
         m_hybrid_pic_model->CalculatePlasmaCurrent(
             m_fields.get_mr_levels_alldirs(FieldType::Bfield_fp, finest_level),
-            m_eb_update_E);
+            m_eb_update_E_fp);
         m_hybrid_pic_model->CalculateElectronFluidVelocity();
         m_hybrid_pic_model->CalculateIonFluidVelocity();
     }

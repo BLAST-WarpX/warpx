@@ -89,8 +89,6 @@ public:
             SoaData_type const& soa_1, const SoaData_type& soa_2,
             GetParticlePosition<PIdx> /*get_position_1*/, GetParticlePosition<PIdx> /*get_position_2*/,
             amrex::ParticleReal const n1, amrex::ParticleReal const n2,
-            amrex::ParticleReal const /*T1*/, amrex::ParticleReal const /*T2*/,
-            amrex::Real const /*global_lamdb*/,
             amrex::ParticleReal const  /*q1*/, amrex::ParticleReal const  /*q2*/,
             amrex::ParticleReal const m1, amrex::ParticleReal const m2,
             amrex::Real const dt, amrex::Real const /*dV*/, index_type coll_idx,
@@ -354,8 +352,8 @@ public:
                 amrex::Print() << "        n2 = " << n2 << "\n";
                 amrex::Print() << "        sigma_total = " << sigma_total << "\n";
 #endif
-                arg = 1.0_prt;
                 fmulti = std::max(fmulti/arg, 1.0_prt);
+                arg = 1.0_prt;
             }
             //q12 = 1.0 - exp(-arg)
             amrex::ParticleReal const q12 = arg;
@@ -394,7 +392,6 @@ public:
         }
 
         bool m_computeSpeciesDensities = true;
-        bool m_computeSpeciesTemperatures = false;
         bool m_need_product_data = true;
         amrex::ParticleReal m_multiplier;
         amrex::ParticleReal m_koT1_cut_default;
@@ -411,13 +408,9 @@ public:
 
     [[nodiscard]] Executor const& executor (int const /*lev*/, amrex::MFIter const& /*mfi*/) const { return m_exe; }
 
-    [[nodiscard]] bool use_global_debye_length() const { return m_use_global_debye_length; }
-
 private:
 
     Executor m_exe;
-
-    bool m_use_global_debye_length = false;
 
     // Cross section data
 

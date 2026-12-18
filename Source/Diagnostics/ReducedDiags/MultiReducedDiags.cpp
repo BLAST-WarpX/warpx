@@ -122,21 +122,26 @@ void MultiReducedDiags::ComputeDiags (int step)
     // loop over all reduced diags
     for (int i_rd = 0; i_rd < static_cast<int>(m_rd_names.size()); ++i_rd)
     {
-        m_multi_rd[i_rd] -> ComputeDiags(step);
+        // Time-integral diags add a contribution at every step,
+        // the others are only computed at their output intervals
+        if (m_multi_rd[i_rd]->IsTimeIntegral() || m_multi_rd[i_rd]->DoDiags(step))
+        {
+            m_multi_rd[i_rd] -> ComputeDiags(step);
+        }
     }
     // end loop over all reduced diags
 }
 // end void MultiReducedDiags::ComputeDiags
 
 // call functions to compute diags at the mid step time level
-void MultiReducedDiags::ComputeDiagsMidStep (int step)
+void MultiReducedDiags::ComputeDiagsMidStep (int step, amrex::Real dt)
 {
     ABLASTR_PROFILE("MultiReducedDiags::ComputeDiagsMidStep()");
 
     // loop over all reduced diags
     for (int i_rd = 0; i_rd < static_cast<int>(m_rd_names.size()); ++i_rd)
     {
-        m_multi_rd[i_rd] -> ComputeDiagsMidStep(step);
+        m_multi_rd[i_rd] -> ComputeDiagsMidStep(step, dt);
     }
     // end loop over all reduced diags
 }

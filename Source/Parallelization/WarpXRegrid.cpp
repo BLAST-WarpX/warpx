@@ -13,7 +13,6 @@
 #include "EmbeddedBoundary/Enabled.H"
 #include "EmbeddedBoundary/WarpXFaceInfoBox.H"
 #include "Fields.H"
-#include "FieldSolver/ElectrostaticSolvers/DielectricMaterials.H"
 #include "FieldSolver/FiniteDifferenceSolver/HybridPICModel/HybridPICModel.H"
 #include "Initialization/ExternalField.H"
 #include "Particles/MultiParticleContainer.H"
@@ -193,9 +192,6 @@ WarpX::RemakeLevel (int lev, Real /*time*/, const BoxArray& ba, const Distributi
         if (ParallelDescriptor::NProcs() == 1) { return; }
 
         m_fields.remake_level(lev, dm);
-        if (HasDielectricMaterials()) {
-            m_dielectric_materials->RemakeLevelData(*this, lev, ba, dm);
-        }
 
         // Fine patch
         ablastr::fields::MultiLevelVectorField const& Bfield_fp = m_fields.get_mr_levels_alldirs(FieldType::Bfield_fp, finest_level);
@@ -204,9 +200,17 @@ WarpX::RemakeLevel (int lev, Real /*time*/, const BoxArray& ba, const Distributi
             if (eb_enabled) {
                 RemakeMultiFab( m_eb_reduce_particle_shape[lev] );
                 if (WarpX::electromagnetic_solver_id != ElectromagneticSolverAlgo::PSATD) {
-                    RemakeMultiFab( m_eb_update_E[lev][idim] );
-                    RemakeMultiFab( m_eb_update_B[lev][idim] );
+                    RemakeMultiFab( m_eb_update_E_fp[lev][idim] );
+                    RemakeMultiFab( m_eb_update_B_fp[lev][idim] );
+                    if (lev > 0) {
+                        RemakeMultiFab( m_eb_update_E_cp[lev][idim] );
+                        RemakeMultiFab( m_eb_update_B_cp[lev][idim] );
+                    }
                     if (WarpX::electromagnetic_solver_id == ElectromagneticSolverAlgo::ECT) {
+                        // InitializeEBGridData (called below) writes these flag fields through
+                        // MFIters over the new layout, so they must be on the new DistributionMapping first.
+                        RemakeMultiFab( m_flag_info_face[lev][idim] );
+                        RemakeMultiFab( m_flag_ext_face[lev][idim] );
                         m_borrowing[lev][idim] = std::make_unique<amrex::LayoutData<FaceInfoBox>>(amrex::convert(ba, Bfield_fp[lev][idim]->ixType().toIntVect()), dm);
                     }
                 }
@@ -215,19 +219,14 @@ WarpX::RemakeLevel (int lev, Real /*time*/, const BoxArray& ba, const Distributi
 
         if (eb_enabled) {
 #ifdef AMREX_USE_EB
-            int const max_guard = guard_cells.ng_FieldSolver.max();
             auto const* eb_index_space = GetEBIndexSpace(lev);
             m_field_factory[lev] = amrex::makeEBFabFactory(eb_index_space, Geom(lev), ba, dm,
-                                                           {max_guard, max_guard, max_guard},
+                                                           EBFactoryGuardCells(),
                                                            amrex::EBSupport::full);
 #endif
             InitializeEBGridData(lev);
         } else {
             m_field_factory[lev] = std::make_unique<FArrayBoxFactory>();
-        }
-
-        if (HasDielectricMaterials()) {
-            m_dielectric_materials->InitLevelData(*this, lev);
         }
 
 #ifdef WARPX_USE_FFT
@@ -313,7 +312,7 @@ WarpX::RemakeLevel (int lev, Real /*time*/, const BoxArray& ba, const Distributi
         }
 
         // Re-initialize the lattice element finder with the new ba and dm.
-        m_accelerator_lattice[lev]->InitElementFinder(lev, gamma_boost, gett_new(), ba, dm);
+        m_accelerator_lattice->InitElementFinder(lev, gamma_boost, gett_new(), ba, dm);
 
         if (costs[lev] != nullptr)
         {

@@ -36,10 +36,12 @@
 #include <AMReX_StructOfArrays.H>
 #include <AMReX_Vector.H>
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <ostream>
 #include <string>
 #include <unordered_map>
@@ -377,11 +379,10 @@ bool FieldProbe::ProbeInDomain () const
 
 void FieldProbe::ComputeDiags (int step)
 {
-    // Judge if the diags should be done
-    if (!m_field_probe_integrate)
-    {
-        if (!m_intervals.contains(step+1)) { return; }
-    }
+    // When integrating, the fields are accumulated at every step but the
+    // output data is only filled at the output intervals
+    bool const fill_output = !m_field_probe_integrate || m_intervals.contains(step+1);
+
     // get a reference to WarpX instance
     auto & warpx = WarpX::GetInstance();
 
@@ -407,9 +408,33 @@ void FieldProbe::ComputeDiags (int step)
         }
 
         // get MultiFab data at lev
-        const amrex::MultiFab &Ex = *warpx.m_fields.get(FieldType::Efield_aux, Direction{0}, lev);
-        const amrex::MultiFab &Ey = *warpx.m_fields.get(FieldType::Efield_aux, Direction{1}, lev);
-        const amrex::MultiFab &Ez = *warpx.m_fields.get(FieldType::Efield_aux, Direction{2}, lev);
+        // Under the semi-implicit Darwin scheme, Efield_aux only holds the
+        // electrostatic E-field at this point in the step; the inductive
+        // component E = -dA/dt is recovered from dA_fp, whose ghost cells
+        // SemiImplicitDarwin::ComputeInductiveEfromdA() leaves filled (see also
+        // DarwinEfieldFunctor).
+        std::array<std::unique_ptr<amrex::MultiFab>, 3> E_total;
+        if (warpx.evolve_scheme == EvolveScheme::Semi_Implicit_Darwin)
+        {
+            for (int idir = 0; idir < 3; ++idir)
+            {
+                const amrex::MultiFab &E_aux =
+                    *warpx.m_fields.get(FieldType::Efield_aux, Direction{idir}, lev);
+                const amrex::MultiFab &dA =
+                    *warpx.m_fields.get(FieldType::dA_fp, Direction{idir}, lev);
+                const amrex::IntVect ngrow = amrex::elemwiseMin(E_aux.nGrowVect(), dA.nGrowVect());
+                E_total[idir] = std::make_unique<amrex::MultiFab>(
+                    E_aux.boxArray(), E_aux.DistributionMap(), E_aux.nComp(), ngrow);
+                amrex::MultiFab::LinComb(*E_total[idir], 1.0_rt, E_aux, 0,
+                                         -1.0_rt/dt, dA, 0, 0, E_aux.nComp(), ngrow);
+            }
+        }
+        const amrex::MultiFab &Ex = E_total[0] ?
+            *E_total[0] : *warpx.m_fields.get(FieldType::Efield_aux, Direction{0}, lev);
+        const amrex::MultiFab &Ey = E_total[1] ?
+            *E_total[1] : *warpx.m_fields.get(FieldType::Efield_aux, Direction{1}, lev);
+        const amrex::MultiFab &Ez = E_total[2] ?
+            *E_total[2] : *warpx.m_fields.get(FieldType::Efield_aux, Direction{2}, lev);
         const amrex::MultiFab &Bx = *warpx.m_fields.get(FieldType::Bfield_aux, Direction{0}, lev);
         const amrex::MultiFab &By = *warpx.m_fields.get(FieldType::Bfield_aux, Direction{1}, lev);
         const amrex::MultiFab &Bz = *warpx.m_fields.get(FieldType::Bfield_aux, Direction{2}, lev);
@@ -435,7 +460,7 @@ void FieldProbe::ComputeDiags (int step)
             numparticles += pti.numParticles();
         }
 
-        if (m_intervals.contains(step+1))
+        if (fill_output)
         {
             // reset m_data vector to clear pushed values. Reserves data
             m_data.clear();
@@ -561,7 +586,7 @@ void FieldProbe::ComputeDiags (int step)
                 });// ParallelFor Close
                 // this check is here because for m_field_probe_integrate == True, we always compute
                 // but we only write when we truly are in an output interval step
-                if (m_intervals.contains(step+1) && np > 0)
+                if (fill_output && np > 0)
                 {
                     // This could be optimized by using shared memory.
                     amrex::Gpu::DeviceVector<amrex::Real> dv(np*noutputs);
@@ -594,7 +619,7 @@ void FieldProbe::ComputeDiags (int step)
             }
         } // end particle iterator loop
 
-        if (m_intervals.contains(step+1))
+        if (fill_output)
         {
             // returns total number of mpi notes into mpisize
             const int mpisize = ParallelDescriptor::NProcs();
