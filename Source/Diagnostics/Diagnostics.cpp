@@ -281,18 +281,20 @@ Diagnostics::BaseReadParameters ()
     // Loop over all fields stored in m_varnames
     for (const auto& var : m_varnames) {
         // Check if m_varnames contains a string of the form rho_<species_name>
-        if (var.starts_with("rho_")) {
-            // Extract species name from the string rho_<species_name>
-            const std::string species = var.substr(var.find("rho_") + 4);
+        // or n_<species_name> (number density)
+        if (var.starts_with("rho_") || var.starts_with("n_")) {
+            // Extract species name from the string
+            const std::string_view prefix = var.starts_with("rho_") ? "rho_" : "n_";
+            const std::string species = var.substr(prefix.size());
             // Boolean used to check if species name was misspelled
             bool species_name_is_wrong = true;
             // Loop over all species
             for (int i = 0, n = int(m_all_species_names.size()); i < n; i++) {
-                // Check if species name extracted from the string rho_<species_name>
+                // Check if species name extracted from the string
                 // matches any of the species in the simulation
                 if (species == m_all_species_names[i]) {
                     // Store species index: will be used in RhoFunctor to dump
-                    // rho for this species
+                    // rho (or the number density) for this species
                     m_rho_per_species_index.push_back(i);
                     species_name_is_wrong = false;
                 }

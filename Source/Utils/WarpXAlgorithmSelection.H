@@ -184,6 +184,12 @@ AMREX_ENUM(MomentumPushType,
            SecondHalf,
            Default = Full);
 
+/** \brief Quantity deposited on the grid by the charge deposition functions */
+AMREX_ENUM(DepositedQuantity,
+           ChargeDensity,  /**< Particle weight times charge (and ionization level) */
+           NumberDensity   /**< Particle weight only */
+);
+
 /** \brief Particle shuffling method for binary collisions */
 AMREX_ENUM(
     ParticleShufflingMethod,

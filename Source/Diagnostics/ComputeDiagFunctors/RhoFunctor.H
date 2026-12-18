@@ -2,11 +2,12 @@
 #define WARPX_RHOFUNCTOR_H_
 
 #include "ComputeDiagFunctor.H"
+#include "Utils/WarpXAlgorithmSelection.H"
 
 #include <AMReX_BaseFwd.H>
 
 /**
- * \brief Functor to compute charge density rho into mf_out
+ * \brief Functor to compute charge density rho (or the number density of a species) into mf_out
  */
 class RhoFunctor final : public ComputeDiagFunctor
 {
@@ -25,13 +26,16 @@ public:
      * \param[in] convertRZmodes2cartesian if true, all RZ modes are averaged into one component
      * \param[in] ncomp optional number of component of source MultiFab mf_src
      *                  to be cell-centered in output MultiFab mf_dst
+     * \param[in] deposited_quantity charge density (default) or number density of the species
+     *                               (the number density requires species_index >= 0)
      */
     RhoFunctor (int lev,
                 amrex::IntVect crse_ratio,
                 bool apply_rz_psatd_filter = false,
                 int species_index = -1,
                 bool convertRZmodes2cartesian = true,
-                int ncomp = 1);
+                int ncomp = 1,
+                DepositedQuantity deposited_quantity = DepositedQuantity::ChargeDensity);
 
     /**
      * \brief Compute rho directly into mf_dst
@@ -54,6 +58,9 @@ private:
 
     // Whether to average all modes into one component in RZ geometry
     bool m_convertRZmodes2cartesian;
+
+    // Whether to compute the charge density or the number density
+    DepositedQuantity m_deposited_quantity;
 };
 
 #endif // WARPX_RHOFUNCTOR_H_

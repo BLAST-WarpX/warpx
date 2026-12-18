@@ -1,0 +1,85 @@
+#################################
+####### GENERAL PARAMETERS ######
+#################################
+max_step = 2
+amr.n_cell = 32 32
+amr.max_grid_size = 16
+amr.blocking_factor = 8
+amr.max_level = 0
+geometry.dims = 2
+geometry.prob_lo = 0. 0.
+geometry.prob_hi = 32.e-6 32.e-6
+
+my_constants.L = 32.e-6
+my_constants.n0 = 1.e24
+
+#################################
+###### Boundary Condition #######
+#################################
+boundary.field_lo = periodic periodic
+boundary.field_hi = periodic periodic
+
+#################################
+############ NUMERICS ###########
+#################################
+warpx.verbose = 1
+warpx.const_dt = 1.e-15
+
+# The E and B fields stay zero: the particles at rest do not move
+# and the ions are not ionized
+algo.maxwell_solver = none
+
+# The number density goes through the same shape and filter as rho
+algo.particle_shape = 3
+warpx.use_filter = 1
+
+#################################
+########### SPECIES #############
+#################################
+particles.species_names = electrons ions neutrals photons
+
+electrons.charge = -q_e
+electrons.mass = m_e
+electrons.injection_style = "NUniformPerCell"
+electrons.num_particles_per_cell_each_dim = 2 2
+electrons.profile = parse_density_function
+electrons.density_function(x,y,z) = "n0*(1 + 0.5*cos(2*pi*x/L))"
+electrons.momentum_distribution_type = at_rest
+
+# Partially ionized carbon: the charge of each particle is 2 q_e
+ions.charge = q_e
+ions.mass = 12*m_p
+ions.injection_style = "NUniformPerCell"
+ions.num_particles_per_cell_each_dim = 2 2
+ions.profile = parse_density_function
+ions.density_function(x,y,z) = "0.25*n0*(1 + 0.5*sin(2*pi*z/L))"
+ions.momentum_distribution_type = at_rest
+ions.do_field_ionization = 1
+ions.ionization_initial_level = 2
+ions.ionization_product_species = electrons
+ions.physical_element = C
+
+neutrals.charge = 0.
+neutrals.mass = m_p
+neutrals.injection_style = "NUniformPerCell"
+neutrals.num_particles_per_cell_each_dim = 2 2
+neutrals.profile = parse_density_function
+neutrals.density_function(x,y,z) = "n0*(1 + 0.5*cos(2*pi*(x+z)/L))"
+neutrals.momentum_distribution_type = at_rest
+
+# The photons move along y, so their positions in x and z do not change
+photons.species_type = photon
+photons.injection_style = "NUniformPerCell"
+photons.num_particles_per_cell_each_dim = 1 1
+photons.profile = parse_density_function
+photons.density_function(x,y,z) = "0.5*n0*(1 + 0.5*sin(2*pi*x/L))"
+photons.momentum_distribution_type = constant
+photons.uy = 1.
+
+#################################
+########## DIAGNOSTICS ##########
+#################################
+diagnostics.diags_names = diag1
+diag1.intervals = 2
+diag1.diag_type = Full
+diag1.fields_to_plot = n_neutrals rho_electrons n_ions n_electrons rho_ions n_photons rho_neutrals rho_photons
