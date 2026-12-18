@@ -48,10 +48,32 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace amrex::literals;
 using warpx::fields::FieldType;
+
+namespace
+{
+    /** \brief Species of a per-species field name, prefix + species name.
+     *
+     * \param[in] name requested field name
+     * \param[in] prefix e.g. "jx_"
+     * \param[in] species_names names of all species
+     * \return the species name, or an empty string if name is not prefix + species name
+     */
+    std::string
+    SpeciesOfFieldName (std::string const& name, std::string const& prefix,
+                        std::vector<std::string> const& species_names)
+    {
+        if (name.starts_with(prefix) &&
+            utils::algorithms::is_in(species_names, name.substr(prefix.size()))) {
+            return name.substr(prefix.size());
+        }
+        return {};
+    }
+}
 
 FullDiagnostics::FullDiagnostics (int i, const std::string& name, DiagTypes diag_type):
     Diagnostics{i, name, diag_type},
@@ -414,6 +436,8 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
     // Boolean flag for whether the current density should be deposited before
     // diagnostic output
     bool deposit_current = !m_solver_deposits_current;
+    // Species whose current density is deposited by a functor already
+    std::vector<std::string> species_current_deposited;
 
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER)
     std::vector<std::string> field_names = {"r", "t", "z"};
@@ -449,6 +473,16 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
                                                             false, ncomp);
                 if (update_varnames) {
                     AddRZModesToOutputNames(std::string("j"+field_names[idir]+"_displacement"), ncomp);
+                }
+            } else if ( auto const species = SpeciesOfFieldName(m_varnames_fields[comp], "j"+field_names[idir]+"_",
+                                                                m_all_species_names); !species.empty() ){
+                // The first component of a species deposits its current density in all directions
+                bool const deposit_species_current = !utils::algorithms::is_in(species_current_deposited, species);
+                if (deposit_species_current) { species_current_deposited.push_back(species); }
+                m_all_field_functors[lev][comp] = std::make_unique<JFunctor>(idir, lev, m_crse_ratio,
+                                                            false, deposit_species_current, ncomp, species);
+                if (update_varnames) {
+                    AddRZModesToOutputNames(m_varnames_fields[comp], ncomp);
                 }
             }  else if ( m_varnames_fields[comp].starts_with("T"+field_names[idir]+"_")){
                 // Remove component to get string to lookup in field register.
@@ -942,6 +976,8 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
     // Boolean flag for whether the current density should be deposited before
     // diagnostic output
     bool deposit_current = !m_solver_deposits_current;
+    // Species whose current density is deposited by a functor already
+    std::vector<std::string> species_current_deposited;
 
     using ablastr::fields::Direction;
 
@@ -977,6 +1013,13 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
                 deposit_current = false;
             } else if ( m_varnames[comp] == "j"+field_names[idir]+"_displacement" ) {
                     m_all_field_functors[lev][comp] = std::make_unique<JdispFunctor>(idir, lev, m_crse_ratio, true);
+            } else if ( auto const species = SpeciesOfFieldName(m_varnames[comp], "j"+field_names[idir]+"_",
+                                                                m_all_species_names); !species.empty() ){
+                // The first component of a species deposits its current density in all directions
+                bool const deposit_species_current = !utils::algorithms::is_in(species_current_deposited, species);
+                if (deposit_species_current) { species_current_deposited.push_back(species); }
+                m_all_field_functors[lev][comp] = std::make_unique<JFunctor>(idir, lev, m_crse_ratio, true,
+                                                                             deposit_species_current, 1, species);
             } else if ( m_varnames[comp] == "A"+field_names[idir] ){
                 m_all_field_functors[lev][comp] = std::make_unique<CellCenterFunctor>(warpx.m_fields.get(FieldType::vector_potential_fp_nodal, Direction{idir}, lev), lev, m_crse_ratio);
             } else if ( m_varnames[comp].starts_with("T"+field_names[idir]+"_")){
