@@ -64,14 +64,13 @@ private:
         amrex::Real stl_scale = 1.0;
         amrex::Array<amrex::Real, 3> stl_center{{0.0, 0.0, 0.0}};
         int stl_reverse_normal = 0;
-        int stl_use_bvh = 1;
 
         PermittivityType permittivity_type = PermittivityType::Constant;
         amrex::Real permittivity = 1.0;
         std::string permittivity_function;
     };
 
-    void ReadMaterial (std::string const& name, int default_stl_use_bvh);
+    void ReadMaterial (std::string const& name);
 
     void SetMaterialPermittivity (
         amrex::MultiFab& epsilon,

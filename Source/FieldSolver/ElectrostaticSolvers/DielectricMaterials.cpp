@@ -193,13 +193,10 @@ DielectricMaterials::ReadParameters ()
         "Dielectric materials are currently implemented only for 2D XZ, RZ, and 3D.");
 #endif
 
-    int default_stl_use_bvh = 1;
-    pp_dielectrics.query("stl_use_bvh", default_stl_use_bvh);
-
     m_materials.clear();
     m_materials.reserve(names.size());
     for (auto const& name : names) {
-        ReadMaterial(name, default_stl_use_bvh);
+        ReadMaterial(name);
     }
 
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
@@ -210,13 +207,12 @@ DielectricMaterials::ReadParameters ()
 }
 
 void
-DielectricMaterials::ReadMaterial (std::string const& name, int default_stl_use_bvh)
+DielectricMaterials::ReadMaterial (std::string const& name)
 {
     amrex::ParmParse const pp_material(name);
 
     Material material;
     material.name = name;
-    material.stl_use_bvh = default_stl_use_bvh;
 
     bool const has_implicit_function =
         pp_material.query("implicit_function", material.implicit_function);
@@ -239,7 +235,6 @@ DielectricMaterials::ReadMaterial (std::string const& name, int default_stl_use_
 #endif
         utils::parser::queryWithParser(pp_material, "stl_scale", material.stl_scale);
         pp_material.query("stl_reverse_normal", material.stl_reverse_normal);
-        pp_material.query("stl_use_bvh", material.stl_use_bvh);
 
         std::vector<amrex::Real> center{
             material.stl_center[0], material.stl_center[1], material.stl_center[2]};
@@ -396,7 +391,7 @@ DielectricMaterials::FillSTLSignedDistance (
 {
 #if defined(AMREX_USE_EB) && defined(WARPX_DIM_3D)
     amrex::STLtools stl_tools;
-    stl_tools.setBVHOptimization(material.stl_use_bvh != 0);
+    stl_tools.setBVHOptimization(true);
     stl_tools.read_stl_file(
         material.stl_file, material.stl_scale, material.stl_center,
         material.stl_reverse_normal);

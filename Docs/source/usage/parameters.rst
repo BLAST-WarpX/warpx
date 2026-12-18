@@ -1310,14 +1310,6 @@ to :pp:param:`<diag_name>.fields_to_plot`.
     the per-material parameters below. If this parameter is omitted, no
     dielectric materials are initialized.
 
-.. pp:param:: dielectrics.stl_use_bvh
-    :type: ``0`` or ``1``
-    :default: ``1``
-    :optional:
-
-    Default value of :pp:param:`<dielectric_name>.stl_use_bvh` for all STL
-    dielectric materials.
-
 Each dielectric material must define exactly one geometry source, either an
 analytical implicit function or an STL file.
 
@@ -1357,14 +1349,6 @@ analytical implicit function or an STL file.
 
     Whether to reverse the STL surface normals when building the signed-distance
     field.
-
-.. pp:param:: <dielectric_name>.stl_use_bvh
-    :type: ``0`` or ``1``
-    :default: value of :pp:param:`dielectrics.stl_use_bvh`
-    :optional:
-
-    Whether to use the AMReX bounding-volume hierarchy optimization for this STL
-    dielectric material.
 
 Each dielectric material must also define exactly one permittivity source.
 
