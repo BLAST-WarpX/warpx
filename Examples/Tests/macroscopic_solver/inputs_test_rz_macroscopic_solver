@@ -1,0 +1,86 @@
+# RZ regression test for the macroscopic (dielectric) electromagnetic solver.
+#
+# A TE11 wave propagates in a cylindrical waveguide (PEC wall at r = a).
+# The guide is vacuum for z < z_mat and filled with a lossy dielectric of
+# complex relative permittivity eps_r - i eps_i for z > z_mat. The loss is
+# set as a conductivity sigma = omega0 eps0 eps_i. Beyond z_end, the
+# conductivity rises smoothly, so that the wave is absorbed without
+# reflection. The TE11 mode (azimuthal mode m = 1) is launched at z = 0 by two
+# laser antennas, one for each Cartesian component of the transverse E field.
+#
+# The time step is a quarter wave period divided by an integer, and the last
+# four outputs are a quarter period apart, so that the analysis script can
+# reconstruct the complex field amplitude in steady state.
+
+my_constants.f0 = 300.e9           # wave frequency
+my_constants.T0 = 1./f0
+my_constants.w0 = 2*pi*f0
+my_constants.lambda0 = clight/f0
+my_constants.a = 1.5e-3            # waveguide radius
+my_constants.kc = 1.8411837813406593/a  # TE11 transverse wavenumber
+my_constants.z_mat = 3.e-3         # start of the dielectric
+my_constants.z_end = 7.e-3         # start of the absorbing buffer
+my_constants.L_buf = 2.e-3         # length of the absorbing buffer
+my_constants.eps_r = 4.
+my_constants.eps_i = 0.2
+my_constants.sigma_buf = 500.      # conductivity at the end of the buffer
+my_constants.Tr = 5*T0             # turn-on time of the source
+my_constants.n_quarter = 11        # time steps per quarter period
+
+max_step = 1056                    # 24 periods
+
+amr.n_cell = 16 384
+amr.max_grid_size = 64
+amr.blocking_factor = 8
+amr.max_level = 0
+
+geometry.dims = RZ
+geometry.prob_lo = 0. -0.6e-3
+geometry.prob_hi = a 9.e-3
+warpx.n_rz_azimuthal_modes = 2
+
+boundary.field_lo = none absorbing_silver_mueller
+boundary.field_hi = pec absorbing_silver_mueller
+
+warpx.const_dt = T0/(4*n_quarter)
+warpx.use_filter = 0
+algo.particle_shape = 1  # used by the laser antennas
+warpx.abort_on_warning_threshold = medium
+
+# Macroscopic solver: vacuum, then lossy dielectric, then absorbing buffer
+algo.em_solver_medium = macroscopic
+algo.macroscopic_sigma_method = laxwendroff
+macroscopic.mu = mu0
+macroscopic.epsilon_function(x,y,z) = "epsilon0*(1 + (eps_r - 1)*(z >= z_mat))"
+macroscopic.sigma_function(x,y,z) = "(z >= z_mat)*w0*epsilon0*eps_i + (z > z_end)*sigma_buf*((z - z_end)/L_buf)**2"
+
+# TE11 source. With u = kc r and phi the azimuth, the transverse field is
+#   Ex = 2 [J1(u)/u + (J0(u) - 2 J1(u)/u) sin(phi)^2] f(t)
+#   Ey = 2 (2 J1(u)/u - J0(u)) sin(phi) cos(phi) f(t)
+# normalized to Ex = 1 V/m on axis. The small offset avoids 0/0 at r = 0.
+my_constants.eps = 1.e-12
+lasers.names = te11_x te11_y
+te11_x.profile = parse_field_function
+te11_x.field_function(X,Y,t) = "r2 = X**2 + Y**2 + eps**2; u = kc*sqrt(r2); j1u = jn(1,u)/u;
+                                2*(j1u + (jn(0,u) - 2*j1u)*Y**2/r2) * sin(w0*t)*((t<Tr)*0.5*(1-cos(pi*t/Tr)) + (t>=Tr))"
+te11_x.position = 0. 0. 0.
+te11_x.direction = 0. 0. 1.
+te11_x.polarization = 1. 0. 0.
+te11_x.e_max = 1.
+te11_x.wavelength = lambda0
+te11_y.profile = parse_field_function
+te11_y.field_function(X,Y,t) = "r2 = X**2 + Y**2 + eps**2; u = kc*sqrt(r2); j1u = jn(1,u)/u;
+                                2*(2*j1u - jn(0,u))*X*Y/r2 * sin(w0*t)*((t<Tr)*0.5*(1-cos(pi*t/Tr)) + (t>=Tr))"
+te11_y.position = 0. 0. 0.
+te11_y.direction = 0. 0. 1.
+te11_y.polarization = 0. 1. 0.
+te11_y.e_max = 1.
+te11_y.wavelength = lambda0
+
+# Diagnostics: four outputs over the last wave period, a quarter period apart
+diagnostics.diags_names = diag1
+diag1.intervals = 1023:1056:11
+diag1.diag_type = Full
+diag1.fields_to_plot = Er Et Ez Br Bt Bz
+diag1.dump_rz_modes = 1
+diag1.format = openpmd
