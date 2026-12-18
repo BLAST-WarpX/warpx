@@ -18,6 +18,8 @@
 #include "Utils/ScatteringUtils.H"
 #include "Utils/WarpXAlgorithmSelection.H"
 
+#include <AMReX_Reduce.H>
+
 #include <array>
 
 /**
@@ -241,6 +243,10 @@ public:
             mass_slot3 = pc_products[3]->getMass();
         }
 
+        auto const coefficients = m_angular_distribution.view();
+        amrex::Gpu::DeviceVector<int> energy_range_status(coefficients.m_num_energies ? n_total_pairs : 0, 0);
+        int* const range_status = energy_range_status.empty() ? nullptr : energy_range_status.data();
+
         // First perform all non-product producing collisions
         amrex::ParallelForRNG(n_total_pairs,
         [=] AMREX_GPU_DEVICE (int i, amrex::RandomEngine const& engine) noexcept
@@ -292,7 +298,7 @@ public:
                     soa_products_data[1].m_rdata[PIdx::uz][slot1_idx], m1,
                     -scattering_process.m_energy_penalty*PhysConst::q_e, // *released* energy (negative sign) converted from eV to Joules
                     scattering_process.m_scattering_angle_model, // angular distribution of the products in the center-of-mass frame
-                    ScatteringUtils::AnisotropicCoefficientTable{}, // pass empty table because Legendre-based anisotropic scattering is unsupported for DSMC
+                    ScatteringUtils::AnisotropicCoefficientTable{},
                     /*energy_range_status=*/nullptr,
                     engine);
             }
@@ -358,8 +364,7 @@ public:
                     soa_products_data[3].m_rdata[PIdx::uz][slot3_idx], mass_slot3,
                     -scattering_process.m_energy_penalty*PhysConst::q_e, // *released* energy (negative sign) converted from eV to Joules
                     scattering_process.m_scattering_angle_model, // angular distribution of the products in the center-of-mass frame
-                    ScatteringUtils::AnisotropicCoefficientTable{}, // pass empty table because Legendre-based anisotropic scattering is unsupported for DSMC
-                    /*energy_range_status=*/nullptr,
+                    coefficients, range_status ? &range_status[i] : nullptr,
                     engine);
             }
             else if (process_type == ScatteringProcessType::IONIZATION)
@@ -569,6 +574,11 @@ public:
             }
         });
 
+        if (!energy_range_status.empty()) {
+            auto const [lo, hi] = amrex::Reduce::MinMax(n_total_pairs, range_status);
+            BinaryCollisionUtils::LegendreAngularDistribution::recordEnergyRangeWarnings(lo, hi, "DSMCAngularDistributionTable");
+        }
+
         // Initialize the user runtime components
         for (int i = 0; i < m_num_product_species; i++)
         {
@@ -585,6 +595,7 @@ public:
 private:
     // How many different type of species the collision produces
     int m_num_product_species;
+    BinaryCollisionUtils::LegendreAngularDistribution m_angular_distribution;
     // The scattering processes, in the same order as the input list (and as the indices encoded
     // in the per-pair mask). Used to look up, for each pair, the process type and energy penalty.
     amrex::Vector<ScatteringProcess> m_scattering_processes;

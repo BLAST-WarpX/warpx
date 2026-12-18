@@ -12,8 +12,11 @@
 
 #include "Particles/Collision/ScatteringProcess.H"
 #include "Particles/MultiParticleContainer.H"
+#include "Utils/ScatteringUtils.H"
 
+#include <AMReX_GpuContainers.H>
 #include <AMReX_Math.H>
+#include <AMReX_ParmParse.H>
 #include <AMReX_Vector.H>
 
 enum struct CollisionType { DeuteriumTritiumToNeutronHeliumFusion,
@@ -37,6 +40,25 @@ enum struct NuclearFusionType {
                                 Undefined };
 
 namespace BinaryCollisionUtils{
+
+    class LegendreAngularDistribution
+    {
+    public:
+        void read (amrex::ParmParse const& pp, std::string const& parameter);
+
+        [[nodiscard]] ScatteringUtils::AnisotropicCoefficientTable view () const
+        {
+            return {m_energies.data(), m_coefficients.data(),
+                    static_cast<int>(m_energies.size()), m_num_coefficients};
+        }
+
+        static void recordEnergyRangeWarnings (int minimum_status, int maximum_status, const char* topic);
+
+    private:
+        amrex::Gpu::DeviceVector<amrex::ParticleReal> m_energies;
+        amrex::Gpu::DeviceVector<amrex::ParticleReal> m_coefficients;
+        int m_num_coefficients = 0;
+    };
 
     NuclearFusionType get_nuclear_fusion_type (const std::string& collision_name,
                                                MultiParticleContainer const * mypc);

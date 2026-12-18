@@ -182,12 +182,7 @@ public:
         const CollisionType t_collision_type = m_collision_type;
         const bool t_swap_product_positions = m_swap_product_positions;
         const ScatteringAngleModel t_scattering_angle_model = m_scattering_angle_model;
-        const ScatteringUtils::AnisotropicCoefficientTable t_anisotropic_coefficients{
-            m_legendre_angular_distribution_energies.empty() ? nullptr : m_legendre_angular_distribution_energies.data(),
-            m_legendre_angular_distribution_coefficients.empty() ? nullptr : m_legendre_angular_distribution_coefficients.data(),
-            m_legendre_angular_distribution_num_energies,
-            m_legendre_angular_distribution_num_coefficients
-        };
+        auto const t_anisotropic_coefficients = m_angular_distribution.view();
         bool const check_anisotropic_energy_range = t_scattering_angle_model == ScatteringAngleModel::Legendre;
         amrex::Gpu::DeviceVector<int> energy_range_status(check_anisotropic_energy_range ? n_total_pairs : 0);
         int* const p_energy_range_status = check_anisotropic_energy_range ? energy_range_status.data() : nullptr;
@@ -298,7 +293,8 @@ public:
 
         if (check_anisotropic_energy_range) {
             auto const [minimum_status, maximum_status] = amrex::Reduce::MinMax(n_total_pairs, p_energy_range_status);
-            RecordEnergyRangeWarnings(minimum_status, maximum_status);
+            BinaryCollisionUtils::LegendreAngularDistribution::recordEnergyRangeWarnings(
+                minimum_status, maximum_status, "FusionAngularDistributionTable");
         }
 
         // Initialize the user runtime components
@@ -316,8 +312,6 @@ public:
     }
 
 private:
-    static void RecordEnergyRangeWarnings (int minimum_status, int maximum_status);
-
     // How many different type of species the collision produces
     int m_num_product_species;
     // Vectors of size m_num_product_species storing how many particles of a given species are
@@ -334,10 +328,7 @@ private:
     // created at the position of the second reactant and vice versa.
     bool m_swap_product_positions = false;
     ScatteringAngleModel m_scattering_angle_model{ScatteringAngleModel::Default};
-    amrex::Gpu::DeviceVector<amrex::ParticleReal> m_legendre_angular_distribution_energies;
-    amrex::Gpu::DeviceVector<amrex::ParticleReal> m_legendre_angular_distribution_coefficients;
-    int m_legendre_angular_distribution_num_energies = 0;
-    int m_legendre_angular_distribution_num_coefficients = 0;
+    BinaryCollisionUtils::LegendreAngularDistribution m_angular_distribution;
 };
 
 

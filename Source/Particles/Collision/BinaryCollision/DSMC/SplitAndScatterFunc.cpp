@@ -22,6 +22,12 @@ SplitAndScatterFunc::SplitAndScatterFunc (const std::string& collision_name,
         // scatter kernel uses these to look up, for each colliding pair, the process type,
         // scattering angle model and energy penalty.
         m_scattering_processes = BinaryCollisionUtils::parse_scattering_processes(collision_name);
+        for (auto const& process : m_scattering_processes) {
+            if (process.executor().m_scattering_angle_model == ScatteringAngleModel::Legendre) {
+                m_angular_distribution.read(pp_collision_name, "two_product_reaction_legendre_angular_distribution_coefficients");
+                break;
+            }
+        }
 #ifdef AMREX_USE_GPU
         amrex::Gpu::HostVector<ScatteringProcess::Executor> h_scattering_processes_exe;
         for (auto const& p : m_scattering_processes) {
