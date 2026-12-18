@@ -4400,8 +4400,10 @@ Maxwell solver: kinetic-fluid hybrid
     so it smooths only along the magnetic field: :math:`\mathbf{c}` is the unit vector :math:`\mathbf{b}` along
     :math:`\mathbf{B}` (its part in the simulated directions, in 1D and 2D) times :math:`\min(|\mathbf{B}| / B_\mathrm{ref}, 1)`,
     with :math:`B_\mathrm{ref}` set by :pp:param:`hybrid_pic_model.hall_filter_bref`.
-    The filtered Hall term stays perpendicular to :math:`\mathbf{B}`, like the unfiltered one, so the filter does not
-    add a parallel electric field that would let field lines slip through the plasma (break the frozen-in condition).
+    Where the field direction does not change over a few cells, the filtered Hall term stays perpendicular to
+    :math:`\mathbf{B}`, like the unfiltered one. The small parallel electric field that remains comes only from the
+    change of field direction across the filter stencil, so the filter does much less to break the frozen-in condition
+    (let field lines slip through the plasma) than a filter that also smooths across the field.
     The whistler frequency becomes :math:`S(k)^2` times its unfiltered value, which slows down the fastest,
     grid-scale whistler waves that set the explicit limit on the B-field substeps
     (:pp:param:`hybrid_pic_model.substeps`). For a uniform field, the highest whistler frequency on the grid drops by a

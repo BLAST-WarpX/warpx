@@ -443,11 +443,12 @@ namespace
      *  along the magnetic field only (FieldAlignedFilterAt). The filter
      *  direction is c = b_r min(|B| / B_ref, 1), with b_r the part of the unit
      *  vector b = B / |B| in the simulated directions, written in index units
-     *  (|c| is the step along the field line in cells). The filter leaves E_Hall
-     *  perpendicular to B, as the unfiltered Hall term is, so that it does not
-     *  add a parallel electric field, which would let field lines slip through
-     *  the plasma; it does not act near magnetic nulls, where B_ref sets how
-     *  close. The whistler frequency is reduced by S(k)^2 for wave vectors along
+     *  (|c| is the step along the field line in cells). Where the field
+     *  direction is uniform over the stencil, S keeps E_Hall perpendicular to
+     *  B, as the unfiltered Hall term is; the parallel electric field that
+     *  remains, which would let field lines slip through the plasma, comes only
+     *  from the change of field direction across the stencil. The filter does
+     *  not act near magnetic nulls, where B_ref sets how close. The whistler frequency is reduced by S(k)^2 for wave vectors along
      *  the field, which relaxes the explicit limit on the B substeps.
      *  S is symmetric, so the sum over the grid of E_Hall . J_e is
      *  sum((S J_e x B) . S J_e / S rho) = 0 for any density profile.
