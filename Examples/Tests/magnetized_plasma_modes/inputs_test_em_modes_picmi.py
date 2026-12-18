@@ -96,8 +96,6 @@ class EMModes(object):
         include_es_solver=False,
         use_rkf45=False,
         use_preconditioner=False,
-        hall_filter_npass=0,
-        substeps=None,
     ):
         """Get input parameters for the specific case desired."""
         self.solver = solver
@@ -108,7 +106,6 @@ class EMModes(object):
         self.include_es_solver = include_es_solver
         self.use_rkf45 = use_rkf45
         self.use_preconditioner = use_preconditioner
-        self.hall_filter_npass = hall_filter_npass
 
         # sanity check
         assert dim > 0 and dim < 4, f"{dim}-dimensions not a valid input"
@@ -117,9 +114,6 @@ class EMModes(object):
         params = self.DARWIN_PARAMS if self.solver == "darwin" else self.OHM_PARAMS
         for key, val in params.items():
             setattr(self, key, val)
-
-        if substeps is not None:
-            self.substeps = substeps
 
         # get simulation parameters from the defaults given the direction of
         # the initial B-field and the dimensionality
@@ -341,12 +335,6 @@ class EMModes(object):
                 plasma_resistivity=self.eta,
                 substeps=self.substeps,
                 use_rkf45=self.use_rkf45,
-                hall_filter_npass=(
-                    self.hall_filter_npass if self.hall_filter_npass > 0 else None
-                ),
-                hall_filter_bref=(
-                    0.5 * abs(self.B0) if self.hall_filter_npass > 0 else None
-                ),
             )
             simulation.solver = self.solver_obj
 
@@ -561,18 +549,6 @@ parser.add_argument(
     action="store_true",
 )
 parser.add_argument(
-    "--hall_filter_npass",
-    help="Ohm only: number of passes of the field-aligned Hall-term filter",
-    type=int,
-    default=0,
-)
-parser.add_argument(
-    "--substeps",
-    help="Ohm only: number of B-field substeps per timestep (default 40)",
-    type=int,
-    default=None,
-)
-parser.add_argument(
     "--use_preconditioner",
     help="Darwin only: precondition the GMRES solve with the factored-Laplacian "
     "multigrid preconditioner",
@@ -596,7 +572,5 @@ run = EMModes(
     include_es_solver=args.include_es_solver,
     use_rkf45=args.use_rkf45,
     use_preconditioner=args.use_preconditioner,
-    hall_filter_npass=args.hall_filter_npass,
-    substeps=args.substeps,
 )
 simulation.step()
