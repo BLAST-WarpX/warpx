@@ -341,10 +341,11 @@ class EMModes(object):
                 plasma_resistivity=self.eta,
                 substeps=self.substeps,
                 use_rkf45=self.use_rkf45,
-                hall_filter_npass_each_dir=(
-                    [self.hall_filter_npass] * self.dim
-                    if self.hall_filter_npass > 0
-                    else None
+                hall_filter_npass=(
+                    self.hall_filter_npass if self.hall_filter_npass > 0 else None
+                ),
+                hall_filter_bref=(
+                    0.5 * abs(self.B0) if self.hall_filter_npass > 0 else None
                 ),
             )
             simulation.solver = self.solver_obj
@@ -561,7 +562,7 @@ parser.add_argument(
 )
 parser.add_argument(
     "--hall_filter_npass",
-    help="Ohm only: number of passes of the Hall-term filter in each direction",
+    help="Ohm only: number of passes of the field-aligned Hall-term filter",
     type=int,
     default=0,
 )

@@ -482,14 +482,18 @@ public:
 
     bool m_holmstrom_vacuum_region = false;
 
-    /** Number of 1-2-1 passes, in each direction, of the binomial filter
-     *  applied to the electron current and to J_e x B in the Hall term (see
-     *  hybrid_pic_model.hall_filter_npass_each_dir). */
-    amrex::IntVect m_hall_filter_npass = amrex::IntVect(0);
-    /** Largest supported number of Hall-term filter passes per direction. */
+    /** Number of passes of the field-aligned filter applied to the electron
+     *  current and density and to the Hall term (see
+     *  hybrid_pic_model.hall_filter_npass). */
+    int m_hall_filter_npass = 0;
+    /** Largest supported number of Hall-term filter passes. */
     static constexpr int hall_filter_max_npass = 4;
-    /** Whether the Hall-term filter has at least one pass in some direction. */
-    [[nodiscard]] bool UseHallFilter () const { return m_hall_filter_npass.max() > 0; }
+    /** Whether the Hall term is filtered. */
+    [[nodiscard]] bool UseHallFilter () const { return m_hall_filter_npass > 0; }
+    /** Field strength (T) at and above which the Hall-term filter acts at
+     *  full strength; below it the strength scales with |B|
+     *  (hybrid_pic_model.hall_filter_bref). */
+    amrex::Real m_hall_filter_bref = 0.0;
 
     /** Density sampling for the vacuum-seam decision, see VacuumSeamSwitchMode. */
     VacuumSeamSwitchMode m_vacuum_seam_switch_mode = VacuumSeamSwitchMode::Edge;

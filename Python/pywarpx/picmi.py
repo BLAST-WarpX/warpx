@@ -2297,9 +2297,13 @@ class HybridPICSolver(
         default=None,
         description='Sampling of the density that decides the vacuum-seam treatment -- the Holmstrom vacuum branch when holmstrom_vacuum_region is True and the density-floor selection of the guarded Hall term otherwise: "edge" (legacy per-component edge average), "node" (endpoint minimum), or "cell" (adjacent-cell minimum -- one decision for all three E components of an index, removing the per-component half-cell decision offsets at the plasma/vacuum seam). Cartesian only. (default "edge")',
     )
-    hall_filter_npass_each_dir: list[int] | None = Field(
+    hall_filter_npass: int | None = Field(
         default=None,
-        description="Number of passes, in each direction, of the binomial filter applied in the Hall term of Ohm's law, E = S[(S J_e) x B/(e S n)] with J_e = J - J_i. This slows down grid-scale whistler waves, which allows fewer B-field substeps, while the Hall term still does no net work. Dividing by the filtered density keeps the Hall term from being amplified next to steep density gradients. The filtered density is floored on the nodes, independent of ``vacuum_seam_switch_mode``. One value per dimension of the simulation. Cartesian geometry only. (default 0 in each direction, i.e. no filtering)",
+        description="Number of passes of the field-aligned filter applied in the Hall term of Ohm's law, E = S[(S J_e) x B/(e S n)] with J_e = J - J_i. The filter smooths along the magnetic field only, which slows down grid-scale whistler waves and allows fewer B-field substeps, while the Hall term stays perpendicular to B and still does no net work. Cartesian geometry only, at most 4 passes. (default 0, i.e. no filtering)",
+    )
+    hall_filter_bref: float | str | None = Field(
+        default=None,
+        description="Magnetic field strength (T) below which the Hall-term filter is weakened in proportion to the field strength, so that it does not act at magnetic nulls. Required when ``hall_filter_npass`` > 0.",
     )
     Jx_external_function: float | str | None = Field(
         default=None,
@@ -2389,9 +2393,8 @@ class HybridPICSolver(
         pywarpx.hybridpicmodel.max_substep_attempts = self.max_substep_attempts
         pywarpx.hybridpicmodel.holmstrom_vacuum_region = self.holmstrom_vacuum_region
         pywarpx.hybridpicmodel.vacuum_seam_switch_mode = self.vacuum_seam_switch_mode
-        pywarpx.hybridpicmodel.hall_filter_npass_each_dir = (
-            self.hall_filter_npass_each_dir
-        )
+        pywarpx.hybridpicmodel.hall_filter_npass = self.hall_filter_npass
+        pywarpx.hybridpicmodel.hall_filter_bref = self.hall_filter_bref
         pywarpx.hybridpicmodel.__setattr__(
             "Jx_external_grid_function(x,y,z,t)",
             pywarpx.my_constants.mangle_expression(
