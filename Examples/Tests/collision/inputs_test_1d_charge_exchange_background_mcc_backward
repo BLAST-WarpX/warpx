@@ -1,0 +1,5 @@
+# Charge exchange with background_mcc, backward scattering angle model:
+# with equal masses, the ion keeps its velocity.
+FILE = inputs_base_1d_charge_exchange_background_mcc
+
+mcc.charge_exchange_scattering_angle_model = backward
