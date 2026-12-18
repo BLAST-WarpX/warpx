@@ -30,3 +30,13 @@ add_warpx_test(
     "analysis_default_regression.py --path diags/diag1000100"  # checksum
     OFF  # dependency
 )
+
+add_warpx_test(
+    test_rz_macroscopic_solver  # name
+    RZ  # dims
+    2  # nprocs
+    inputs_test_rz_macroscopic_solver  # inputs
+    "analysis_fields_rz.py diags/diag1/"  # analysis
+    "analysis_default_regression.py --path diags/diag1/"  # checksum
+    OFF  # dependency
+)
