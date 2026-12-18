@@ -4422,6 +4422,56 @@ Maxwell solver: kinetic-fluid hybrid
     piecewise-constant-per-cell decision for all three components. Both are
     vacuum-favoring. Only supported in 3D and 2D (XZ) Cartesian geometry.
 
+.. pp:param:: hybrid_pic_model.hall_filter_npass
+    :type: ``int``
+    :default: ``0``
+    :optional:
+
+    If :pp:param:`algo.maxwell_solver` is set to ``hybrid``, this sets the number of passes of a filter :math:`S`
+    applied in the Hall term of the generalized Ohm's law,
+
+    .. math::
+
+        \mathbf{E}_\mathrm{Hall} = S\left[\frac{(S\,\mathbf{J}_e) \times \mathbf{B}}{q_e\, S n_e}\right],
+        \qquad \mathbf{J}_e = \mathbf{J} - \mathbf{J}_i .
+
+    Each pass is :math:`1 + \frac{1}{4}(\mathbf{c}\cdot\nabla)^2`, discretized on the nodes in units of the cell size,
+    so it smooths only along the magnetic field: :math:`\mathbf{c}` is the unit vector :math:`\mathbf{b}` along
+    :math:`\mathbf{B}` (its part in the simulated directions, in 1D and 2D) times :math:`\min(|\mathbf{B}| / B_\mathrm{ref}, 1)`,
+    with :math:`B_\mathrm{ref}` set by :pp:param:`hybrid_pic_model.hall_filter_bref`.
+    Where the field direction does not change over a few cells, the filtered Hall term stays perpendicular to
+    :math:`\mathbf{B}`, like the unfiltered one. The small parallel electric field that remains comes only from the
+    change of field direction across the filter stencil, so the filter does much less to break the frozen-in condition
+    (let field lines slip through the plasma) than a filter that also smooths across the field.
+    The whistler frequency becomes :math:`S(k)^2` times its unfiltered value, which slows down the fastest,
+    grid-scale whistler waves that set the explicit limit on the B-field substeps
+    (:pp:param:`hybrid_pic_model.substeps`). For a uniform field, the highest whistler frequency on the grid drops by a
+    factor of about 5.5, 8 and 12 for one, two and four passes when the field is along a grid axis, and by about 3, 5
+    and 8 when it is along a cell diagonal in 3D; the number of substeps needed for stability drops by up to the same
+    factor. A wave with wavenumber :math:`k_\parallel` along the field changes frequency by a relative amount of about
+    :math:`N (k_\parallel \Delta x)^2 / 2` for :math:`N` passes. Because :math:`S` is symmetric, the filtered Hall term
+    does no net work on the electron current, for any density profile. Since
+    :math:`\mathbf{J}_e = -q_e n_e \mathbf{v}_e`, the ratio :math:`S\,\mathbf{J}_e / S n_e` is a density-weighted
+    average of the electron velocity along the field, so the filter does not amplify the Hall term next to steep
+    density gradients or at a plasma-vacuum edge. With the filter, the filtered density is floored on the nodes at
+    :pp:param:`hybrid_pic_model.n_floor`, independent of :pp:param:`hybrid_pic_model.vacuum_seam_switch_mode`, which
+    then only affects the other terms. With :pp:param:`hybrid_pic_model.holmstrom_vacuum_region`, the Hall term is set to
+    zero on the nodes where the density is below the floor before the outer filter is applied. The filter does not mix
+    values across non-periodic boundaries; at PEC boundaries, the components of :math:`\mathbf{J}_e` and of the Hall
+    term tangential to the boundary are zero on the boundary nodes. Only supported in Cartesian geometry, with at most
+    4 passes.
+
+.. pp:param:: hybrid_pic_model.hall_filter_bref
+    :type: ``float``
+    :optional:
+
+    The magnetic field strength (in T) at and above which the Hall-term filter
+    (:pp:param:`hybrid_pic_model.hall_filter_npass`) acts at full strength. Below it, the filter step along the field
+    is reduced in proportion to :math:`|\mathbf{B}|`, so the filter does not act at magnetic nulls, where the direction
+    of the field is not defined and where smoothing would let field lines reconnect. Whistler waves are slow where the
+    field is weak, so they need little filtering there. A value of a fraction (for example a quarter to a half) of the
+    typical field strength works well. Required when :pp:param:`hybrid_pic_model.hall_filter_npass` is positive.
+
 .. pp:param:: hybrid_pic_model.add_external_fields
     :type: ``bool``
     :default: ``false``

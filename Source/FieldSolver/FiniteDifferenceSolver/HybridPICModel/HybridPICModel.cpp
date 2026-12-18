@@ -67,6 +67,23 @@ void HybridPICModel::ReadParameters ()
 
     utils::parser::queryWithParser(pp_hybrid, "holmstrom_vacuum_region", m_holmstrom_vacuum_region);
 
+    // Field-aligned filter in the Hall term, E = S[(S J_e) x B / (e S n)], to
+    // slow down grid-scale whistler waves (see HybridPICSolveECartesian).
+    utils::parser::queryWithParser(pp_hybrid, "hall_filter_npass", m_hall_filter_npass);
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        m_hall_filter_npass >= 0 && m_hall_filter_npass <= hall_filter_max_npass,
+        "hybrid_pic_model.hall_filter_npass must be between 0 and "
+        + std::to_string(hall_filter_max_npass) + ".");
+    if (UseHallFilter()) {
+#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
+        WARPX_ABORT_WITH_MESSAGE(
+            "hybrid_pic_model.hall_filter_npass is only implemented in Cartesian geometry.");
+#endif
+        utils::parser::getWithParser(pp_hybrid, "hall_filter_bref", m_hall_filter_bref);
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(m_hall_filter_bref > 0._rt,
+            "hybrid_pic_model.hall_filter_bref must be positive.");
+    }
+
     // edge | node | cell (see VacuumSeamSwitchMode); an unknown value aborts
     // naming the accepted values.
     pp_hybrid.query_enum_case_insensitive("vacuum_seam_switch_mode", m_vacuum_seam_switch_mode);
