@@ -1,0 +1,57 @@
+max_step = 2400
+amr.n_cell = 8 8 32
+amr.max_grid_size = 16
+amr.max_level = 0
+geometry.dims = 3
+geometry.prob_lo     = -0.05 -0.05 -0.15
+geometry.prob_hi     = +0.05 +0.05 +1.45
+
+warpx.const_dt = 2.5e-12
+algo.maxwell_solver = none
+
+# Boundary condition
+boundary.field_lo = pec pec pec
+boundary.field_hi = pec pec pec
+
+# Order of particle shape factors
+algo.particle_shape = 1
+
+# Two electrons off the axis, and one that also has transverse momentum
+particles.species_names = electron
+electron.charge = -q_e
+electron.mass = m_e
+electron.injection_style = "MultipleParticles"
+electron.multiple_particles_pos_x = 0.002 0.0 -0.005
+electron.multiple_particles_pos_y = 0.0 0.008 0.001
+electron.multiple_particles_pos_z = 0.0 0.0 0.0
+electron.multiple_particles_ux = 0.0 0.0 0.002
+electron.multiple_particles_uy = 0.0 0.0 -0.004
+electron.multiple_particles_uz = 1.0 1.0 1.0  # gamma*beta
+electron.multiple_particles_weight = 1.0 1.0 1.0
+
+# The first solenoid starts before z = 0
+lattice.elements = drift1 sol1 drift2 sol2
+
+drift1.type = drift
+drift1.ds = -0.1
+
+sol1.type = sol
+sol1.ds = 0.6
+sol1.bscale = 0.015
+sol1.coil_length = 0.1
+sol1.coil_radius = 0.025
+sol1.nonlinear_terms = 3
+
+drift2.type = drift
+drift2.ds = 0.1
+
+sol2.type = sol
+sol2.ds = 0.6
+sol2.bscale = -0.01
+sol2.coil_length = 0.06
+sol2.coil_radius = 0.03
+
+# Diagnostics
+diagnostics.diags_names = diag1
+diag1.intervals = 2400
+diag1.diag_type = Full
