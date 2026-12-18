@@ -3354,7 +3354,7 @@ Details about the collision models can be found in the :ref:`theory section <mul
     :type: ``float``
     :optional:
 
-    Only for ``pairwisecoulomb``. A provided fixed Coulomb logarithm of the
+    Only for ``pairwisecoulomb`` and ``background_stopping``. A provided fixed Coulomb logarithm of the
     collision type ``<collision_name>``.
     For example, a typical Coulomb logarithm has a form of
     :math:`\ln(\lambda_D/R)`,
@@ -3362,8 +3362,22 @@ Details about the collision models can be found in the :ref:`theory section <mul
     :math:`R\approx1.4A^{1/3}` is the effective Coulombic radius of the nucleus,
     :math:`A` is the mass number.
     If this is not provided, or if a non-positive value is provided,
-    a Coulomb logarithm will be computed automatically according to the algorithm in
+    a Coulomb logarithm will be computed automatically. For ``pairwisecoulomb``, this follows the algorithm in
     :cite:t:`param-PerezPOP2012`, including all species.
+    For ``background_stopping``, it is instead computed for each particle as
+
+    .. math::
+        \log\Lambda = \frac{1}{2}\log\left[\frac{b_{cl}^2 + (\lambda_{De} + b_q)^2}{b_{cl}^2 + b_q^2}\right],
+
+    which joins the classical and quantum limits smoothly, tends to :math:`\log(\lambda_{De}/\sqrt{b_{cl}^2 + b_q^2})`
+    when :math:`\lambda_{De} \gg b_{cl}, b_q`, and stays positive. Here
+    :math:`\lambda_{De}` is the electron Debye length of the background,
+    :math:`b_{cl} = |q q_b|/(4\pi\epsilon_0 m_r u^2)` is the classical 90-degree impact parameter,
+    :math:`b_q = \hbar/(2 m_r u)` is the quantum cutoff, :math:`m_r` is the reduced mass of the pair,
+    and :math:`u^2 = v^2 + 2T_b/m_b` with :math:`v` the speed of the particle and :math:`T_b`, :math:`m_b` the
+    temperature and mass of the background species.
+    For ``background_type = ions``, the electrons are assumed to be quasi-neutral (:math:`n_e = Z n_i`)
+    and at the background temperature.
 
 .. pp:param:: <collision_name>.event_multiplier
     :type: ``float``
@@ -3512,8 +3526,8 @@ Details about the collision models can be found in the :ref:`theory section <mul
         \frac{dV}{dt} = - \frac{2^{1/2}n_eZ_b^2e^4m_e^{1/2}\log\Lambda}{12\pi^{3/2}\epsilon_0M_bT_e^{3/2}}V
 
     where :math:`V` is each velocity component, :math:`n_e` is the background density, :math:`Z_b` is the ion charge state,
-    :math:`e` is the electron charge, :math:`m_e` is the background mass, :math:`\log\Lambda=\log((12\pi/Z_b)(n_e\lambda_{de}^3))`,
-    :math:`\lambda_{de}` is the DeBye length, and :math:`M_b` is the ion mass.
+    :math:`e` is the electron charge, :math:`m_e` is the background mass, :math:`\log\Lambda` is the Coulomb logarithm (see below),
+    and :math:`M_b` is the ion mass.
     The equation is integrated over a time step, giving :math:`V(t+dt) = V(t)*\exp(-\alpha*{dt})`
     where :math:`\alpha` is the factor multiplying :math:`V`.
 
@@ -3526,10 +3540,31 @@ Details about the collision models can be found in the :ref:`theory section <mul
 
     where :math:`W_b` is the ion energy, :math:`n_i` is the background density,
     :math:`Z` is the charge state of the background ions, :math:`Z_b` is the ion charge state,
-    :math:`e` is the electron charge, :math:`M_b` is the ion mass, :math:`\log\Lambda=\log((12\pi/Z_b)(n_i\lambda_{di}^3))`,
-    :math:`\lambda_{di}` is the DeBye length, and :math:`M` is the background ion mass.
+    :math:`e` is the electron charge, :math:`M_b` is the ion mass, :math:`\log\Lambda` is the Coulomb logarithm (see below),
+    and :math:`M` is the background ion mass.
     The equation is integrated over a time step, giving :math:`W_b(t+dt) = ((W_b(t)^{3/2}) - 3/2\beta{dt})^{2/3}`
     where :math:`\beta` is the term on the r.h.s except :math:`W_b`.
+
+.. pp:param:: <collision_name>.use_chandrasekhar
+    :type: ``int``
+    :default: ``0``
+    :optional:
+
+    Only for ``background_stopping``. If ``1``, the asymptotic formulas of Goldston and Rutherford described
+    in :pp:param:`<collision_name>.background_type` are replaced by the full Chandrasekhar energy relaxation rate
+    from the NRL Plasma Formulary, valid at any ratio of the particle speed to the background thermal speed,
+
+    .. math::
+        \frac{dE}{dt} = -\nu_\epsilon E, \quad
+        \nu_\epsilon = 2\left[\frac{m}{m_b}\psi(x) - \psi'(x)\right]\nu_0, \quad
+        \nu_0 = \frac{q^2q_b^2 \log\Lambda\, n_b}{4\pi\epsilon_0^2 m^2 v^3}, \quad
+        x = \frac{m_b v^2}{2T_b},
+
+    with :math:`\psi(x) = \mathrm{erf}(\sqrt{x}) - (2/\sqrt{\pi})\sqrt{x}e^{-x}`.
+    The particle velocity is scaled by :math:`\exp(-\nu_\epsilon\,dt/2)` each step.
+    :math:`\nu_\epsilon` is negative for particles slower than the background thermal speed, so that the mean
+    energy relaxes toward the thermal level. The speed used in :math:`\nu_\epsilon` is floored at an energy of
+    :math:`10^{-3}T_b`. The Coulomb logarithm is computed as described in :pp:param:`<collision_name>.CoulombLog`.
 
 .. pp:param:: <collision_name>.scattering_processes
     :type: ``strings`` separated by spaces
