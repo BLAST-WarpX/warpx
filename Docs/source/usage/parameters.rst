@@ -1303,6 +1303,90 @@ additionally define the electric potential at the embedded boundary with an anal
       the same input used by the domain ``thermal`` particle boundary condition. The same standard
       deviation is used to sample all components.
 
+.. _running-cpp-parameters-dielectrics:
+
+Dielectric Materials
+--------------------
+
+Dielectric materials define a spatially varying relative permittivity for the
+lab-frame multigrid electrostatic solve. This feature requires WarpX to be compiled with
+`WarpX_EB=ON` (the default) and is currently supported in 2D XZ, RZ, and 3D, and requires
+:pp:param:`warpx.do_electrostatic` to be ``labframe`` or
+``labframe-electromagnetostatic``. Dielectric materials are not currently
+supported with the FFT Poisson solver, nonzero lab-frame Poisson ``beta``, or
+moving-window simulations.
+
+If dielectric materials overlap, the material listed latest in
+:pp:param:`dielectrics.names` takes precedence for the permittivity field and the
+diagnostic material-id mask. Similarly, if a dielectric material overlaps with a
+conductor, the conductor takes precedence. WarpX also builds a signed-distance field for the
+union of all dielectric materials. The diagnostic fields ``dielectric_epsilon``,
+``dielectric_signed_distance``, and ``dielectric_mask`` can be added explicitly
+to :pp:param:`<diag_name>.fields_to_plot`.
+
+.. pp:param:: dielectrics.names
+    :type: list of ``string``
+    :optional:
+
+    Names of dielectric materials. Each name is used as an input namespace for
+    the per-material parameters below. If this parameter is omitted, no
+    dielectric materials are initialized.
+
+Each dielectric material must define exactly one geometry source, either an
+analytical implicit function or an STL file.
+
+.. pp:param:: <dielectric_name>.implicit_function
+    :type: ``string``
+
+    A function of ``x``, ``y``, and ``z`` that defines the dielectric surface.
+    The surface lies where the function value is zero; the material interior is
+    where the function value is positive. In 2D XZ and RZ simulations, ``y`` is
+    set to zero.
+
+.. pp:param:: <dielectric_name>.stl_file
+    :type: ``string``
+
+    Path to an `STL file <https://en.wikipedia.org/wiki/STL_(file_format)>`__
+    that defines the dielectric geometry.
+
+.. pp:param:: <dielectric_name>.stl_scale
+    :type: ``float``
+    :default: ``1.0``
+    :optional:
+
+    Scaling factor applied to the STL geometry.
+
+.. pp:param:: <dielectric_name>.stl_center
+    :type: list of ``3 floats``
+    :default: ``0.0 0.0 0.0``
+    :optional:
+
+    Center offset applied to the STL geometry.
+
+.. pp:param:: <dielectric_name>.stl_reverse_normal
+    :type: ``0`` or ``1``
+    :default: ``0``
+    :optional:
+
+    Whether to reverse the STL surface normals when building the signed-distance
+    field.
+
+Each dielectric material must also define exactly one permittivity source.
+
+.. pp:param:: <dielectric_name>.permittivity
+    :type: ``float``
+
+    Constant relative permittivity inside the material. The value must be finite
+    and greater than or equal to ``1.0``.
+
+.. pp:param:: <dielectric_name>.permittivity_function(x,y,z)
+    :type: ``string``
+
+    Relative permittivity inside the material as a function of ``x``, ``y``,
+    and ``z``. It is evaluated once at initialization.
+    In 2D XZ and RZ simulations, ``y`` is set to zero. All
+    evaluated values must be finite and greater than or equal to ``1.0``.
+
 .. _param-particle-thermalizer:
 
 Particle thermalizer
@@ -1823,7 +1907,8 @@ Particle initialization
 
       * ``<species_name>.flux_direction`` (``int``) only used when injecting from a plane, ``-1`` or ``+1``, direction of flux relative to the plane
 
-      * ``<species_name>.num_particles_per_cell`` (``float``)
+      * ``<species_name>.num_particles_per_cell`` (``float``) average number of macroparticles emitted per cell of the emitting surface *and per time step*.
+        It can therefore be a non-integer (e.g. smaller than 1): in each cell and at each time step, the number of emitted macroparticles is randomly rounded down or up, so as to obtain the correct average.
 
       * ``<species_name>.flux_tmin`` (``float``) optional time at which the flux will be turned on. Ignored when negative.
 
@@ -3150,6 +3235,36 @@ The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries
 
             * ``<element_name>.dBdx`` (``float``, in Tesla/meter) optional (default: 0.) the magnetic field gradient
               The field applied to the particles will be ``Bx = dBdx*y`` and ``By = -dBdx*x``.
+
+        * ``sol`` for a solenoid with fringe fields.
+          The magnetic field :math:`B_0(z)` on the axis is the one of a cylindrical current sheet (length :math:`l`, radius :math:`R`) in the center of the element.
+          The field off the axis is its expansion in the radius :math:`r`.
+          This is the model of ``addnewsolenoid`` by D. P. Grote in Warp
+          (:cite:t:`param-Friedman2014`, `source code <https://bitbucket.org/berkeleylab/warp/src/19c22cfe887dcbbf1c6ade459109e04b13baeb06/scripts/lattice/solenoid.py>`__):
+
+          .. math::
+
+             B_0(z) &= \frac{\mathrm{bscale}}{2} \sqrt{1 + \frac{4R^2}{l^2}} \left[ \frac{z + l/2}{\sqrt{(z + l/2)^2 + R^2}} - \frac{z - l/2}{\sqrt{(z - l/2)^2 + R^2}} \right] \\
+             B_z &= B_0 - \frac{r^2}{4} \frac{d^2B_0}{dz^2} + \frac{r^4}{64} \frac{d^4B_0}{dz^4} - \dots \\
+             B_r &= -\frac{r}{2} \frac{dB_0}{dz} + \frac{r^3}{16} \frac{d^3B_0}{dz^3} - \dots
+
+          where :math:`z` is relative to the center of the element.
+          The field is zero outside of the element and for :math:`r \geq R`.
+          This element is not supported in 2D (XZ).
+          This requires these additional parameters:
+
+            * ``<element_name>.ds`` (``float``, in meters) the segment length, including the fringe fields.
+              For comparison, Warp by default includes fringe fields of 10 coil radii on each side of the coil.
+              There is a warning if the field on the axis at the ends of the element is more than 1% of ``bscale``.
+
+            * ``<element_name>.bscale`` (``float``, in Tesla) the magnetic field on the axis in the center of the solenoid
+
+            * ``<element_name>.coil_length`` (``float``, in meters) the length :math:`l` of the current sheet
+
+            * ``<element_name>.coil_radius`` (``float``, in meters) the radius :math:`R` of the current sheet
+
+            * ``<element_name>.nonlinear_terms`` (``integer``, between 0 and 3) optional (default: 1) the number of terms after the linear one in the expansion in the radius.
+              The expansion converges slowly for particles close to the coil radius, where more terms can also be less accurate.
 
         * ``line`` a sub-lattice (line) of elements to append to the lattice.
 
@@ -4911,7 +5026,7 @@ In-situ capabilities can be used by turning on Sensei or Ascent (provided they a
     :optional:
 
     Fields written to output.
-    Possible scalar fields: ``part_per_cell`` ``rho`` ``phi`` ``F`` ``part_per_grid`` ``proc_num`` ``divE`` ``divB`` ``eb_covered`` ``rho_<species_name>``, ``T_<species_name>``, and ``part_per_cell_<species_name>``, where ``<species_name>`` must match the name of one of the available particle species.
+    Possible scalar fields: ``part_per_cell``, ``rho``, ``phi``, ``F``, ``part_per_grid``, ``proc_num``, ``divE``, ``divB``, ``eb_covered``, ``dielectric_epsilon``, ``rho_<species_name>``, ``T_<species_name>``, and ``part_per_cell_<species_name>``, where ``<species_name>`` must match the name of one of the available particle species.
     ``T_<species_name>`` is the temperature in eV (valid for relativistic velocities, consistent with the Maxwell-Juttner distribution).
     With the hybrid-PIC solver (:pp:param:`algo.maxwell_solver` = ``hybrid``), the scalar fields ``Te`` (electron temperature in K: implied by the electron-pressure closure, or the evolved state variable when :pp:param:`hybrid_pic_model.solve_electron_energy_equation` is on) and ``Pe`` (electron pressure in Pa, as used in the Ohm's-law E-field solve) are also available.
     With :pp:param:`<species_name>.do_temperature_deposition`, the per-direction temperatures ``Tx_<species_name>``, ``Ty_<species_name>`` and ``Tz_<species_name>`` (``Tr_``, ``Tt_`` and ``Tz_`` in RZ and RCYLINDER, ``Tr_``, ``Tt_`` and ``Tp_`` in RSPHERE) are also available, in K.

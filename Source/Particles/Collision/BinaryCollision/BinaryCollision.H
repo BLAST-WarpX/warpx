@@ -696,7 +696,7 @@ public:
                 // The particles are sorted by weight in decreasing order. This gives more of the correction
                 // to the heavier particles, having a smallar effect on their momenta, and typically
                 // requiring fewer particles to absorb or give off the extra energy.
-                // This is done for all cells at once with a segmented sort (on GPU), rather than with
+                // This is done for all cells at once with a segmented sort, rather than with
                 // a serial sort per cell inside the loop over cells below.
                 if (m_energy_correction_sort_by_weight) {
                     ParticleUtils::SortIndicesByDecreasingWeightInEachCell(
@@ -1227,7 +1227,7 @@ public:
                 // The particles are sorted by weight in decreasing order. This gives more of the correction
                 // to the heavier particles, having a smallar effect on their momenta, and typically
                 // requiring fewer particles to absorb or give off the extra energy.
-                // This is done for all cells at once with a segmented sort (on GPU), rather than with
+                // This is done for all cells at once with a segmented sort, rather than with
                 // a serial sort per cell inside the loop over cells below.
                 if (m_energy_correction_sort_by_weight) {
                     ParticleUtils::SortIndicesByDecreasingWeightInEachCell(

@@ -15,15 +15,15 @@
  * \brief Calculate the residence correction, the fraction of the time step the particle
  * spends inside of the hard edge lattice element
  *
- * @param[in] z the current location of the particle
- * @param[in] zpvdt the estimated future location of the particle, z + v*dt
+ * @param[in] z_start the location of the particle at the start of the momentum push
+ * @param[in] z_end the location of the particle at the end of the momentum push
  * @param[in] zs the start of the lattice element
  * @param[in] ze the end of the lattice element
  * @return the fraction is returned
  */
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-amrex::ParticleReal hard_edged_fraction(const amrex::ParticleReal z,
-                                        const amrex::ParticleReal zpvdt,
+amrex::ParticleReal hard_edged_fraction(const amrex::ParticleReal z_start,
+                                        const amrex::ParticleReal z_end,
                                         const amrex::ParticleReal zs,
                                         const amrex::ParticleReal ze)
 {
@@ -31,14 +31,14 @@ amrex::ParticleReal hard_edged_fraction(const amrex::ParticleReal z,
     using namespace amrex::literals;
 
     // This allows vz to be positive or negative
-    amrex::ParticleReal const zl = std::min(z, zpvdt);
-    amrex::ParticleReal const zr = std::max(z, zpvdt);
+    amrex::ParticleReal const zl = std::min(z_start, z_end);
+    amrex::ParticleReal const zr = std::max(z_start, z_end);
 
     // A particle that does not move in z during the step (e.g., at rest in the lab frame)
     // stays either inside or outside of the element for the whole step.
     // Both edges count as inside, which also includes an element of zero length.
     if (zr == zl) {
-        return (zs <= z && z <= ze) ? 1._prt : 0._prt;
+        return (zs <= zl && zl <= ze) ? 1._prt : 0._prt;
     }
 
     // Calculate the residence correction
