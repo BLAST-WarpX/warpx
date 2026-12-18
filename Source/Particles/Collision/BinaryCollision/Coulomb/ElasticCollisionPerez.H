@@ -52,7 +52,7 @@ void ElasticCollisionPerez (
     CumulativeScatteringModel const scattering_model,
     T_PR const  L, T_R const  dV,
     amrex::RandomEngine const& engine,
-    bool const isSameSpecies, T_index coll_idx)
+    bool const isSameSpecies, T_index coll_idx, bool const include_large_angle_scattering)
 {
     const T_index NI1 = I1e - I1s;
     const T_index NI2 = I2e - I2s;
@@ -108,7 +108,7 @@ void ElasticCollisionPerez (
               u1x[ I1[i1] ], u1y[ I1[i1] ], u1z[ I1[i1] ],
               u2x[ I2[i2] ], u2y[ I2[i2] ], u2z[ I2[i2] ],
               q1, m1, w1[ I1[i1] ], q2, m2, w2[ I2[i2] ],
-              n12, sigma_max, L, bmax, scattering_model, dt, engine );
+              n12, sigma_max, L, bmax, scattering_model, include_large_angle_scattering, dt, engine );
 
           if (max_N == NI1) {
             i1 += min_N;

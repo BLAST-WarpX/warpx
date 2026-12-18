@@ -97,7 +97,7 @@ void UpdateMomentumPerezElastic (
     T_PR const q2, T_PR const m2, T_PR const w2,
     T_PR const n12, T_PR const sigma_max,
     T_PR const L, T_PR const bmax,
-    CumulativeScatteringModel const scattering_model,
+    CumulativeScatteringModel const scattering_model, bool const include_large_angle_scattering,
     T_R const dt, amrex::RandomEngine const& engine )
 {
 
@@ -164,7 +164,6 @@ void UpdateMomentumPerezElastic (
     T_PR const vrelst_invar = vrelst/denom; // |v1s - v2s|/(1.0 - v1s*v2s/c^2)
 
     // Compute s12
-    T_PR s12 = 0;
     if (p1sm > std::numeric_limits<T_PR>::min()) {
 
         // Writing b0 in a form that is directly analagous to the well-known non-relativistic form.
@@ -190,12 +189,13 @@ void UpdateMomentumPerezElastic (
             // to quantum is only 2.5 eV for electrons; compared to 100 eV when using hbar.
             const T_PR bmin_qm = static_cast<T_PR>(PhysConst::hbar*0.5/p1sm);
 
-            // Set the minimum impact parameter
-            const T_PR bmin = amrex::max(bmin_qm, T_PR(0.5)*b0);
-
-            // Compute the Coulomb log lnLmd
-            lnLmd = amrex::max( T_PR(2.0),
-                    T_PR(0.5)*std::log(T_PR(1.0) + bmax*bmax/(bmin*bmin)) );
+            // Angus and van de Wetering, J. Comput. Phys. 545, 114484 (2026), Eq. (23).
+            // The quantum correction relates classical impact parameters to angular momenta
+            // in the exact phase-shift expression for the transport cross section (Ref. 18 therein).
+            const T_PR bperp = T_PR(0.5)*b0;
+            const T_PR bmax_qm = bmax + bmin_qm;
+            lnLmd = amrex::max(T_PR(2.0), T_PR(0.5)*std::log(
+                (bperp*bperp + bmax_qm*bmax_qm)/(bperp*bperp + bmin_qm*bmin_qm)));
         }
 
         // Compute s12 with sigma limited by sigma_max where mfp = atomic spacing
@@ -203,21 +203,36 @@ void UpdateMomentumPerezElastic (
         // for a proof that this expression for s12 is the same as Eq. 9 of Perez 2012 when
         // sigma_eff = pi*b0^2*lnLmd
         const T_PR sigma_eff = amrex::min(T_PR(MathConst::pi)*b0*b0*lnLmd,sigma_max);
-        s12 = sigma_eff * n12 * dt * vrelst * g1s*g2s/(g1*g2);
+        T_PR s12 = sigma_eff * n12 * dt * vrelst * g1s*g2s/(g1*g2);
+        if (!(s12 > std::numeric_limits<T_PR>::min())) { return; }
 
-    }
-
-    // Only modify momenta if s12 is non-zero
-    if (s12 > std::numeric_limits<T_PR>::min()) {
-
-        T_PR cosXs = T_PR(0.0);
-        if (scattering_model == NANBU) {
-            // Obtain scattering angle by sampling from Nanbu's distibution
-            cosXs = SampleNanbu(s12, engine);
+        T_PR cosXs;
+        bool single_scatter = false;
+        if (include_large_angle_scattering) {
+            // In x = ((b+bqm)^2 - bqm^2)/(bperp^2 + bqm^2), encounters are uniform
+            // with cross section pi*bperp^2 dx, and cos(theta) = 1 - 2/(1+x).
+            const double bperp = 0.5*b0;
+            const double encounters_per_x = (MathConst::pi*bperp*bperp/sigma_eff)*s12;
+            double probability = 0.1; // Maximum single-scatter probability used in Algorithm 1 of Angus and van de Wetering
+            double xc = probability/encounters_per_x;
+            const double log_cut = 0.5*std::log1p(xc);
+            if (log_cut >= lnLmd) {
+                xc = std::expm1(2.0*lnLmd); // the full impact-parameter interval
+                probability = encounters_per_x*xc;
+            }
+            const double r = amrex::Random(engine);
+            single_scatter = r < probability;
+            if (single_scatter) {
+                cosXs = static_cast<T_PR>(1.0 - 2.0/(1.0 + xc*(1.0-r/probability)));
+            } else if (log_cut >= lnLmd) {
+                return;
+            } else {
+                s12 *= static_cast<T_PR>((lnLmd-log_cut)/(lnLmd*(1.0-probability)));
+            }
         }
-        else if (scattering_model == BOBYLEV) {
-            // Obtain scattering angle from Bobylev's delta function distribution
-            cosXs = T_PR(1.0) - std::min(s12,T_PR(2.0));
+        if (!single_scatter) {
+            cosXs = scattering_model == NANBU ? SampleNanbu(s12, engine)
+                                              : T_PR(1.0) - std::min(s12,T_PR(2.0)); // Bobylev
         }
 
         // Get random azimuthal angle
@@ -269,7 +284,7 @@ void UpdateMomentumPerezElastic (
         AMREX_ASSERT(!std::isinf(u1x+u1y+u1z+u2x+u2y+u2z));
 #endif
 
-    } // if s > std::numeric_limits<T_PR>::min()
+    } // if p1sm > std::numeric_limits<T_PR>::min()
 
 }
 
