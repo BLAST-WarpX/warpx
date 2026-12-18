@@ -1,30 +1,30 @@
 {
   "deuterium": {
-    "particle_momentum_x": 6.213448501845136e-18,
-    "particle_momentum_y": 6.213803527446713e-18,
-    "particle_momentum_z": 6.203737771286818e-18,
-    "particle_position_x": 3360.0000491400915,
-    "particle_position_y": 191.9999994047205,
-    "particle_theta": 2.351696991723598,
+    "particle_momentum_x": 6.21344850617746e-18,
+    "particle_momentum_y": 6.213803519346155e-18,
+    "particle_momentum_z": 6.203737785448542e-18,
+    "particle_position_x": 3360.000049140092,
+    "particle_position_y": 191.99999940472057,
+    "particle_theta": 2.3516969918269774,
     "particle_weight": 8.078381109230896e+16
   },
   "electrons": {
-    "particle_momentum_x": 1.021801483156972e-19,
-    "particle_momentum_y": 1.021719846154363e-19,
-    "particle_momentum_z": 1.0218187469277793e-19,
-    "particle_position_x": 3360.0000452383656,
-    "particle_position_y": 191.99997840877353,
-    "particle_theta": 47.22036109994184,
+    "particle_momentum_x": 1.0218014476003874e-19,
+    "particle_momentum_y": 1.0217197670455911e-19,
+    "particle_momentum_z": 1.0218187588926385e-19,
+    "particle_position_x": 3360.0000452383806,
+    "particle_position_y": 191.99997840880684,
+    "particle_theta": 47.220359790912575,
     "particle_weight": 8.078381109230896e+16
   },
   "lev=0": {
-    "Br": 7.2166460916438,
-    "Bt": 17.49485083227874,
-    "Bz": 11.876519198569511,
-    "Er": 2378287622.770465,
-    "Et": 1527479665.2802339,
-    "Ez": 2067436660.7853389,
-    "divE": 26679078499855.996,
-    "rho": 236.20351831666656
+    "Br": 7.216635422666458,
+    "Bt": 17.494838113238178,
+    "Bz": 11.876527161028172,
+    "Er": 2378286207.055049,
+    "Et": 1527479114.9133775,
+    "Ez": 2067436341.4119377,
+    "divE": 26679054683038.34,
+    "rho": 236.20330743698514
   }
 }
