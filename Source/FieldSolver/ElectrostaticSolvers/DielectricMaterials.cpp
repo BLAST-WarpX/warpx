@@ -32,14 +32,14 @@
 #   include <AMReX_EB2_GeometryShop.H>
 #   include <AMReX_EB_utils.H>
 #   include <AMReX_EBFabFactory.H>
-#   if defined(WARPX_DIM_3D)
-#       include <AMReX_EB_STL_utils.H>
-#   endif
+#   include <AMReX_EB2_IndexSpace_STL.H>
+#   include <AMReX_EB_STL_utils.H>
 #endif
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -100,6 +100,30 @@ namespace
             });
         }
     }
+
+#ifdef AMREX_USE_EB
+    /** Fill a nodal signed distance from the EB index space on top of the AMReX EB2 stack,
+     * then remove that index space so that it does not interfere with the conductor EB.
+     */
+    void
+    FillSignedDistanceFromTopIndexSpace (
+        amrex::MultiFab& object_sdf,
+        amrex::Geometry const& geom,
+        int const ngrow)
+    {
+        amrex::EB2::IndexSpace* dielectric_index_space = &amrex::EB2::IndexSpace::top();
+        {
+            amrex::EB2::Level const& eb_level = dielectric_index_space->getLevel(geom);
+            auto eb_factory = amrex::makeEBFabFactory(
+                &eb_level, object_sdf.boxArray(), object_sdf.DistributionMap(),
+                amrex::Vector<int>{ngrow, ngrow, ngrow},
+                amrex::EBSupport::full);
+
+            amrex::FillSignedDistance(object_sdf, eb_level, *eb_factory, 1, true);
+        }
+        amrex::EB2::IndexSpace::erase(dielectric_index_space);
+    }
+#endif
 
     /** Set the cell-centered permittivity in the valid cells covered by one material.
      *
@@ -228,11 +252,6 @@ DielectricMaterials::ReadMaterial (std::string const& name)
         material.shape_type = ShapeType::ImplicitFunction;
     } else {
         material.shape_type = ShapeType::STL;
-#if !defined(WARPX_DIM_3D)
-        WARPX_ABORT_WITH_MESSAGE(
-            "Dielectric material '" + name + "' uses stl_file, but STL "
-            "dielectrics are currently available only in 3D.");
-#endif
         utils::parser::queryWithParser(pp_material, "stl_scale", material.stl_scale);
         pp_material.query("stl_reverse_normal", material.stl_reverse_normal);
 
@@ -355,21 +374,9 @@ DielectricMaterials::FillParserSignedDistance (
         " covers the entire simulation domain. Full-domain dielectric materials "
         "are not supported yet.");
 
-    amrex::EB2::Build(gshop, geom, 0, 0, std::max(4, object_sdf.nGrowVect().max()));
-    amrex::EB2::IndexSpace* dielectric_index_space = &amrex::EB2::IndexSpace::top();
-
-    {
-        amrex::EB2::Level const& eb_level = dielectric_index_space->getLevel(geom);
-        int const factory_ngrow = std::max(4, object_sdf.nGrowVect().max());
-        auto eb_factory = amrex::makeEBFabFactory(
-            &eb_level, object_sdf.boxArray(), object_sdf.DistributionMap(),
-            amrex::Vector<int>{factory_ngrow, factory_ngrow, factory_ngrow},
-            amrex::EBSupport::full);
-
-        amrex::FillSignedDistance(object_sdf, eb_level, *eb_factory, 1, true);
-    }
-
-    amrex::EB2::IndexSpace::erase(dielectric_index_space);
+    int const ngrow = std::max(4, object_sdf.nGrowVect().max());
+    amrex::EB2::Build(gshop, geom, 0, 0, ngrow);
+    FillSignedDistanceFromTopIndexSpace(object_sdf, geom, ngrow);
 #else
     amrex::ignore_unused(object_sdf, material, geom);
 #endif
@@ -382,15 +389,29 @@ DielectricMaterials::FillSTLSignedDistance (
     amrex::Geometry const& geom) const
 {
 #if defined(AMREX_USE_EB) && defined(WARPX_DIM_3D)
+    // In 3D, compute the exact distance to the STL triangles.
     amrex::STLtools stl_tools;
     stl_tools.setBVHOptimization(true);
     stl_tools.read_stl_file(
         material.stl_file, material.stl_scale, material.stl_center,
         material.stl_reverse_normal);
     stl_tools.fillSignedDistance(object_sdf, object_sdf.nGrowVect(), geom);
+#elif defined(AMREX_USE_EB)
+    // AMReX computes the exact STL distance only in 3D. In 2D, build the EB from the STL
+    // file in the same way as eb2.geom_type = stl does for conductors, i.e. in the z = 0
+    // plane of the STL coordinates, then compute the signed distance from that EB.
+    int const ngrow = std::max(4, object_sdf.nGrowVect().max());
+    bool const build_coarse_level_by_coarsening = true;
+    bool const bvh_optimization = true;
+    bool const support_mvmc = false;
+    amrex::EB2::IndexSpace::push(std::make_unique<amrex::EB2::IndexSpaceSTL>(
+        material.stl_file, material.stl_scale, material.stl_center,
+        material.stl_reverse_normal, geom, 0, 0, ngrow,
+        build_coarse_level_by_coarsening, amrex::EB2::ExtendDomainFace(),
+        amrex::EB2::NumCoarsenOpt(), bvh_optimization, support_mvmc));
+    FillSignedDistanceFromTopIndexSpace(object_sdf, geom, ngrow);
 #else
     amrex::ignore_unused(object_sdf, material, geom);
-    WARPX_ABORT_WITH_MESSAGE("STL dielectric signed-distance generation requires 3D EB support.");
 #endif
 }
 

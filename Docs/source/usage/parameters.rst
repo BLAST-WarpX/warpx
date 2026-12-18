@@ -1325,8 +1325,7 @@ analytical implicit function or an STL file.
     :type: ``string``
 
     Path to an `STL file <https://en.wikipedia.org/wiki/STL_(file_format)>`__
-    that defines the dielectric geometry. STL dielectric materials are currently
-    supported only in 3D.
+    that defines the dielectric geometry.
 
 .. pp:param:: <dielectric_name>.stl_scale
     :type: ``float``
