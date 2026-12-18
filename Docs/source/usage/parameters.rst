@@ -3350,20 +3350,21 @@ Details about the collision models can be found in the :ref:`theory section <mul
     With ``nanbu``, the scattering angle is sampled from Nanbu's distribution (see :cite:t:`param-NanbuPRE1997`).
     See :cite:t:`param-AngusJCP2025` and :cite:t:`param-AngusJCP2026` for further discussion of cumulative scattering distributions.
 
+.. pp:param:: <collision_name>.include_large_angle_scattering
+    :type: ``bool``
+    :optional:
+
+    Overrides :pp:param:`collisions.include_large_angle_scattering` for this ``pairwisecoulomb`` collision.
+    If omitted, the collision inherits the global setting.
+
 .. pp:param:: <collision_name>.CoulombLog
     :type: ``float``
     :optional:
 
-    Only for ``pairwisecoulomb``. A provided fixed Coulomb logarithm of the
-    collision type ``<collision_name>``.
-    For example, a typical Coulomb logarithm has a form of
-    :math:`\ln(\lambda_D/R)`,
-    where :math:`\lambda_D` is the Debye length,
-    :math:`R\approx1.4A^{1/3}` is the effective Coulombic radius of the nucleus,
-    :math:`A` is the mass number.
-    If this is not provided, or if a non-positive value is provided,
-    a Coulomb logarithm will be computed automatically according to the algorithm in
-    :cite:t:`param-PerezPOP2012`, including all species.
+    Only for ``pairwisecoulomb``. A positive value sets the Coulomb logarithm for this collision.
+    If omitted or nonpositive, WarpX computes the logarithm for each particle pair using Eq. (23) of :cite:t:`param-AngusJCP2026`,
+    which includes the quantum minimum impact parameter. The computed logarithm has a lower bound of 2.
+    This prescription applies with either setting of :pp:param:`<collision_name>.include_large_angle_scattering`.
 
 .. pp:param:: <collision_name>.event_multiplier
     :type: ``float``
@@ -3643,6 +3644,20 @@ Details about the collision models can be found in the :ref:`theory section <mul
 
     Only for ``bremsstrahlung``. Minimum energy of the photons created.
     This is relative to the electron energy, defaulting to 1.e-4.
+
+.. pp:param:: collisions.include_large_angle_scattering
+    :type: ``bool``
+    :default: ``false``
+    :optional:
+
+    Enables the large-angle scattering method of :cite:t:`param-AngusJCP2026` for all ``pairwisecoulomb`` collisions.
+    The method couples single Rutherford scattering to the selected Bobylev or Nanbu cumulative scattering model.
+    For example, to enable it globally and disable it for one collision:
+
+    .. code-block:: text
+
+        collisions.include_large_angle_scattering = true
+        collision1.include_large_angle_scattering = false
 
 .. pp:param:: collisions.correct_energy_momentum
     :type: ``bool``
