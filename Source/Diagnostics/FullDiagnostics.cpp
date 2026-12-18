@@ -499,7 +499,8 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
             // Initialize temperature functor to dump temperature per species
             m_all_field_functors[lev][comp] = std::make_unique<TemperatureFunctor>(lev, m_crse_ratio, m_T_per_species_index[i_T_species]);
             if (update_varnames) {
-                AddRZModesToOutputNames(std::string("T_") + m_all_species_names[m_T_per_species_index[i_T_species]], ncomp);
+                // computed on the r-z grid: only the m=0 component
+                AddRZModesToOutputNames(std::string("T_") + m_all_species_names[m_T_per_species_index[i_T_species]], 1);
             }
             i_T_species++;
         } else if ( m_varnames_fields[comp] == "F" ){
@@ -555,7 +556,8 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
             m_all_field_functors[lev][comp] = std::make_unique<PartPerCellFunctor>(nullptr, lev, m_crse_ratio,
                                                         m_part_per_cell_per_species_index[i_part_per_cell_species]);
             if (update_varnames) {
-                AddRZModesToOutputNames(std::string("part_per_cell_") + m_all_species_names[m_part_per_cell_per_species_index[i_part_per_cell_species]], ncomp);
+                // computed on the r-z grid: only the m=0 component
+                AddRZModesToOutputNames(std::string("part_per_cell_") + m_all_species_names[m_part_per_cell_per_species_index[i_part_per_cell_species]], 1);
             }
             i_part_per_cell_species++;
         } else if ( m_varnames_fields[comp] == "part_per_grid" ){
@@ -613,7 +615,8 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
                     lev, m_crse_ratio, m_pfield_strings[pcomp], m_pfield_species_index[ispec], m_pfield_do_average[pcomp],
                     m_pfield_dofilter[pcomp], m_pfield_filter_strings[pcomp]);
             if (update_varnames) {
-                AddRZModesToOutputNames(std::string(m_pfield_varnames[pcomp]) + "_" + std::string(m_pfield_species[ispec]), ncomp);
+                // computed on the r-z grid: only the m=0 component
+                AddRZModesToOutputNames(std::string(m_pfield_varnames[pcomp]) + "_" + std::string(m_pfield_species[ispec]), 1);
             }
         }
     }
