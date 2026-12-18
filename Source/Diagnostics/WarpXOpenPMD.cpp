@@ -6,8 +6,7 @@
  */
 #include "WarpXOpenPMD.H"
 
-#include "Diagnostics/ComputeDiagFunctors/HeatFluxFunctor.H"
-#include "Diagnostics/ComputeDiagFunctors/PressureTensorFunctor.H"
+#include "Diagnostics/ComputeDiagFunctors/PressureHeatFluxFunctor.H"
 
 #include "Particles/MultiParticleContainer.H"
 #include "Particles/ParticleIO.H"
@@ -392,22 +391,20 @@ namespace detail
             });
     }
 
-    /** \brief Check if a field name is a component of a per-species multi-component field
+    /** \brief Check if a field name is a pressure tensor or heat flux component of a species
      *
-     * @param[in] field_name      name of the field, without mesh-refinement level suffix
-     * @param[in] component_names component names without species suffix, e.g. `Pxx`
-     * @param[in] species_names   names of all particle species in the simulation
-     * @return true if field_name is `<component>_<species>` for one of the components
+     * @param[in] field_name    name of the field, without mesh-refinement level suffix
+     * @param[in] moment        pressure tensor or heat flux
+     * @param[in] species_names names of all particle species in the simulation
+     * @return true if field_name is e.g. `Pxy_<species>` (pressure) or `Qz_<species>` (heat flux)
      */
     inline bool
-    isPerSpeciesComponentField ( std::string const & field_name,
-                                 std::vector<std::string> const & component_names,
-                                 std::vector<std::string> const & species_names )
+    isPressureHeatFluxField ( std::string const & field_name,
+                              PressureHeatFluxFunctor::Moment moment,
+                              std::vector<std::string> const & species_names )
     {
-        return std::ranges::any_of(component_names,
-            [&](std::string const & comp) {
-                return isPerSpeciesField(field_name, comp + "_", species_names);
-            });
+        auto const pq = PressureHeatFluxFunctor::ParseName(field_name);
+        return pq && pq->moment == moment && std::ranges::find(species_names, pq->species) != species_names.end();
     }
 
     /** \brief For a given field that is to be written to an openPMD file,
@@ -463,16 +460,16 @@ namespace detail
         } else if (field_name == "Te" || isPerDirectionTemperature(field_name, species_names)){
             // hybrid-PIC electron temperature Te and per-direction temperatures, stored in K
             mesh.setUnitDimension({{openPMD::UnitDimension::theta, 1}});
-        } else if (field_name == "Pe" || isPerSpeciesComponentField(
-                       field_name, PressureTensorFunctor::ComponentNames(), species_names)){
+        } else if (field_name == "Pe" || isPressureHeatFluxField(
+                       field_name, PressureHeatFluxFunctor::Moment::Pressure, species_names)){
             // hybrid-PIC electron pressure Pe and species pressure tensor components, in Pa
             mesh.setUnitDimension({
                                           {openPMD::UnitDimension::L, -1},
                                           {openPMD::UnitDimension::M,  1},
                                           {openPMD::UnitDimension::T, -2},
                                   });
-        } else if (isPerSpeciesComponentField(
-                       field_name, HeatFluxFunctor::ComponentNames(), species_names)){
+        } else if (isPressureHeatFluxField(
+                       field_name, PressureHeatFluxFunctor::Moment::HeatFlux, species_names)){
             // species heat flux components, in W/m^2
             mesh.setUnitDimension({
                                           {openPMD::UnitDimension::M,  1},

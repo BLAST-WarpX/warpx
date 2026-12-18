@@ -4486,6 +4486,7 @@ class FieldDiagnostic(picmistandard.PICMI_FieldDiagnostic, WarpXDiagnosticBase):
                 "Jz_displacement",
             ]
             A_fields_list = ["Ar", "At", "Az"]
+            directions = "rtz"
         else:
             E_fields_list = ["Ex", "Ey", "Ez"]
             B_fields_list = ["Bx", "By", "Bz"]
@@ -4496,6 +4497,16 @@ class FieldDiagnostic(picmistandard.PICMI_FieldDiagnostic, WarpXDiagnosticBase):
                 "Jz_displacement",
             ]
             A_fields_list = ["Ax", "Ay", "Az"]
+            directions = "xyz"
+        # Components of the per-species pressure tensor and heat flux
+        PQ_components = {
+            "P": [
+                f"P{directions[i]}{directions[j]}"
+                for i in range(3)
+                for j in range(i, 3)
+            ],
+            "Q": [f"Q{d}" for d in directions],
+        }
         if self.data_list is not None:
             for dataname in self.data_list:
                 if dataname == "E":
@@ -4517,6 +4528,11 @@ class FieldDiagnostic(picmistandard.PICMI_FieldDiagnostic, WarpXDiagnosticBase):
                     fields_to_plot.add(dataname.lower())
                 elif dataname in J_displacement_fields_list:
                     fields_to_plot.add(dataname.lower())
+                elif dataname.startswith(("P_", "Q_")):
+                    # P_<species> or Q_<species>: all components
+                    moment, species = dataname.split("_", 1)
+                    for component in PQ_components[moment]:
+                        fields_to_plot.add(f"{component}_{species}")
                 elif dataname == "dive":
                     fields_to_plot.add("divE")
                 elif dataname == "divb":

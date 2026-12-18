@@ -86,6 +86,7 @@ ion.uz_th = 0.0005
 diagnostics.diags_names = diag1
 diag1.intervals = 1
 diag1.diag_type = Full
-diag1.fields_to_plot = P_electron Q_electron T_electron P_ion Q_ion T_ion
+# Components of the two species interleaved, starting with a heat flux component
+diag1.fields_to_plot = Qz_ion Pxx_electron Pxy_electron Qx_electron Pxz_electron Pyy_electron Pyz_electron Pzz_electron Qy_electron Qz_electron Pxx_ion Pxy_ion Pxz_ion Pyy_ion Pyz_ion Pzz_ion Qx_ion Qy_ion
 diag1.electron.variables = x y z ux uy uz w
 diag1.ion.variables = x y z ux uy uz w

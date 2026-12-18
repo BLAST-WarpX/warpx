@@ -83,5 +83,5 @@ electron.beam.uz_std = 0.02
 diagnostics.diags_names = diag1
 diag1.intervals = 1
 diag1.diag_type = Full
-diag1.fields_to_plot = P_electron Q_electron T_electron
+diag1.fields_to_plot = Prr_electron Prt_electron Prz_electron Ptt_electron Ptz_electron Pzz_electron Qr_electron Qt_electron Qz_electron
 diag1.electron.variables = x z theta ux uy uz w
