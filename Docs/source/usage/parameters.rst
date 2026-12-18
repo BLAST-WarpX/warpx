@@ -1366,12 +1366,6 @@ Each dielectric material must also define exactly one permittivity source.
     In 2D XZ and RZ simulations, ``y`` is set to zero. All
     evaluated values must be finite and greater than or equal to ``1.0``.
 
-.. pp:param:: <dielectric_name>.permittivity_from_file
-    :type: ``string``
-
-    Reserved for a future file-based relative-permittivity format. WarpX
-    currently aborts if this parameter is specified.
-
 .. _param-particle-thermalizer:
 
 Particle thermalizer

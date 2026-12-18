@@ -250,19 +250,11 @@ DielectricMaterials::ReadMaterial (std::string const& name)
     bool const has_function =
         pp_material.query(
             "permittivity_function(x,y,z)", material.permittivity_function);
-    std::string permittivity_file;
-    bool const has_file = pp_material.query("permittivity_from_file", permittivity_file);
 
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        static_cast<int>(has_constant) + static_cast<int>(has_function) +
-            static_cast<int>(has_file) == 1,
+        static_cast<int>(has_constant) + static_cast<int>(has_function) == 1,
         "Dielectric material '" + name + "' must specify exactly one of "
-        "permittivity, permittivity_function(x,y,z), or permittivity_from_file.");
-
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        !has_file,
-        "Dielectric material '" + name + "' uses permittivity_from_file, but the "
-        "file format is not defined yet.");
+        "permittivity or permittivity_function(x,y,z).");
 
     if (has_function) {
         material.permittivity_type = PermittivityType::Function;
