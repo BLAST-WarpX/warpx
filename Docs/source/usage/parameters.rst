@@ -1362,7 +1362,7 @@ Each dielectric material must also define exactly one permittivity source.
     :type: ``string``
 
     Relative permittivity inside the material as a function of ``x``, ``y``,
-    and ``z``. It is evaluated once at initialization (and after regridding).
+    and ``z``. It is evaluated once at initialization.
     In 2D XZ and RZ simulations, ``y`` is set to zero. All
     evaluated values must be finite and greater than or equal to ``1.0``.
 
