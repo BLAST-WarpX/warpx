@@ -77,6 +77,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -216,6 +217,13 @@ MultiParticleContainer::ReadParameters ()
            m_Bz_particle_parser = std::make_unique<amrex::Parser>(
                utils::parser::makeParser(str_Bz_ext_particle_function,{"x","y","z","t"}));
 
+           // Compile once here, outside of any OpenMP region: the first call to
+           // Parser::compile caches the executor and is not thread-safe, and
+           // GetExternalEBField calls it from inside OpenMP-parallel loops.
+           std::ignore = m_Bx_particle_parser->compile<4>();
+           std::ignore = m_By_particle_parser->compile<4>();
+           std::ignore = m_Bz_particle_parser->compile<4>();
+
         }
 
         // if the input string for E_ext_particle_s is
@@ -243,6 +251,11 @@ MultiParticleContainer::ReadParameters ()
                utils::parser::makeParser(str_Ey_ext_particle_function,{"x","y","z","t"}));
            m_Ez_particle_parser = std::make_unique<amrex::Parser>(
                utils::parser::makeParser(str_Ez_ext_particle_function,{"x","y","z","t"}));
+
+           // Compile once here, outside of any OpenMP region (see B field above)
+           std::ignore = m_Ex_particle_parser->compile<4>();
+           std::ignore = m_Ey_particle_parser->compile<4>();
+           std::ignore = m_Ez_particle_parser->compile<4>();
 
         }
 
