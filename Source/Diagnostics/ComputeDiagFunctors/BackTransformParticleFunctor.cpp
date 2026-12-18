@@ -91,7 +91,7 @@ BackTransformParticleFunctor::operator () (WarpXParticleContainer::Base& pc_dst,
         const amrex::Real dt = warpx.getdt(0);
 
         for (WarpXParIter pti(*m_pc_src, lev); pti.isValid(); ++pti) {
-            pc_dst.DefineAndReturnParticleTile(lev, pti.index(), pti.LocalTileIndex() );
+            pc_dst.GetParticles(lev)[std::make_pair(pti.index(), pti.LocalTileIndex())];
         }
 
         auto& particles = m_pc_src->GetParticles(lev);
@@ -141,7 +141,7 @@ BackTransformParticleFunctor::operator () (WarpXParticleContainer::Base& pc_dst,
                 });
 
                 const int total_partdiag_size = amrex::Scan::ExclusiveSum(np,Flag,IndexLocation);
-                auto& ptile_dst = pc_dst.DefineAndReturnParticleTile(lev, pti.index(), pti.LocalTileIndex() );
+                auto& ptile_dst = pc_dst.ParticlesAt(lev, pti);
                 auto old_size = ptile_dst.numParticles();
                 ptile_dst.resize(old_size + total_partdiag_size);
                 amrex::filterParticles(ptile_dst, ptile_src, GetParticleFilter, 0, old_size, np);

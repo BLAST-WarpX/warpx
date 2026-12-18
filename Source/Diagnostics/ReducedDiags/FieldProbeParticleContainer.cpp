@@ -53,7 +53,7 @@ FieldProbeParticleContainer::AddNParticles (int lev,
     reserveData();
     resizeData();
 
-    auto& particle_tile = DefineAndReturnParticleTile(0, 0, 0);
+    auto& particle_tile = GetParticles(0)[std::make_pair(0, 0)];
 
     /*
      * Creates a temporary tile to obtain data from simulation. This data
@@ -74,8 +74,6 @@ FieldProbeParticleContainer::AddNParticles (int lev,
     }
 
     // write Real attributes (SoA) to particle initialized zero
-    DefineAndReturnParticleTile(0, 0, 0);
-
     // for RZ write theta value
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
     pinned_tile.push_back_real(FieldProbePIdx::theta, np, 0.0);
