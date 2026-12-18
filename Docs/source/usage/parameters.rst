@@ -1313,16 +1313,25 @@ lab-frame multigrid electrostatic solve. This feature requires WarpX to be compi
 `WarpX_EB=ON` (the default) and is currently supported in 2D XZ, RZ, and 3D, and requires
 :pp:param:`warpx.do_electrostatic` to be ``labframe`` or
 ``labframe-electromagnetostatic``. Dielectric materials are not currently
-supported with the FFT Poisson solver, nonzero lab-frame Poisson ``beta``, or
-moving-window simulations.
+supported with the FFT Poisson solver, nonzero lab-frame Poisson ``beta``,
+mesh refinement, or moving-window simulations.
+
+By default, particles that enter a dielectric material are absorbed. Each absorbed
+particle is moved back along its trajectory to the point where it crossed the
+dielectric surface, and its charge is deposited there (with the particle shape
+factor) into a persistent surface-charge field. This field is added to the charge
+density in every subsequent Poisson solve, and is saved in checkpoints. Particles
+that are injected inside a dielectric material are removed, without depositing
+their charge.
 
 If dielectric materials overlap, the material listed latest in
 :pp:param:`dielectrics.names` takes precedence for the permittivity field and the
 diagnostic material-id mask. Similarly, if a dielectric material overlaps with a
 conductor, the conductor takes precedence. WarpX also builds a signed-distance field for the
 union of all dielectric materials. The diagnostic fields ``dielectric_epsilon``,
-``dielectric_signed_distance``, and ``dielectric_mask`` can be added explicitly
-to :pp:param:`<diag_name>.fields_to_plot`.
+``dielectric_signed_distance``, ``dielectric_mask``, and
+``dielectric_surface_charge`` can be added explicitly to
+:pp:param:`<diag_name>.fields_to_plot`.
 
 .. pp:param:: dielectrics.names
     :type: list of ``string``
@@ -1331,6 +1340,24 @@ to :pp:param:`<diag_name>.fields_to_plot`.
     Names of dielectric materials. Each name is used as an input namespace for
     the per-material parameters below. If this parameter is omitted, no
     dielectric materials are initialized.
+
+.. pp:param:: dielectrics.absorb_particles
+    :type: ``0`` or ``1``
+    :default: ``1``
+    :optional:
+
+    Whether particles that enter a dielectric material are absorbed. If ``0``,
+    particles move through dielectric materials unaffected.
+
+.. pp:param:: dielectrics.accumulate_surface_charge
+    :type: ``0`` or ``1``
+    :default: ``1``
+    :optional:
+
+    Whether the charge of the particles absorbed by dielectric materials is kept as a
+    surface charge. If ``0``, absorbed particles are removed along with their charge.
+    Species with :pp:param:`<species_name>.do_not_deposit` do not contribute to the
+    surface charge.
 
 Each dielectric material must define exactly one geometry source, either an
 analytical implicit function or an STL file.
@@ -5026,7 +5053,7 @@ In-situ capabilities can be used by turning on Sensei or Ascent (provided they a
     :optional:
 
     Fields written to output.
-    Possible scalar fields: ``part_per_cell``, ``rho``, ``phi``, ``F``, ``part_per_grid``, ``proc_num``, ``divE``, ``divB``, ``eb_covered``, ``dielectric_epsilon``, ``rho_<species_name>``, ``T_<species_name>``, and ``part_per_cell_<species_name>``, where ``<species_name>`` must match the name of one of the available particle species.
+    Possible scalar fields: ``part_per_cell``, ``rho``, ``phi``, ``F``, ``part_per_grid``, ``proc_num``, ``divE``, ``divB``, ``eb_covered``, ``dielectric_epsilon``, ``dielectric_surface_charge``, ``rho_<species_name>``, ``T_<species_name>``, and ``part_per_cell_<species_name>``, where ``<species_name>`` must match the name of one of the available particle species.
     ``T_<species_name>`` is the temperature in eV (valid for relativistic velocities, consistent with the Maxwell-Juttner distribution).
     With the hybrid-PIC solver (:pp:param:`algo.maxwell_solver` = ``hybrid``), the scalar fields ``Te`` (electron temperature in K: implied by the electron-pressure closure, or the evolved state variable when :pp:param:`hybrid_pic_model.solve_electron_energy_equation` is on) and ``Pe`` (electron pressure in Pa, as used in the Ohm's-law E-field solve) are also available.
     With :pp:param:`<species_name>.do_temperature_deposition`, the per-direction temperatures ``Tx_<species_name>``, ``Ty_<species_name>`` and ``Tz_<species_name>`` (``Tr_``, ``Tt_`` and ``Tz_`` in RZ and RCYLINDER, ``Tr_``, ``Tt_`` and ``Tp_`` in RSPHERE) are also available, in K.
