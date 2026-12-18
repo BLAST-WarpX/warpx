@@ -1287,8 +1287,8 @@ Dielectric Materials
 --------------------
 
 Dielectric materials define a spatially varying relative permittivity for the
-lab-frame multigrid electrostatic solve. This feature requires an AMReX EB build,
-is currently supported in 2D XZ, RZ, and 3D, and requires
+lab-frame multigrid electrostatic solve. This feature requires WarpX to be compiled with 
+`WarpX_EB=ON` (the default) and is currently supported in 2D XZ, RZ, and 3D, and requires
 :pp:param:`warpx.do_electrostatic` to be ``labframe`` or
 ``labframe-electromagnetostatic``. Dielectric materials are not currently
 supported with the FFT Poisson solver, nonzero lab-frame Poisson ``beta``, or
