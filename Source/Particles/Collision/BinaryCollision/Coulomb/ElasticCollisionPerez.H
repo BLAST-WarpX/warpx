@@ -35,6 +35,7 @@
  * @param[in] engine the random number generator state & factory
  * @param[in] isSameSpecies whether this is an intra-species collision process
  * @param[in] coll_idx is the collision index offset.
+ * @param[in] include_large_angle_scattering enables single Rutherford scattering alongside cumulative scattering.
 */
 
 template <typename T_index, typename T_PR, typename T_R, typename SoaData_type>
