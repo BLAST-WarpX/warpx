@@ -11,6 +11,7 @@
 #include "ComputeDiagFunctors/PartPerGridFunctor.H"
 #include "ComputeDiagFunctors/ParticleReductionFunctor.H"
 #include "ComputeDiagFunctors/PhiFunctor.H"
+#include "ComputeDiagFunctors/PressureHeatFluxFunctor.H"
 #include "ComputeDiagFunctors/ProcessNumberFunctor.H"
 #include "ComputeDiagFunctors/TemperatureFunctor.H"
 #include "ComputeDiagFunctors/RhoFunctor.H"
@@ -47,11 +48,42 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <memory>
+#include <set>
+#include <string>
+#include <utility>
 #include <vector>
 
 using namespace amrex::literals;
 using warpx::fields::FieldType;
+
+namespace
+{
+    /** \brief Functor for a pressure tensor or heat flux component such as `Pxy_<species>`
+     *
+     * The first component requested for a species deposits all components of that
+     * moment; `deposited` holds the fields `P_<species>` / `Q_<species>` already
+     * deposited by earlier functors in this field list.
+     *
+     * \return the functor, or nullptr if `name` is not such a component
+     */
+    std::unique_ptr<ComputeDiagFunctor>
+    MakePressureHeatFluxFunctor (std::string const & name,
+                                 std::vector<std::string> const & species_names,
+                                 int lev, amrex::IntVect crse_ratio,
+                                 std::set<std::string> & deposited)
+    {
+        auto const pq = PressureHeatFluxFunctor::ParseName(name);
+        if (!pq) { return nullptr; }
+        auto const it = std::ranges::find(species_names, pq->species);
+        auto const ispec = static_cast<int>(std::distance(species_names.begin(), it));
+        bool const pressure = (pq->moment == PressureHeatFluxFunctor::Moment::Pressure);
+        bool const deposit = deposited.insert((pressure ? "P_" : "Q_") + pq->species).second;
+        return std::make_unique<PressureHeatFluxFunctor>(lev, crse_ratio, ispec,
+                                                         pq->moment, pq->icomp, deposit);
+    }
+}
 
 FullDiagnostics::FullDiagnostics (int i, const std::string& name, DiagTypes diag_type):
     Diagnostics{i, name, diag_type},
@@ -414,6 +446,8 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
     // Boolean flag for whether the current density should be deposited before
     // diagnostic output
     bool deposit_current = !m_solver_deposits_current;
+    // Pressure tensor and heat flux fields deposited by earlier functors
+    std::set<std::string> pq_deposited;
 
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER)
     std::vector<std::string> field_names = {"r", "t", "z"};
@@ -499,9 +533,17 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
             // Initialize temperature functor to dump temperature per species
             m_all_field_functors[lev][comp] = std::make_unique<TemperatureFunctor>(lev, m_crse_ratio, m_T_per_species_index[i_T_species]);
             if (update_varnames) {
-                AddRZModesToOutputNames(std::string("T_") + m_all_species_names[m_T_per_species_index[i_T_species]], ncomp);
+                // computed on the r-z grid: only the m=0 component
+                AddRZModesToOutputNames(std::string("T_") + m_all_species_names[m_T_per_species_index[i_T_species]], 1);
             }
             i_T_species++;
+        } else if ( auto pq_functor = MakePressureHeatFluxFunctor(m_varnames_fields[comp],
+                        m_all_species_names, lev, m_crse_ratio, pq_deposited) ){
+            m_all_field_functors[lev][comp] = std::move(pq_functor);
+            if (update_varnames) {
+                // computed on the r-z grid: only the m=0 component
+                AddRZModesToOutputNames(m_varnames_fields[comp], 1);
+            }
         } else if ( m_varnames_fields[comp] == "F" ){
             m_all_field_functors[lev][comp] = std::make_unique<CellCenterFunctor>(warpx.m_fields.get(FieldType::F_fp, lev), lev, m_crse_ratio,
                                                         false, ncomp);
@@ -555,7 +597,8 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
             m_all_field_functors[lev][comp] = std::make_unique<PartPerCellFunctor>(nullptr, lev, m_crse_ratio,
                                                         m_part_per_cell_per_species_index[i_part_per_cell_species]);
             if (update_varnames) {
-                AddRZModesToOutputNames(std::string("part_per_cell_") + m_all_species_names[m_part_per_cell_per_species_index[i_part_per_cell_species]], ncomp);
+                // computed on the r-z grid: only the m=0 component
+                AddRZModesToOutputNames(std::string("part_per_cell_") + m_all_species_names[m_part_per_cell_per_species_index[i_part_per_cell_species]], 1);
             }
             i_part_per_cell_species++;
         } else if ( m_varnames_fields[comp] == "part_per_grid" ){
@@ -613,7 +656,8 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
                     lev, m_crse_ratio, m_pfield_strings[pcomp], m_pfield_species_index[ispec], m_pfield_do_average[pcomp],
                     m_pfield_dofilter[pcomp], m_pfield_filter_strings[pcomp]);
             if (update_varnames) {
-                AddRZModesToOutputNames(std::string(m_pfield_varnames[pcomp]) + "_" + std::string(m_pfield_species[ispec]), ncomp);
+                // computed on the r-z grid: only the m=0 component
+                AddRZModesToOutputNames(std::string(m_pfield_varnames[pcomp]) + "_" + std::string(m_pfield_species[ispec]), 1);
             }
         }
     }
@@ -942,6 +986,8 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
     // Boolean flag for whether the current density should be deposited before
     // diagnostic output
     bool deposit_current = !m_solver_deposits_current;
+    // Pressure tensor and heat flux fields deposited by earlier functors
+    std::set<std::string> pq_deposited;
 
     using ablastr::fields::Direction;
 
@@ -1006,6 +1052,9 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
             // Initialize temperature functor to dump temperature per species
             m_all_field_functors[lev][comp] = std::make_unique<TemperatureFunctor>(lev, m_crse_ratio, m_T_per_species_index[i_T_species]);
             i_T_species++;
+        } else if ( auto pq_functor = MakePressureHeatFluxFunctor(m_varnames[comp],
+                        m_all_species_names, lev, m_crse_ratio, pq_deposited) ){
+            m_all_field_functors[lev][comp] = std::move(pq_functor);
         } else if ( m_varnames[comp] == "F" ){
             m_all_field_functors[lev][comp] = std::make_unique<CellCenterFunctor>(warpx.m_fields.get(FieldType::F_fp, lev), lev, m_crse_ratio);
         } else if ( m_varnames[comp] == "Te" ){
