@@ -1,3 +1,12 @@
+# In this test a grounded conducting cylinder with radius 0.5 is embedded
+# inside a dielectric cylinder with radius 1 and placed inside a uniform
+# applied electric field pointing in the "x" direction. The cylinder axes
+# are parallel to "y", so in 2D this equivalent to two concentric circles.
+# Both geometries are specified using implicit functions. This problem has
+# an analytic solution in the case that the boundaries are at infinity; the
+# analysis script checks whether a simulation with finite boundaries matches
+# this to within a tolerance.
+
 max_step = 1
 warpx.verbose = 0
 amr.n_cell = 192 192

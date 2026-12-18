@@ -9,6 +9,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from openpmd_viewer import OpenPMDTimeSeries
 
+# This test checks that the WarpX solution for the electric field matches
+# the analytic solution for a partially-filled slab capacitor. The field
+# should be perpendicular to the plates and discontinuous at the surface
+# of the dielectric material, with values:
+# Ediel = voltage / (epsilon_r * tVac + (gap - tVac))
+# Evac = voltage / (tVac + (gap - tVac) / epsilon_r)
+# See below for derivation.
+
 filename = "./diags/diag1/"
 
 ts = OpenPMDTimeSeries(filename)

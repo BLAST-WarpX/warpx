@@ -4,6 +4,14 @@
 import pywarpx
 from pywarpx import picmi
 
+# This test sets up a half-filled parallel-plate capacitor and computes the
+# associated potential by solving Poisson's equation. There are no particles
+# in this problem.. The low half of the region inside the plates is vacuum,
+# while the high half is filled with a dielectric material with a relative
+# permittivity of 10.0. The plates are perpendicular to the "z" direction.
+# The gap between the plates and the potential difference across them are
+# specified below.
+
 gap = 0.1  # m
 tVacuum = gap / 2.0
 voltage = 1000.0
