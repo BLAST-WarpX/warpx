@@ -45,13 +45,14 @@ bool find_overlap_flux (const amrex::RealBox& tile_realbox, const amrex::RealBox
                         amrex::RealBox& overlap_realbox, amrex::Box& overlap_box, amrex::IntVect& shifted);
 
 /*
-  This computes the scale_fac (used for setting the particle weights) on a volumetric basis.
+  This computes the scale_fac (used for setting the particle weights) on a volumetric basis,
+  given the average number of macroparticles per cell num_ppc (can be fractional).
  */
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
 amrex::Real compute_scale_fac_volume (const amrex::GpuArray<amrex::Real, AMREX_SPACEDIM>& dx,
-                                      const amrex::Long pcount) {
+                                      const amrex::Real num_ppc) {
     using namespace amrex::literals;
-    return (pcount != 0) ? AMREX_D_TERM(dx[0],*dx[1],*dx[2])/pcount : 0.0_rt;
+    return (num_ppc > 0.0_rt) ? AMREX_D_TERM(dx[0],*dx[1],*dx[2])/num_ppc : 0.0_rt;
 }
 
 /*
