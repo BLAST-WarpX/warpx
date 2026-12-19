@@ -5,6 +5,8 @@
 
 #include <AMReX_BaseFwd.H>
 
+#include <string>
+
 /**
  * \brief Functor to cell-center MF for current density and store result in mf_out.
  */
@@ -22,11 +24,14 @@ public:
      * \param[in] deposit_current whether to deposit current. Used to output current in cases
                   where no field solve is used.
      * \param[in] ncomp Number of component of mf_src to cell-center in dst multifab.
+     * \param[in] species_name name of the species whose current density is saved;
+     *            empty (default) for the total current density
      */
     JFunctor (int dir, int lev,
              amrex::IntVect crse_ratio,
              bool convertRZmodes2cartesian=true,
-             bool deposit_current=false, int ncomp=1);
+             bool deposit_current=false, int ncomp=1,
+             std::string species_name="");
     /** \brief Cell-center m_mf_src and write the result in mf_dst.
      *
      * In cylindrical geometry, by default this functor average all components
@@ -46,6 +51,8 @@ private:
     bool m_convertRZmodes2cartesian;
     /** whether to deposit current density before saving */
     bool m_deposit_current;
+    /** species whose current density is saved; empty for the total current density */
+    std::string m_species_name;
 };
 
 #endif // WARPX_JFUNCTOR_H_

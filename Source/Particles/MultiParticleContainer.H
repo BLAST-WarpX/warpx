@@ -190,12 +190,14 @@ public:
      *                      PushType::Implicit the time-centered velocities are used.
      * \param[in] particle_shape Order of the particle shape factors used for the
      *                           deposition (defaults to algo.particle_shape).
+     * \param[in] species_name Name of the only species to deposit; empty (default) for all species.
      */
     void
     DepositCurrent (ablastr::fields::MultiLevelVectorField const& J,
                     amrex::Real dt, amrex::Real relative_time,
                     PushType push_type = PushType::Explicit,
-                    std::optional<int> particle_shape = std::nullopt);
+                    std::optional<int> particle_shape = std::nullopt,
+                    std::string const& species_name = "");
 
     /**
      * \brief Deposit temperature to species MFs. This is done for each
