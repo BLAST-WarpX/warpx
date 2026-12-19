@@ -191,6 +191,7 @@ AMREX_ENUM(
     FisherYates,
     Modulus,
     Standard,
+    Hybrid, // Consider N1 > N2. Use FisherYates for N2 and Modulus for N1.
     Default = FisherYates
 );
 
