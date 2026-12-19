@@ -87,6 +87,34 @@ using namespace amrex;
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
 namespace
 {
+    // fast-math sin/cos don't preserve |u| exactly, and the error is biased;
+    // rescale the rotated components back to their original length
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    void restore_norm (
+        amrex::ParticleReal& ux, amrex::ParticleReal& uy,
+        [[maybe_unused]] amrex::ParticleReal& uz,
+        amrex::ParticleReal const ux0, amrex::ParticleReal const uy0,
+        [[maybe_unused]] amrex::ParticleReal const uz0)
+    {
+#if defined(WARPX_DIM_RSPHERE)
+        amrex::ParticleReal const u2 = ux*ux + uy*uy + uz*uz;
+        amrex::ParticleReal const u2_0 = ux0*ux0 + uy0*uy0 + uz0*uz0;
+#else
+        amrex::ParticleReal const u2 = ux*ux + uy*uy;
+        amrex::ParticleReal const u2_0 = ux0*ux0 + uy0*uy0;
+#endif
+        if (u2 > 0) {
+            // first order in the small correction d: a float scale factor
+            // near 1 can't resolve it
+            amrex::ParticleReal const d = (u2_0 - u2)/(2*u2);
+            ux += ux*d;
+            uy += uy*d;
+#if defined(WARPX_DIM_RSPHERE)
+            uz += uz*d;
+#endif
+        }
+    }
+
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
     void transform_momentum_to_curvilinear (
         amrex::ParticleReal& ux, amrex::ParticleReal& uy,
@@ -96,15 +124,16 @@ namespace
     {
         amrex::ParticleReal const ux_save = ux;
         amrex::ParticleReal const uy_save = uy;
+        amrex::ParticleReal const uz_save = uz;
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER)
         ux = ux_save*std::cos(theta) + uy_save*std::sin(theta);
         uy = -ux_save*std::sin(theta) + uy_save*std::cos(theta);
 #elif defined(WARPX_DIM_RSPHERE)
-        amrex::ParticleReal const uz_save = uz;
         ux = +ux_save*std::cos(theta)*std::cos(phi) + uy_save*std::sin(theta)*std::cos(phi) + uz_save*std::sin(phi);
         uy = -ux_save*std::sin(theta) + uy_save*std::cos(theta);
         uz = -ux_save*std::cos(theta)*std::sin(phi) - uy_save*std::sin(theta)*std::sin(phi) + uz_save*std::cos(phi);
 #endif
+        restore_norm(ux, uy, uz, ux_save, uy_save, uz_save);
     }
 
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
@@ -116,15 +145,16 @@ namespace
     {
         amrex::ParticleReal const ux_save = ux;
         amrex::ParticleReal const uy_save = uy;
+        amrex::ParticleReal const uz_save = uz;
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER)
         ux = ux_save*std::cos(theta) - uy_save*std::sin(theta);
         uy = ux_save*std::sin(theta) + uy_save*std::cos(theta);
 #elif defined(WARPX_DIM_RSPHERE)
-        amrex::ParticleReal const uz_save = uz;
         ux = +ux_save*std::cos(theta)*std::cos(phi) - uy_save*std::sin(theta) - uz_save*std::cos(theta)*std::sin(phi);
         uy = +ux_save*std::sin(theta)*std::cos(phi) + uy_save*std::cos(theta) - uz_save*std::sin(theta)*std::sin(phi);
         uz = +ux_save*std::sin(phi) + uz_save*std::cos(phi);
 #endif
+        restore_norm(ux, uy, uz, ux_save, uy_save, uz_save);
     }
 }
 #endif
