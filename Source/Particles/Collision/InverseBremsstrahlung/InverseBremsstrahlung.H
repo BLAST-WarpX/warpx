@@ -29,7 +29,7 @@ class InverseBremsstrahlung final
     using index_type = ParticleBins::index_type;
 
 public:
-    InverseBremsstrahlung (std::string const& collision_name, MultiParticleContainer const* mypc);
+    InverseBremsstrahlung (std::string const& collision_name, MultiParticleContainer const * mypc);
 
     ~InverseBremsstrahlung () override = default;
 
@@ -38,31 +38,48 @@ public:
     InverseBremsstrahlung ( InverseBremsstrahlung&& )                  = delete;
     InverseBremsstrahlung& operator= ( InverseBremsstrahlung&& )       = delete;
 
+    void AllocData () override;
+
     /** \brief Perform the collisions
      *
      * @param cur_time Current time
      * @param dt Time step size
      * @param mypc Container of species involved
-     *
      */
     void doCollisions (amrex::Real cur_time, amrex::Real dt, MultiParticleContainer* mypc) override;
 
-    /** \brief Perform inverse Bremsstrahlung within the tile
+    /** \brief Calculate the absorption rate of photons and either gather the data
+     *         of absorb the photons
      *
      * @param dt time step size
      * @param lev refinement lev
-     * @param mfi the MFIter for the tile
      * @param photons the photons particle container
-     * @param electrons the electrons particle container
-     *
+     * @tparam do_absorption whether absorption is done or gathering of the absorption data
      */
-    void doInverseBremsstrahlungWithinTile (amrex::Real dt, int lev, amrex::MFIter const& mfi,
-                                            WarpXParticleContainer& photons,
-                                            WarpXParticleContainer& electrons) const;
+    template <bool do_absorption>
+    void handlePhotonAbsorption (amrex::Real dt, int lev, WarpXParticleContainer & photons) const;
+
+    /** \brief Distribute a fraction of the absorbed momentum to the ion species
+     *
+     * @param lev refinement lev
+     * @param ions the ions particle container
+     */
+    void distributeMomentumToIons (int lev, WarpXParticleContainer & ions) const;
+
+    /** \brief Distribute the absorbed energy to the electron species
+     *
+     * @param lev refinement lev
+     * @param electons the electons particle container
+     */
+    void distributeEnergyToElectrons (int lev, WarpXParticleContainer & electrons) const;
 
     [[nodiscard]] bool uses_global_debye_length () const override { return true; }
 
 private:
+
+    amrex::Vector<std::string> m_photon_names;
+    amrex::Vector<std::string> m_electron_names;
+    amrex::Vector<std::string> m_ion_names;
 
     amrex::ParticleReal m_energy_fraction = 0.05;
 

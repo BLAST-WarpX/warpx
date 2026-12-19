@@ -225,14 +225,8 @@ public:
      */
     std::unique_ptr<amrex::MultiFab> GetChargeDensityOnLevel (int lev, bool local, bool finalize);
 
-    std::unique_ptr<amrex::MultiFab> GetGlobalPlasmaFrequency (int lev);
+    void GenerateGlobalPlasmaFrequency ();
     void GenerateGlobalDebyeLength ();
-
-    /*
-     * \brief Calculates the electron-ion collision frequency for the specified species
-     * @param[in] electron_species_name name of the electon species
-     */
-    void CalculateNuei (std::string const & electron_species_name);
 
     void doFieldIonization (int lev,
                             const amrex::MultiFab& Ex, const amrex::MultiFab& Ey, const amrex::MultiFab& Ez,
@@ -411,6 +405,9 @@ public:
 
     amrex::Vector<std::unique_ptr<WarpXParticleContainer>>::iterator begin() {return allcontainers.begin();}
     amrex::Vector<std::unique_ptr<WarpXParticleContainer>>::iterator end() {return allcontainers.end();}
+
+    [[nodiscard]] auto begin() const { return allcontainers.begin(); }
+    [[nodiscard]] auto end() const { return allcontainers.end(); }
 
 protected:
 
