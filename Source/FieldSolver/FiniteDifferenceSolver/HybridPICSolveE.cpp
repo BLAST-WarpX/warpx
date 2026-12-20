@@ -29,6 +29,7 @@
 
 #include <AMReX_Array.H>
 #include <AMReX_Box.H>
+#include <AMReX_Extension.H>
 #include <AMReX_Geometry.H>
 #include <AMReX_GpuDevice.H>
 #include <AMReX_IndexType.H>
@@ -268,66 +269,53 @@ namespace
             }
         };
 #if defined(WARPX_DIM_3D)
-        amrex::Real const wu0 = wt(i, j, k, 0), wd0 = wt(i-1, j, k, 0);
-        amrex::Real const wu1 = wt(i, j, k, 1), wd1 = wt(i, j-1, k, 1);
-        amrex::Real const wu2 = wt(i, j, k, 2), wd2 = wt(i, j, k-1, 2);
-        // c_x c_y, c_x c_z and c_y c_z weights of the 8 cells around the node;
-        // the cell [a, a+1] x [b, b+1] x [c, c+1] in neighbour offsets + 1
-        amrex::Real wxy[2][2][2], wxz[2][2][2], wyz[2][2][2];
-        for (int c = 0; c < 2; ++c) {
-            for (int b = 0; b < 2; ++b) {
-                for (int a = 0; a < 2; ++a) {
-                    wxy[a][b][c] = wt(i-1+a, j-1+b, k-1+c, 3);
-                    wxz[a][b][c] = wt(i-1+a, j-1+b, k-1+c, 4);
-                    wyz[a][b][c] = wt(i-1+a, j-1+b, k-1+c, 5);
-                }
-            }
+        // L is linear in f, with weights that do not depend on the component,
+        // so the weights are first gathered into one coefficient per
+        // neighbour: K[a][b][c] for the neighbour (i + a - 1, j + b - 1,
+        // k + c - 1). Then out = f0 + sum_nb K_nb (f_nb - f0) for each
+        // component, which leaves a uniform f exactly unchanged. This is
+        // about 50 instead of 230 floating-point operations per component
+        // and keeps fewer values in registers.
+        amrex::Real K[3][3][3] = {};
+        K[2][1][1] = wt(i, j, k, 0);
+        K[0][1][1] = wt(i-1, j, k, 0);
+        K[1][2][1] = wt(i, j, k, 1);
+        K[1][0][1] = wt(i, j-1, k, 1);
+        K[1][1][2] = wt(i, j, k, 2);
+        K[1][1][0] = wt(i, j, k-1, 2);
+        // The cell [a, a+1] x [b, b+1] x [c, c+1] (in neighbour offsets + 1)
+        // contributes -(G_d^T w_de G_e + G_e^T w_de G_d) for each pair of
+        // directions d != e, with G the cell gradients. With s_d = +1 (-1)
+        // when the cell lies above (below) the node in direction d, that is
+        // 2 s_d s_e w_de for the cell's nodes that differ from the node in
+        // both d and e, -2 s_d s_e w_de for those that differ in neither,
+        // and 0 for the others.
+        AMREX_UNROLL_LOOP(8)
+        for (int cell = 0; cell < 8; ++cell) {
+            int const a = cell & 1, b = (cell >> 1) & 1, c = cell >> 2;
+            amrex::Real const wxy = ((a == b) ? 2._rt : -2._rt) * wt(i-1+a, j-1+b, k-1+c, 3);
+            amrex::Real const wxz = ((a == c) ? 2._rt : -2._rt) * wt(i-1+a, j-1+b, k-1+c, 4);
+            amrex::Real const wyz = ((b == c) ? 2._rt : -2._rt) * wt(i-1+a, j-1+b, k-1+c, 5);
+            // the neighbour offsets + 1 of the cell's nodes off the node
+            int const x = 2 * a, y = 2 * b, z = 2 * c;
+            K[x][1][1] -= wyz;
+            K[1][y][1] -= wxz;
+            K[1][1][z] -= wxy;
+            K[x][y][1] += wxy;
+            K[x][1][z] += wxz;
+            K[1][y][z] += wyz;
+            K[x][y][z] += wxy + wxz + wyz;
         }
         for (int n = 0; n < NC; ++n) {
-            amrex::Real v[3][3][3];
-            for (int c = 0; c < 3; ++c) {
-                for (int b = 0; b < 3; ++b) {
-                    for (int a = 0; a < 3; ++a) { v[a][b][c] = value(a-1, b-1, c-1, n); }
-                }
+            amrex::Real const v0 = value(0, 0, 0, n);
+            amrex::Real L = 0._rt;
+            AMREX_UNROLL_LOOP(27)
+            for (int m = 0; m < 27; ++m) {
+                int const a = m % 3, b = (m / 3) % 3, c = m / 9;
+                if (m == 13) { continue; } // the node itself
+                L += K[a][b][c] * (value(a-1, b-1, c-1, n) - v0);
             }
-            // differences along the edges in each direction
-            amrex::Real dx[2][3][3], dy[3][2][3], dz[3][3][2];
-            for (int c = 0; c < 3; ++c) {
-                for (int b = 0; b < 3; ++b) {
-                    for (int a = 0; a < 3; ++a) {
-                        if (a < 2) { dx[a][b][c] = v[a+1][b][c] - v[a][b][c]; }
-                        if (b < 2) { dy[a][b][c] = v[a][b+1][c] - v[a][b][c]; }
-                        if (c < 2) { dz[a][b][c] = v[a][b][c+1] - v[a][b][c]; }
-                    }
-                }
-            }
-            amrex::Real L = wu0 * dx[1][1][1] - wd0 * dx[0][1][1]
-                          + wu1 * dy[1][1][1] - wd1 * dy[1][0][1]
-                          + wu2 * dz[1][1][1] - wd2 * dz[1][1][0];
-            // cell gradients: sums of the 4 edge differences of each cell
-            amrex::Real gx[2][2][2], gy[2][2][2], gz[2][2][2];
-            for (int c = 0; c < 2; ++c) {
-                for (int b = 0; b < 2; ++b) {
-                    for (int a = 0; a < 2; ++a) {
-                        gx[a][b][c] = dx[a][b][c] + dx[a][b+1][c] + dx[a][b][c+1] + dx[a][b+1][c+1];
-                        gy[a][b][c] = dy[a][b][c] + dy[a+1][b][c] + dy[a][b][c+1] + dy[a+1][b][c+1];
-                        gz[a][b][c] = dz[a][b][c] + dz[a+1][b][c] + dz[a][b+1][c] + dz[a+1][b+1][c];
-                    }
-                }
-            }
-            // -(G_d^T w_de G_e) summed over d != e: the node is the high corner
-            // in direction d of the cells with offset 0 in that direction
-            for (int c = 0; c < 2; ++c) {
-                for (int b = 0; b < 2; ++b) {
-                    for (int a = 0; a < 2; ++a) {
-                        amrex::Real const Fx = wxy[a][b][c] * gy[a][b][c] + wxz[a][b][c] * gz[a][b][c];
-                        amrex::Real const Fy = wxy[a][b][c] * gx[a][b][c] + wyz[a][b][c] * gz[a][b][c];
-                        amrex::Real const Fz = wxz[a][b][c] * gx[a][b][c] + wyz[a][b][c] * gy[a][b][c];
-                        L += (a ? Fx : -Fx) + (b ? Fy : -Fy) + (c ? Fz : -Fz);
-                    }
-                }
-            }
-            out[n] = v[1][1][1] + L;
+            out[n] = v0 + L;
         }
 #elif defined(WARPX_DIM_XZ)
         amrex::ignore_unused(k);
