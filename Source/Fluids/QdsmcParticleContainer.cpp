@@ -123,7 +123,7 @@ void QdsmcParticleContainer::InitParticles (int lev)
 
     // Define particle tiles for every (grid, tile) pair on this level.
     for (auto mfi = MakeMFIter(lev); mfi.isValid(); ++mfi) {
-        DefineAndReturnParticleTile(lev, mfi.index(), mfi.LocalTileIndex());
+        GetParticles(lev)[std::make_pair(mfi.index(), mfi.LocalTileIndex())];
     }
 
     amrex::LayoutData<amrex::Real>* cost = WarpX::getCosts(lev);
@@ -179,10 +179,6 @@ void QdsmcParticleContainer::InitParticles (int lev)
 
         auto & particle_tile =
             GetParticles(lev)[std::make_pair(grid_id, tile_id)];
-
-        if ((NumRuntimeRealComps() > 0) || (NumRuntimeIntComps() > 0)) {
-            DefineAndReturnParticleTile(lev, grid_id, tile_id);
-        }
 
         auto const old_size = static_cast<amrex::Long>(particle_tile.size());
         auto const new_size = old_size + max_new_particles;

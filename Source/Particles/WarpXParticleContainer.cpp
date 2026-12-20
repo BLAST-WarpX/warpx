@@ -273,7 +273,7 @@ WarpXParticleContainer::AddNParticles (int /*lev*/, long n,
 
     //  Add to grid 0 and tile 0
     // Redistribute() will move them to proper places.
-    auto& particle_tile = DefineAndReturnParticleTile(0, 0, 0);
+    auto& particle_tile = GetParticles(0)[std::make_pair(0, 0)];
 
     using PinnedTile = typename ContainerLike<amrex::PolymorphicArenaAllocator>::ParticleTileType;
     PinnedTile pinned_tile;
@@ -339,10 +339,6 @@ WarpXParticleContainer::AddNParticles (int /*lev*/, long n,
         pinned_tile.push_back_real(PIdx::ux, ux.data() + ibegin, ux.data() + iend);
         pinned_tile.push_back_real(PIdx::uy, uy.data() + ibegin, uy.data() + iend);
         pinned_tile.push_back_real(PIdx::uz, uz.data() + ibegin, uz.data() + iend);
-
-        if ( (NumRuntimeRealComps()>0) || (NumRuntimeIntComps()>0) ){
-            DefineAndReturnParticleTile(0, 0, 0);
-        }
 
         for (int comp = PIdx::uz+1; comp < PIdx::nattribs; ++comp)
         {
@@ -2964,10 +2960,8 @@ WarpXParticleContainer::PushX (int lev, amrex::Real dt)
     }
 }
 
-// When using runtime components, AMReX requires to touch all tiles
-// in serial and create particles tiles with runtime components if
-// they do not exist (or if they were defined by default, i.e.,
-// without runtime component).
+// Create all particle tiles (with their runtime components) in serial,
+// so that they can be accessed afterwards from OpenMP threads.
 void WarpXParticleContainer::defineAllParticleTiles () noexcept
 {
     for (int lev = 0; lev <= finestLevel(); ++lev)
@@ -2976,7 +2970,7 @@ void WarpXParticleContainer::defineAllParticleTiles () noexcept
         {
             const int grid_id = mfi.index();
             const int tile_id = mfi.LocalTileIndex();
-            DefineAndReturnParticleTile(lev, grid_id, tile_id);
+            GetParticles(lev)[std::make_pair(grid_id, tile_id)];
         }
     }
 }
