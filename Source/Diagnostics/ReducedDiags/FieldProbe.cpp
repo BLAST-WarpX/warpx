@@ -383,17 +383,18 @@ void FieldProbe::ComputeDiags (int step)
     // output data is only filled at the output intervals
     bool const fill_output = !m_field_probe_integrate || m_intervals.contains(step+1);
 
-    // With a moving window the probes change position relative to the grid
-    // (the window moves, and with do_moving_window_FP the probes move too),
-    // so they must be redistributed before gathering. Otherwise they only
-    // change boxes at load balance, which calls LoadBalance().
-    if (WarpX::do_moving_window)
+    // get a reference to WarpX instance
+    auto & warpx = WarpX::GetInstance();
+
+    // Moving-window and Galilean shifts change probe positions relative to grid boxes.
+    // Redistribute before gathering; load balancing handles mapping changes.
+    if (WarpX::do_moving_window ||
+        warpx.m_v_galilean[0] != 0._rt ||
+        warpx.m_v_galilean[1] != 0._rt ||
+        warpx.m_v_galilean[2] != 0._rt)
     {
         m_probe.Redistribute();
     }
-
-    // get a reference to WarpX instance
-    auto & warpx = WarpX::GetInstance();
 
     // get number of mesh-refinement levels
     const auto nLevel = warpx.finestLevel() + 1;
