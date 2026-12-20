@@ -758,7 +758,8 @@ PhysicalParticleContainer::AddPlasma (PlasmaInjector& plasma_injector, int lev, 
         initial_injection = false;
     }
 
-    const int num_ppc = plasma_injector.num_particles_per_cell;
+    const amrex::Real num_ppc_real = plasma_injector.num_particles_per_cell_real;
+    const bool num_ppc_is_integer = (std::floor(num_ppc_real) == num_ppc_real);
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
     const amrex::Real rmax = std::min(plasma_injector.xmax, part_realbox.hi(0));
     const amrex::Real rmin = std::max(plasma_injector.xmin, part_realbox.lo(0));
@@ -860,7 +861,8 @@ PhysicalParticleContainer::AddPlasma (PlasmaInjector& plasma_injector, int lev, 
         if (refine_injection) {
             fine_overlap_box = overlap_box & amrex::shift(fine_injection_box, -shifted);
         }
-        amrex::ParallelFor(overlap_box, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        amrex::ParallelForRNG(overlap_box,
+        [=] AMREX_GPU_DEVICE (int i, int j, int k, amrex::RandomEngine const& engine) noexcept
         {
             const amrex::IntVect iv(AMREX_D_DECL(i, j, k));
             auto lo = getCellCoords(overlap_corner, dx, {0._rt, 0._rt, 0._rt}, iv);
@@ -920,7 +922,22 @@ PhysicalParticleContainer::AddPlasma (PlasmaInjector& plasma_injector, int lev, 
                     }
                     return 0;
                 };
-                pcounts[index] = checker() ? num_ppc*r : 0;
+                if (!checker()) {
+                    pcounts[index] = 0;
+                } else if (num_ppc_is_integer) {
+                    // Do not draw a random number here, so that the random numbers used
+                    // for the particle positions below are not affected
+                    pcounts[index] = static_cast<amrex::Long>(num_ppc_real)*r;
+                } else {
+                    // Round the average number of macroparticles in this cell up or down at random,
+                    // with the probabilities chosen such that the expected count is num_ppc_real*r.
+                    amrex::Real const num_ppc_in_cell = num_ppc_real*static_cast<amrex::Real>(r);
+                    auto num_ppc_int = static_cast<amrex::Long>(num_ppc_in_cell);
+                    if (amrex::Random(engine) < num_ppc_in_cell - static_cast<amrex::Real>(num_ppc_int)) {
+                        ++num_ppc_int;
+                    }
+                    pcounts[index] = num_ppc_int;
+                }
             }
             amrex::ignore_unused(j,k);
         });
@@ -1001,12 +1018,16 @@ PhysicalParticleContainer::AddPlasma (PlasmaInjector& plasma_injector, int lev, 
             const amrex::Real theta_offset = (random_theta ? 2._rt * MathConst::pi * amrex::Random(engine) : 0._rt);
 #endif
 
-            const amrex::Real scale_fac = compute_scale_fac_volume(dx, pcounts[index]);
+            const bool in_fine_region = fine_overlap_box.ok() && fine_overlap_box.contains(iv);
+            const amrex::Long rr = in_fine_region ? (AMREX_D_TERM(rrfac[0],*rrfac[1],*rrfac[2])) : (1);
+            // Use the average rather than the actual number of macroparticles in this cell,
+            // so that the density is correct on average when num_ppc_real is fractional.
+            const amrex::Real scale_fac = compute_scale_fac_volume(dx, num_ppc_real*static_cast<amrex::Real>(rr));
             for (int i_part = 0; i_part < pcounts[index]; ++i_part)
             {
                 long ip = poffset[index] + i_part;
                 pa_idcpu[ip] = amrex::SetParticleIDandCPU(pid+ip, cpuid);
-                const XDim3 r = (fine_overlap_box.ok() && fine_overlap_box.contains(iv)) ?
+                const XDim3 r = in_fine_region ?
                   // In the refined injection region: use refinement ratio `rrfac`
                   inj_pos->getPositionUnitBox(i_part, rrfac, engine) :
                   // Otherwise: use 1 as the refinement ratio
