@@ -386,6 +386,16 @@ void FieldProbe::ComputeDiags (int step)
     // get a reference to WarpX instance
     auto & warpx = WarpX::GetInstance();
 
+    // Moving-window and Galilean shifts change probe positions relative to grid boxes.
+    // Redistribute before gathering; load balancing handles mapping changes.
+    if (WarpX::do_moving_window ||
+        warpx.m_v_galilean[0] != 0._rt ||
+        warpx.m_v_galilean[1] != 0._rt ||
+        warpx.m_v_galilean[2] != 0._rt)
+    {
+        m_probe.Redistribute();
+    }
+
     // get number of mesh-refinement levels
     const auto nLevel = warpx.finestLevel() + 1;
 
