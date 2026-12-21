@@ -5,9 +5,9 @@
     "version_picsar": "26.10",
     "version_pybind11_min": "v3.0.0",
     "version_picmi": "0.36.0",
-    "commit_amrex": "9f4dc561796f0fa78c1eda73520f753be8c2a667",
-    "commit_pyamrex": "26.12",
+    "commit_amrex": "4666385d4db8ab8a469ce5421884b69adc7689d7",
+    "commit_pyamrex": "b3becfef63ed9c365ca7943736c9527c74178acd",
     "commit_picsar": "26.10",
     "commit_pybind11": "v3.1.0",
-    "commit_picmi": "ebb97e53a8958c543fc987e9322f7b0e3811f415"
+    "commit_picmi": "0.36.0"
 }
