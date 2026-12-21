@@ -35,6 +35,7 @@
 #include <AMReX_GpuControl.H>
 #include <AMReX_INT.H>
 #include <AMReX_MFIter.H>
+#include <AMReX_Parser.H>
 #include <AMReX_REAL.H>
 #include <AMReX_RealBox.H>
 #include <AMReX_Vector.H>
@@ -381,6 +382,15 @@ public:
     std::unique_ptr<amrex::Parser> m_Ex_particle_parser;
     std::unique_ptr<amrex::Parser> m_Ey_particle_parser;
     std::unique_ptr<amrex::Parser> m_Ez_particle_parser;
+    // Compiled executors for the parsers above. They are compiled once in
+    // ReadParameters, because Parser::compile is not thread-safe and the
+    // executors are used inside OpenMP-parallel loops over tiles.
+    amrex::ParserExecutor<4> m_Bx_particle_exe;
+    amrex::ParserExecutor<4> m_By_particle_exe;
+    amrex::ParserExecutor<4> m_Bz_particle_exe;
+    amrex::ParserExecutor<4> m_Ex_particle_exe;
+    amrex::ParserExecutor<4> m_Ey_particle_exe;
+    amrex::ParserExecutor<4> m_Ez_particle_exe;
 
     ExternalParticleFields m_external_particle_fields_metadata;
 
