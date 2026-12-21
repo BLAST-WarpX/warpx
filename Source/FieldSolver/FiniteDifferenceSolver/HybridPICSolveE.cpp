@@ -984,10 +984,13 @@ void FiniteDifferenceSolver::HybridPICSolveECylindrical (
                         if (r > 0.5_rt*dr) {
                             nabla2Jz += T_Algo::Dr_rDr_over_r(Jz, r, dr, coefs_r, n_coefs_r, i, j, 0, 0);
                         } else {
-                            // Special handling of the hyper-resistivity term on axis to avoid division by zero
-                            // and ensure that Jz remains well-behaved on axis for m=0 mode
-                            // This works since there is a symmetry condition on axis that cancels the geometric 1/r term
-                            nabla2Jz += T_Algo::Drr(Jz, coefs_r, n_coefs_r, i, j, 0, 0);
+                            // On the axis, (1/r) d/dr (r dJz/dr) is the flux of dJz/dr
+                            // through the cylinder of radius dr/2 around the axis,
+                            // divided by the area of its cross section:
+                            // 2 pi (dr/2) [Jz(dr) - Jz(0)]/dr / (pi dr^2/4).
+                            // This is the same on-axis rule as for the curl in Ampere's law,
+                            // and it does not read the guard cell below the axis.
+                            nabla2Jz += 4._rt*(Jz(i+1, j, 0) - Jz(i, j, 0))/(dr*dr);
                         }
 
                         Ez(i, j, 0) -= eta_h(rho_val, btot_val) * nabla2Jz;
