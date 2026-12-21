@@ -14,6 +14,10 @@ Every contribution must follow these contributing guidelines and our [Code of Co
 
 In practice, this means that you review your contribution yourself before you ask others to review it, that you understand what you submit and can explain it to reviewers, and that you keep your contribution as small and focused as possible.
 If you use AI tools, please review your branch with them before you request a review from others, as a first pass that can catch issues you may have missed: with Claude Code, run the `/code-review` command, which follows our [`REVIEW.md`](https://github.com/BLAST-WarpX/warpx/blob/development/REVIEW.md) instructions; with another coding agent, give it those instructions as a review prompt.
+Please iterate on this self-review until no important issues remain.
+Use your own judgment here: you don't need to address every nitpick the AI raises, since keeping the PR concise matters too.
+Once you're done, **post the final AI review as a comment on the PR** as proof that you completed this process.
+That final review should contain only minor issues not worth addressing.
 
 For tips on how to use AI tools with the WarpX code, see our [guide to LLM-assisted development](https://warpx.readthedocs.io/en/latest/developers/how_to_develop_with_llms.html).
 
