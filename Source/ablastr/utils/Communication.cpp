@@ -93,6 +93,7 @@ void FillBoundary (amrex::MultiFab &mf,
                                                             mf.DistributionMap(),
                                                             mf.nComp(),
                                                             mf.nGrowVect());
+        mf_tmp.setFaceGhostSource(mf.faceGhostSource());
 
         mixedCopy(mf_tmp, mf, 0, 0, mf.nComp(), mf.nGrowVect());
 
