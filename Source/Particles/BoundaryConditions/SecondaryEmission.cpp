@@ -254,7 +254,7 @@ MultiParticleContainer::InitSecondaryEmissionBoundaryBuffer ()
 }
 
 void
-MultiParticleContainer::doSecondaryEmission (amrex::Real const cur_time, amrex::Real const dt,
+MultiParticleContainer::doSecondaryEmission (int step_scraped, amrex::Real const cur_time, amrex::Real const dt,
                                              int const finest_level, bool const do_eb)
 {
     if (!m_do_secondary_emission) { return; }
@@ -263,10 +263,10 @@ MultiParticleContainer::doSecondaryEmission (amrex::Real const cur_time, amrex::
 
     // Gather absorbed particles in the particle boundary buffer
     if (not do_eb) {
-        m_secondary_emission_buffer->gatherParticlesFromDomainBoundaries(*this, cur_time);
+        m_secondary_emission_buffer->gatherParticlesFromDomainBoundaries(*this, step_scraped, cur_time);
     } else {
         m_secondary_emission_buffer->gatherParticlesFromEmbeddedBoundaries(
-            *this, warpx.m_fields.get_mr_levels(FieldType::distance_to_eb, finest_level), cur_time);
+            *this, warpx.m_fields.get_mr_levels(FieldType::distance_to_eb, finest_level), step_scraped, cur_time);
     }
 
     // Set to loop over the domain boundaries, or the EB boundary
