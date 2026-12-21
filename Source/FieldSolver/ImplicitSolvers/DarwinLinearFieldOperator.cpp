@@ -181,13 +181,16 @@ void DarwinLinearFieldOperator::apply ( WarpXSolverVec& a_Ax, const WarpXSolverV
         Zscratch[ii]->FillBoundaryAndSync(warpx_ptr->Geom(lev).periodicity());
     }
 
-    // At conducting (PEC) walls, fill Zscratch's guard cells with the B-type
-    // image symmetry (covering the bilaplacian stencil below) and zero the
-    // wall-normal components of the iterate on the wall. Together with the
-    // corresponding zeroing of the operator output and of the source, this
-    // makes GMRES solve the reflected half-domain problem. This must come
-    // after the periodic fill above so that the mirror reads (and corner
-    // guard cells) see valid data.
+    // At conducting (PEC) walls, fill the guard cells of Zscratch using the
+    // image symmetry of B (deep enough for the bilaplacian stencil below), and
+    // set the wall-normal component of Zscratch to zero on the wall plane.
+    // The boundary condition fixes these on-wall values to zero, so they are
+    // not unknowns of the linear system: the operator output (at the end of
+    // this function) and the source (see
+    // SemiImplicitDarwin::CalculateSourceVector()) are also zeroed there, so
+    // that GMRES never makes them nonzero.
+    // This must come after the periodic fill above, so that the mirrored
+    // values (including in the corner guard cells) are up to date.
     m_ops->ApplyPECtoZ(Zscratch, lev, Zscratch[0]->nGrowVect());
 
     // Evaluation of the (single) 4th-order field equation:
@@ -245,12 +248,13 @@ void DarwinLinearFieldOperator::apply ( WarpXSolverVec& a_Ax, const WarpXSolverV
     // (With PEC walls, chi curl(Z) is re-exchanged after its wall fold, see
     // ApplyScaledMassMatrices(), which keeps this true.)
 
-    // Project the operator output at conducting (PEC) walls: zero the
-    // constrained wall-normal rows so that they stay trivially satisfied for
-    // every Krylov vector (rhs_vec has no guard cells, so only the on-wall
-    // zeroing is performed). Also remove the (roundoff-level) component of
-    // the output along the constant null vectors of the operator, so that the
-    // Krylov space stays orthogonal to them, as the source is.
+    // At conducting (PEC) walls, set the operator output to zero at the
+    // on-wall values of the wall-normal component of Z: the boundary
+    // condition fixes these to zero, so their equations reduce to 0 = 0
+    // (rhs_vec has no guard cells, so no image fill is done here). Also remove
+    // the (roundoff-level) component of the output along the constant null
+    // vectors of the operator, so that the Krylov space stays orthogonal to
+    // them, as the source is.
     m_ops->ApplyPECtoZ(rhs_vec[lev], lev, amrex::IntVect(0));
     m_ops->ProjectOutNullConstants(rhs_vec[lev], lev);
 }

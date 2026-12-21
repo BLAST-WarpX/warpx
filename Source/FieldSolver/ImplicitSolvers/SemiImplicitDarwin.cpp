@@ -331,10 +331,11 @@ int SemiImplicitDarwin::OneStep ( amrex::Real  start_time,
     int const verbosity = verbose_step ? m_linsol_verbose_int : 0;
     m_linear_solver->setVerbose(verbosity);
 
-    // Project the warm-start initial guess (the previous step's Z) at
-    // conducting (PEC) walls: the wall-normal rows of the projected system
-    // have identically zero residual, so a nonzero wall value in the initial
-    // guess would persist through the solve.
+    // At conducting (PEC) walls, set the warm-start initial guess (the
+    // previous step's Z) to zero at the on-wall values of its wall-normal
+    // component. GMRES never changes these values (see
+    // DarwinLinearFieldOperator::apply), so a nonzero value there in the
+    // initial guess would persist through the solve.
     ApplyPECtoZ(m_Z.getArrayVec()[0], 0, amrex::IntVect(0));
 
     m_linear_solver->solve(m_Z, m_source, m_linsol_rtol, m_linsol_atol);
@@ -613,10 +614,10 @@ void SemiImplicitDarwin::CalculateSourceVector ()
         b[lev][ii]->FillBoundaryAndSync(m_WarpX->Geom(lev).periodicity());
     }
 
-    // Project the source at conducting (PEC) walls: zero the constrained
-    // wall-normal rows so that b lies in the range of the projected operator
-    // (see DarwinLinearFieldOperator::apply), and remove its component along
-    // the constant null vectors of that operator.
+    // At conducting (PEC) walls, set the source to zero at the on-wall values
+    // of the wall-normal component of Z, consistently with the operator (see
+    // DarwinLinearFieldOperator::apply), and remove its component along the
+    // constant null vectors of that operator.
     ApplyPECtoZ(b[lev], lev, amrex::IntVect(0));
     ProjectOutNullConstants(b[lev], lev);
 }

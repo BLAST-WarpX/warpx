@@ -146,8 +146,9 @@ tangential component vanishes. For a wall normal to :math:`z`, we impose, at the
     Z_z = 0, \qquad \partial_z Z_x = 0, \qquad \partial_z Z_y = 0,
 
 i.e., a Dirichlet condition on the normal component and a Neumann condition on the tangential components.
-Since :math:`\boldsymbol{Z}` is stored with the staggering of :math:`\boldsymbol{B}`, this corresponds to the usual PEC image
-symmetry of :math:`\boldsymbol{B}` (normal component odd and zero on the wall, tangential components even).
+Accordingly, the guard cells of :math:`\boldsymbol{Z}` beyond the PEC wall are filled using the corresponding image
+symmetry: odd for :math:`Z_z` and even for :math:`Z_x` and :math:`Z_y`. Since :math:`\boldsymbol{Z}` is stored with the
+staggering of :math:`\boldsymbol{B}`, this is the same symmetry that is used for :math:`\boldsymbol{B}` at a PEC boundary.
 
 This choice gives the correct boundary condition for :math:`\boldsymbol{E}_{sol}`. Writing
 :math:`\delta\boldsymbol{A}^n = \boldsymbol{A}^{n+1/2} - \boldsymbol{A}^{n-1/2} = \boldsymbol{\nabla}\times\boldsymbol{Z}^n`, at the wall
@@ -160,8 +161,6 @@ This choice gives the correct boundary condition for :math:`\boldsymbol{E}_{sol}
 because :math:`Z_z` vanishes everywhere on the wall (so its tangential derivatives vanish as well), and because of the
 Neumann condition on :math:`Z_x` and :math:`Z_y`. Since :math:`\boldsymbol{E}_{sol}^n = -\delta\boldsymbol{A}^n/\Delta t`,
 the tangential components :math:`E_{sol,x}` and :math:`E_{sol,y}` vanish on the wall.
-The same holds for the discrete operators on the Yee grid: the tangential components of :math:`\boldsymbol{E}` are located on the wall plane
-and the discrete curl of :math:`\boldsymbol{Z}` evaluated there vanishes exactly.
 
 The condition on the magnetic field follows from the one on :math:`\boldsymbol{E}_{sol}`. Since
 :math:`\boldsymbol{B}^{n+1/2} - \boldsymbol{B}^{n-1/2} = \boldsymbol{\nabla}\times\delta\boldsymbol{A}^n`, we have at the wall
