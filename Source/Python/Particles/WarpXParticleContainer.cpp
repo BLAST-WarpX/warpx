@@ -182,6 +182,10 @@ In cylindrical and spherical geometries, also fold the current deposited at nega
 radius and apply the inverse radial volume scaling, so that the result on level ``lev``
 is a physical current density.
 
+The guard cells keep their values after being summed, so calling this again on the
+same field (e.g., for another species) double-counts current near box boundaries.
+To deposit the current of all species, use ``MultiParticleContainer.deposit_current``.
+
 Parameters
 ----------
 mf_name: string
