@@ -97,7 +97,10 @@ namespace warpx::fields
         Venl,
         global_debye_length,
         dA_fp,   /**< Used by the Darwin solver; the change in vector potential over one step */
-        effective_potential_sigma  /**< Only used with effective potential ES solver. Stores the Poisson equation dressing */
+        effective_potential_sigma,  /**< Only used with effective potential ES solver. Stores the Poisson equation dressing */
+        dielectric_epsilon,  /**< Relative permittivity of the dielectric materials (cell-centered) */
+        dielectric_signed_distance,  /**< Signed distance to the nearest dielectric material (nodal) */
+        dielectric_mask  /**< Index (starting at 1) of the dielectric material at each node, 0 outside (nodal) */
     );
 
     /** these are vector fields */
@@ -161,7 +164,7 @@ namespace warpx::fields
     [[nodiscard]] constexpr bool
     isFieldArray (const FieldType field_type)
     {
-        return std::any_of( std::begin(ArrayFieldTypes), std::end(ArrayFieldTypes),
+        return std::ranges::any_of(ArrayFieldTypes,
             [field_type](const FieldType& f) { return f == field_type; });
     }
 

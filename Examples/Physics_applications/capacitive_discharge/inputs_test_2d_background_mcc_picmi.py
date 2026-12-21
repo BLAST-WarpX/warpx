@@ -73,7 +73,7 @@ class PoissonSolverPseudo1D(picmi.ElectrostaticSolver):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     # Different defaults than the WarpX solver
-    method: Literal["FFT", "Multigrid"] | None = "Multigrid"
+    method: Literal["FFT", "Multigrid", None] = "Multigrid"
     required_precision: float | None = 1.0
 
     # Runtime state of the solver

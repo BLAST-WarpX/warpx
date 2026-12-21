@@ -13,18 +13,22 @@
 
 using namespace amrex::literals;
 
-GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset) noexcept
+GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset,
+                                      std::optional<amrex::Real> a_field_time,
+                                      std::optional<amrex::Real> a_push_dt) noexcept
 {
     auto& warpx = WarpX::GetInstance();
     auto& mypc = warpx.GetPartContainer();
 
-    const int lev = a_pti.GetLevel();
+    amrex::Real const dt = warpx.getdt(a_pti.GetLevel());
+    m_time = a_field_time.value_or(warpx.gett_new(a_pti.GetLevel()));
+    m_push_t_start = -0.5_rt*dt;
+    m_push_t_end = m_push_t_start + a_push_dt.value_or(dt);
 
-    const auto& dts = warpx.getdt();
-
-    AcceleratorLattice const & accelerator_lattice = warpx.get_accelerator_lattice(lev);
+    AcceleratorLattice const & accelerator_lattice = warpx.get_accelerator_lattice();
     if (accelerator_lattice.m_lattice_defined) {
-        d_lattice_element_finder = accelerator_lattice.GetFinderDeviceInstance(a_pti, static_cast<int>(a_offset), dts);
+        d_lattice_element_finder = accelerator_lattice.GetFinderDeviceInstance(
+            a_pti, static_cast<int>(a_offset), m_time, m_push_t_start, m_push_t_end);
     }
 
     m_gamma_boost = WarpX::gamma_boost;
@@ -45,7 +49,6 @@ GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset
         mypc.m_E_ext_particle_s == "repeated_plasma_lens" ||
         mypc.m_B_ext_particle_s == "repeated_plasma_lens")
     {
-        m_time = warpx.gett_new(a_pti.GetLevel());
         m_get_position = GetParticlePosition<PIdx>(a_pti, a_offset);
     }
 
@@ -70,7 +73,6 @@ GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset
     {
         if (mypc.m_E_ext_particle_s == "repeated_plasma_lens") { m_Etype = RepeatedPlasmaLens; }
         if (mypc.m_B_ext_particle_s == "repeated_plasma_lens") { m_Btype = RepeatedPlasmaLens; }
-        m_dt = warpx.getdt(a_pti.GetLevel());
         const auto& attribs = a_pti.GetAttribs();
         m_ux = attribs[PIdx::ux].dataPtr() + a_offset;
         m_uy = attribs[PIdx::uy].dataPtr() + a_offset;

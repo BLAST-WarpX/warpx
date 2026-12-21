@@ -67,56 +67,6 @@ namespace ablastr::fields
     }
 
 
-    /** @brief add
-     *
-     * @param[in] x x-coordinate of given location
-     * @param[in] y y-coordinate of given location
-     * @param[in] z z-coordinate of given location
-     * @param[in] dx cell size along x
-     * @param[in] dy cell size along y
-     * @param[in] dz cell size along z
-     *
-     * @return the sum of integrated Green function G in 3D
-     */
-    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-    amrex::Real
-    SumOfIntegratedPotential3D (amrex::Real x, amrex::Real y, amrex::Real z, amrex::Real dx, amrex::Real dy, amrex::Real dz)
-    {
-        return 1._rt/(4._rt*ablastr::constant::math::pi*ablastr::constant::SI::epsilon_0) * (
-                  IntegratedPotential3D( x+0.5_rt*dx, y+0.5_rt*dy, z+0.5_rt*dz )
-                - IntegratedPotential3D( x-0.5_rt*dx, y+0.5_rt*dy, z+0.5_rt*dz )
-                - IntegratedPotential3D( x+0.5_rt*dx, y-0.5_rt*dy, z+0.5_rt*dz )
-                + IntegratedPotential3D( x-0.5_rt*dx, y-0.5_rt*dy, z+0.5_rt*dz )
-                - IntegratedPotential3D( x+0.5_rt*dx, y+0.5_rt*dy, z-0.5_rt*dz )
-                + IntegratedPotential3D( x-0.5_rt*dx, y+0.5_rt*dy, z-0.5_rt*dz )
-                + IntegratedPotential3D( x+0.5_rt*dx, y-0.5_rt*dy, z-0.5_rt*dz )
-                - IntegratedPotential3D( x-0.5_rt*dx, y-0.5_rt*dy, z-0.5_rt*dz )
-                );
-    }
-
-
-    /** @brief add
-     *
-     * @param[in] x x-coordinate of given location
-     * @param[in] y y-coordinate of given location
-     * @param[in] dx cell size along x
-     * @param[in] dy cell size along y
-     *
-     * @return the sum of integrated Green function G in 2D
-     */
-    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-    amrex::Real
-    SumOfIntegratedPotential2D (amrex::Real x, amrex::Real y, amrex::Real dx, amrex::Real dy)
-    {
-        return 1._rt/(4._rt*ablastr::constant::math::pi*ablastr::constant::SI::epsilon_0) * (
-                  IntegratedPotential2D( x+0.5_rt*dx, y+0.5_rt*dy )
-                - IntegratedPotential2D( x+0.5_rt*dx, y-0.5_rt*dy )
-                - IntegratedPotential2D( x-0.5_rt*dx, y+0.5_rt*dy )
-                + IntegratedPotential2D( x-0.5_rt*dx, y-0.5_rt*dy )
-                );
-    }
-
-
     /** @brief Compute the electrostatic potential using the Integrated Green Function method
      *         as in http://dx.doi.org/10.1103/PhysRevSTAB.9.044204
      *

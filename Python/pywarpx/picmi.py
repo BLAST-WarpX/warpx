@@ -114,6 +114,10 @@ def warpx_options(picmi_base):
     A field whose WarpX option name is not simply ``warpx_<field name>`` (for example
     ``warpx_potential_lo_x`` maps to the ``potential_xmin`` field) still declares an
     explicit ``Field(alias=...)``, which takes precedence over this generator.
+
+    Annotate an optional field with a fixed set of options as ``Literal["a", "b", None]``
+    instead of ``Literal["a", "b"] | None``. Both accept the same values, but only the
+    former lists ``None`` as an option in the error message for an invalid value.
     """
     standard_options = set(picmi_base.model_fields)
     return lambda name: name if name in standard_options else f"warpx_{name}"
@@ -643,6 +647,16 @@ class DensityDistributionBase(object):
                 raise ValueError(
                     "WarpX only supports n_macroparticles_per_cell for the PseudoRandomLayout with this distribution"
                 )
+            # For flux distributions, this is the average number of macroparticles emitted
+            # per cell and per time step, which can be a non-integer; otherwise, it must be an integer
+            if (
+                not isinstance(self, FluxDistributionBase)
+                and not float(layout.n_macroparticles_per_cell).is_integer()
+            ):
+                raise ValueError(
+                    "n_macroparticles_per_cell of the PseudoRandomLayout must be an integer, "
+                    "except with a flux distribution"
+                )
             species.add_new_group_attr(source_name, "injection_style", "nrandompercell")
             species.add_new_group_attr(
                 source_name, "num_particles_per_cell", layout.n_macroparticles_per_cell
@@ -971,11 +985,22 @@ class ParticleListDistribution(picmistandard.PICMI_ParticleListDistribution):
 
 
 class FromFileDistribution(picmistandard.PICMI_FromFileDistribution):
+    model_config = ConfigDict(
+        alias_generator=warpx_options(picmistandard.PICMI_FromFileDistribution)
+    )
+    external_file_species_name: str | None = Field(
+        default=None,
+        description="Name of species in data file to load",
+    )
+
     def distribution_initialize_inputs(
         self, species_number, layout, species, density_scale, source_name
     ):
         species.add_new_group_attr(source_name, "injection_style", "external_file")
         species.add_new_group_attr(source_name, "injection_file", self.file_path)
+        species.add_new_group_attr(
+            source_name, "external_file_species_name", self.external_file_species_name
+        )
 
 
 class ParticleDistributionPlanarInjector(
@@ -1550,9 +1575,9 @@ class ElectromagneticSolver(picmistandard.PICMI_ElectromagneticSolver):
         alias_generator=warpx_options(picmistandard.PICMI_ElectromagneticSolver)
     )
 
-    method: Literal["Yee", "CKC", "PSATD", "ECT"] | None = Field(
+    method: Literal["Yee", "CKC", "PSATD", "ECT", "none", None] = Field(
         default=None,
-        description="The advance method used to solve Maxwell's equations. WarpX supports 'Yee', 'CKC', 'PSATD', and 'ECT'.",
+        description="The advance method used to solve Maxwell's equations. WarpX supports 'Yee', 'CKC', 'PSATD', and 'ECT'; 'none' skips the field solve. If None (the default), WarpX uses 'Yee'.",
     )
     pml_ncell: int | None = Field(
         default=None, description="The depth of the PML, in number of cells"
@@ -1896,13 +1921,13 @@ class PETScPreconditioner(AssembledMatrixPreconditionerBase):
 
     name: ClassVar[str | None] = "pc_petsc"
 
-    type: Literal["lu", "asm", "hypre"] | None = Field(
+    type: Literal["lu", "asm", "hypre", None] = Field(
         default=None, description='PETSc solver type, one of "lu", "asm", or "hypre"'
     )
     asm_overlap: int | None = Field(
         default=None, description='Parameter for type is "asm"'
     )
-    sub_type: Literal["ilu", "lu"] | None = Field(
+    sub_type: Literal["ilu", "lu", None] = Field(
         default=None,
         description='When type is "asm", one of "ilu" or "lu", default "ilu"',
     )
@@ -2007,7 +2032,7 @@ class NewtonNonlinearSolver(NonlinearSolverBase):
     particle_suborbits: bool | None = Field(
         default=None, description="Whether to use particle suborbits during the solve"
     )
-    print_unconverged_particle_detail: bool | None = Field(
+    print_unconverged_particle_details: bool | None = Field(
         default=None,
         description="Whether to print the details of unconverged particles during suborbits",
     )
@@ -2038,8 +2063,8 @@ class NewtonNonlinearSolver(NonlinearSolverBase):
         implicit_evolve.max_particle_iterations = self.max_particle_iterations
         implicit_evolve.particle_tolerance = self.particle_tolerance
         implicit_evolve.particle_suborbits = self.particle_suborbits
-        implicit_evolve.print_unconverged_particle_detail = (
-            self.print_unconverged_particle_detail
+        implicit_evolve.print_unconverged_particle_details = (
+            self.print_unconverged_particle_details
         )
         implicit_evolve.use_mass_matrices_jacobian = self.use_mass_matrices_jacobian
         implicit_evolve.skip_particle_picard_init = self.skip_particle_picard_init
@@ -2153,9 +2178,28 @@ class SemiImplicitDarwinEvolveScheme(EvolveSchemeBase):
     # There is no nonlinear solver for the linear solver to attach to, which
     # PETScKSPLinearSolver requires.
     linear_solver: GMRESLinearSolver = Field(description="The GMRES linear solver")
+    magnetostatic_particle_shape: int | None = Field(
+        default=None,
+        description="Order of the particle shape factors used for the magnetostatic part of "
+        "the solve (current and mass matrices deposition, inductive E-field gather and "
+        "B-field gather). Must be between 1 and the particle shape used for the "
+        "electrostatic part (the `particle_shape` of the Simulation), which is the default.",
+    )
+
+    graddiv_factor: float | None = Field(
+        default=None,
+        description="Multiplier of the grad-div (Coulomb-gauge penalty) term added to the "
+        "Darwin field operator, which lifts the otherwise nearly singular curl-free modes of "
+        "the auxiliary field to the eigenvalue scale of the solenoidal modes, without changing "
+        "the exact solution of the linear system beyond the solver tolerance. The penalty coefficient "
+        "is this factor times the domain-mean plasma susceptibility. Defaults to 0 (disabled).",
+    )
 
     def solver_scheme_initialize_inputs(self):
         pywarpx.algo.evolve_scheme = "semi_implicit_darwin"
+        implicit_evolve = pywarpx.warpx.get_bucket("implicit_evolve")
+        implicit_evolve.magnetostatic_particle_shape = self.magnetostatic_particle_shape
+        implicit_evolve.graddiv_factor = self.graddiv_factor
         self.linear_solver.linear_solver_initialize_inputs()
 
 
@@ -2274,7 +2318,7 @@ class HybridPICSolver(
         default=None,
         description="Flag to determine handling of vacuum region (where rho < n_floor*q_e). Setting to True will solve the simplified Generalized Ohm's Law dropping the Hall and pressure terms in the vacuum region. See `Holmstrom (2013) <https://arxiv.org/abs/1301.0272v1>`_. This flag is useful for suppressing vacuum region fluctuations. A large resistivity value must be used when rho <= rho_floor. (default False)",
     )
-    vacuum_seam_switch_mode: Literal["edge", "node", "cell"] | None = Field(
+    vacuum_seam_switch_mode: Literal["edge", "node", "cell", None] = Field(
         default=None,
         description='Sampling of the density that decides the vacuum-seam treatment -- the Holmstrom vacuum branch when holmstrom_vacuum_region is True and the density-floor selection of the guarded Hall term otherwise: "edge" (legacy per-component edge average), "node" (endpoint minimum), or "cell" (adjacent-cell minimum -- one decision for all three E components of an index, removing the per-component half-cell decision offsets at the plasma/vacuum seam). Cartesian only. (default "edge")',
     )
@@ -2457,21 +2501,19 @@ class ElectrostaticSolver(picmistandard.PICMI_ElectrostaticSolver):
         description="Level of verbosity for the labframe electrostatic solver (default 2)",
     )
     # MLMG bottom solver parameters
-    self_fields_bottom_solver: (
-        Literal[
-            "default",
-            "smoother",
-            "bicgstab",
-            "cg",
-            "bicgcg",
-            "cgbicg",
-            "custom",
-            "algmg",
-            "hypre",
-            "petsc",
-        ]
-        | None
-    ) = Field(
+    self_fields_bottom_solver: Literal[
+        "default",
+        "smoother",
+        "bicgstab",
+        "cg",
+        "bicgcg",
+        "cgbicg",
+        "custom",
+        "algmg",
+        "hypre",
+        "petsc",
+        None,
+    ] = Field(
         default=None,
         description="Bottom solver used by the MLMG electrostatic solver. 'hypre' and 'petsc' require an AMReX built with HYPRE / PETSc support. (default 'default')",
     )
@@ -3376,6 +3418,65 @@ class HybridResistiveDragCollisions(CollisionBase):
         collision.species = [self.species.name]
 
 
+class BremsstrahlungCollisions(CollisionBase):
+    """
+    Custom class to handle setup of binary Bremsstrahlung collisions in WarpX.
+    If collision initialization is added to picmistandard this can be changed to
+    inherit that functionality.
+    """
+
+    name: str = Field(description="Name of instance (used in the inputs file)")
+
+    species: list[picmistandard.PICMI_AnySpecies] = Field(
+        min_length=2,
+        max_length=2,
+        description="The species involved in the collision. Must be of length 2. The electron species must be given first, followed by the target species.",
+    )
+
+    product_species: picmistandard.PICMI_AnySpecies = Field(
+        description="The species produced, must by photons"
+    )
+
+    Z: int = Field(description="The number of electrons on the target")
+
+    multiplier: float | None = Field(
+        default=None,
+        description="Multiplier for the collision probability. Any resulting photons will have the electron weight divided the multiplier. The default is 1. This must be greater than or equal to 1.",
+    )
+
+    koT1_cut: float | None = Field(
+        default=None,
+        description="Minimum energy of the photons created. This is relative to the electron energy, defaulting to 1.e-4.",
+    )
+
+    create_photons: bool | None = Field(
+        default=None,
+        description="Whether photons particles are created during the collisions. Defaults to True.",
+    )
+
+    ndt_supercycle: int | None = Field(
+        default=None,
+        description="Run collision once every ndt_supercycle PIC time steps (dt_collision = ndt_supercycle * dt_PIC). Must be >= 1. Mutually exclusive with ndt_subcycle. Default is 1.",
+    )
+
+    ndt_subcycle: int | None = Field(
+        default=None,
+        description="Run collision ndt_subcycle times per PIC time step (dt_collision = dt_PIC / ndt_subcycle). Must be >= 1. Mutually exclusive with ndt_supercycle.",
+    )
+
+    def collision_initialize_inputs(self):
+        collision = pywarpx.Collisions.newcollision(self.name)
+        collision.type = "bremsstrahlung"
+        collision.species = [species.name for species in self.species]
+        collision.product_species = [self.product_species.name]
+        collision.Z = self.Z
+        collision.multiplier = self.multiplier
+        collision.koT1_cut = self.koT1_cut
+        collision.create_photons = self.create_photons
+        collision.ndt_supercycle = self.ndt_supercycle
+        collision.ndt_subcycle = self.ndt_subcycle
+
+
 class InverseBremsstrahlungCollisions(CollisionBase):
     """
     Custom class to handle setup of inverse Bremsstrahlung collisions in WarpX. If
@@ -3540,7 +3641,7 @@ class MacroscopicProperty(
     value: float | None = Field(
         default=None, description="Value of sigma, epsilon, or mu if it is a constant"
     )
-    method: Literal["backwardeuler", "laxwendroff"] | None = Field(
+    method: Literal["backwardeuler", "laxwendroff", None] = Field(
         default=None,
         description="The algorithm for updating electric field when algo.em_solver_medium is macroscopic. Available options for name = sigma are: backwardeuler and laxwendroff",
     )
@@ -3730,6 +3831,10 @@ class Simulation(picmistandard.PICMI_Simulation):
         default=None,
         description="Whether to use a collocated grid (all fields defined at the cell nodes), a staggered grid (fields defined on a Yee grid), or a hybrid grid (fields and currents are interpolated back and forth between a staggered grid and a collocated grid, must be used with momentum-conserving field gathering algorithm).",
     )
+    grid: picmistandard.PICMI_AnyGrid | None = Field(
+        default=None,
+        description="When the solver is not specified, this provides a way to specify the grid",
+    )
     do_current_centering: bool | None = Field(
         default=None,
         description="If true, the current is deposited on a nodal grid and then centered to a staggered grid (Yee grid), using finite-order interpolation. Default: warpx.do_current_centering=0 with collocated or staggered grids, warpx.do_current_centering=1 with hybrid grids.",
@@ -3897,7 +4002,10 @@ class Simulation(picmistandard.PICMI_Simulation):
     self_fields_verbosity: int | None = Field(
         default=None, alias="warpx_self_fields_verbosity"
     )
-
+    tiny_profiler_flush_interval: int | str | None = Field(
+        default=None,
+        description="Sets interval(s) to write out tiny profiler data. When not set, the tiny profiler data will only be written out at the end of the simulation.",
+    )
     macroscopic_properties: list[MacroscopicProperty] = Field(
         default_factory=list,
         description="Macroscopic material properties added with add_macroscopic_property",
@@ -3986,6 +4094,8 @@ class Simulation(picmistandard.PICMI_Simulation):
         reduced_diags.separator = self.reduced_diags_separator
         reduced_diags.precision = self.reduced_diags_precision
 
+        pywarpx.warpx.tiny_profiler_flush_interval = self.tiny_profiler_flush_interval
+
         particle_shape = self.particle_shape
         for s in self.species:
             if s.particle_shape is not None:
@@ -4019,7 +4129,15 @@ class Simulation(picmistandard.PICMI_Simulation):
         pywarpx.warpx.self_fields_max_iters = self.self_fields_max_iters
         pywarpx.warpx.self_fields_verbosity = self.self_fields_verbosity
 
-        self.solver.solver_initialize_inputs()
+        if self.solver is not None:
+            self.solver.solver_initialize_inputs()
+        elif self.grid is not None:
+            pywarpx.algo.maxwell_solver = "none"
+            self.grid.grid_initialize_inputs()
+        else:
+            raise RuntimeError(
+                "Either a solver or a grid must be specified in Simulation"
+            )
 
         # Initialize warpx.field_centering_no<x,y,z> and warpx.current_centering_no<x,y,z>
         # if set by the user in the input (need to access grid info from solver attribute)
@@ -4796,7 +4914,7 @@ class LabFrameFieldDiagnostic(
     openpmd_backend: str | None = Field(
         default=None, description="Passed to <diagnostic name>.openpmd_backend"
     )
-    openpmd_encoding: Literal["f", "g"] | None = Field(
+    openpmd_encoding: Literal["f", "g", None] = Field(
         default=None,
         description="Only read if ``<diag_name>.format = openpmd``. openPMD file output encoding: 'f' (file based) or 'g' (group based). File based: one file per timestep (slower), group/variable based: one file for all steps (faster)). Default: `'f'`.",
     )
@@ -4910,7 +5028,7 @@ class LabFrameParticleDiagnostic(
     openpmd_backend: str | None = Field(
         default=None, description="Passed to <diagnostic name>.openpmd_backend"
     )
-    openpmd_encoding: Literal["f", "g"] | None = Field(
+    openpmd_encoding: Literal["f", "g", None] = Field(
         default=None,
         description="Only read if ``<diag_name>.format = openpmd``. openPMD file output encoding: 'f' (file based) or 'g' (group based). File based: one file per timestep (slower), group/variable based: one file for all steps (faster)). Default: `'f'`.",
     )
@@ -5197,9 +5315,9 @@ class ReducedDiagnostic(
         default=None,
         description="For diagnostic type 'ParticleHistogram', the minimum value of the bins",
     )
-    normalization: (
-        Literal["unity_particle_weight", "max_to_unity", "area_to_unity"] | None
-    ) = Field(
+    normalization: Literal[
+        "unity_particle_weight", "max_to_unity", "area_to_unity", None
+    ] = Field(
         default=None,
         description="For diagnostic type 'ParticleHistogram', normalization method of the histogram.",
     )
@@ -5255,7 +5373,7 @@ class ReducedDiagnostic(
         default=None,
         description="For diagnostic type 'FieldReduction', the function of the fields to evaluate",
     )
-    reduction_type: Literal["Maximum", "Minimum", "Integral"] | None = Field(
+    reduction_type: Literal["Maximum", "Minimum", "Integral", None] = Field(
         default=None,
         description="For diagnostic type 'FieldReduction', the type of reduction",
     )
@@ -5459,10 +5577,11 @@ class ParticleBoundaryScrapingDiagnostic(
     )
 
     format: str = Field(default="openpmd", description="Diagnostic file format")
-    openpmd_backend: Literal["bp", "h5", "json"] | None = Field(
-        default=None, description="Openpmd backend file format"
+    openpmd_backend: Literal["bp5", "bp4", "h5", "sst", "ssc", "json", None] = Field(
+        default=None,
+        description="openPMD backend file format: 'bp5', 'bp4', 'h5', or 'json'. By default, the first available backend in this order is used.",
     )
-    openpmd_encoding: Literal["v", "f", "g"] | None = Field(
+    openpmd_encoding: Literal["v", "f", "g", None] = Field(
         default=None,
         description="Only read if ``<diag_name>.format = openpmd``. openPMD file output encoding: 'v' (variable based), 'f' (file based) or 'g' (group based). File based: one file per timestep (slower), group/variable based: one file for all steps (faster)). Variable based is an experimental feature with ADIOS2. Default: `'f'`.",
     )

@@ -59,7 +59,7 @@
  *  ux uy uz : momentum components, stored as proper velocity, i.e. gamma*v
  *  w        : weight
  *  theta    : azimuthal angle
- *  phi      : polar angle, relative to the x-y plane
+ *  phi      : elevation angle, relative to the x-y plane
  *  nattribs : number of compile-time attributes
  */
 struct PIdx
@@ -116,7 +116,7 @@ public:
 
     WarpXParIter (ContainerType& pc, int level);
 
-    WarpXParIter (ContainerType& pc, int level, amrex::MFItInfo& info);
+    WarpXParIter (ContainerType& pc, int level, const amrex::MFItInfo& info);
 
     [[nodiscard]] const std::array<RealVector, PIdx::nattribs>& GetAttribs () const
     {
@@ -334,10 +334,13 @@ public:
      *                          the time of the deposition.
      * \param[in] push_type Type of particle push used with the deposition. With
      *                      PushType::Implicit the time-centered velocities are used.
+     * \param[in] particle_shape Order of the particle shape factors used for the
+     *                           deposition (defaults to algo.particle_shape).
      */
     void DepositCurrent (ablastr::fields::MultiLevelVectorField const & J,
                          amrex::Real dt, amrex::Real relative_time,
-                         PushType push_type = PushType::Explicit);
+                         PushType push_type = PushType::Explicit,
+                         std::optional<int> particle_shape = std::nullopt);
 
     /**
      * \brief Deposit current density, sum guard values, and apply boundary conditions.
@@ -419,7 +422,8 @@ public:
                                 int depos_lev,
                                 amrex::Real dt,
                                 amrex::Real relative_time,
-                                PushType push_type);
+                                PushType push_type,
+                                int particle_shape);
     /**
      * \brief Accumulate velocity moments for matched temperature deposition using particle shapes
      *
@@ -527,8 +531,8 @@ public:
 
     /**
      * \brief Map the momentum of the particles to and from the curvilinear frame.
-     *        This is equivalent to mapping to the X-axis, i.e. theta = 0
-     *        cylinderical and theta = phi = 0 for spherical. This mapping is used
+     *        This is equivalent to mapping to the X-axis, i.e. theta = 0 for
+     *        cylindrical and theta = phi = 0 for spherical. This mapping is used
      *        for binary collisions to put the colliding particles in a spatially local
      *        frame.
      *
@@ -698,7 +702,7 @@ public:
     bool HasiAttrib (const std::string& name)
     {
         std::vector<std::string> const & int_names = GetIntSoANames();
-        auto const pos = std::find(int_names.begin(), int_names.end(), name);
+        auto const pos = std::ranges::find(int_names, name);
         return (pos != int_names.end());
     }
 

@@ -644,7 +644,7 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
                 amrex::MultiFab* rho = fields.get(FieldType::rho_fp, lev);
                 DepositCharge(pti, wp, ion_lev, rho, 0, 0,
                               np_to_deposit, thread_num, lev, lev);
-                if (has_buffer){
+                if (has_J_buf){
                     amrex::MultiFab* crho = fields.get(FieldType::rho_buf, lev);
                     DepositCharge(pti, wp, ion_lev, crho, 0, np_to_deposit,
                                   np-np_to_deposit, thread_num, lev, lev-1);
@@ -769,7 +769,7 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
                         amrex::MultiFab * jz = fields.get(FieldType::current_fp_non_suborbit, Direction{2}, lev);
                         DepositCurrent(pti, wp, uxp, uyp, uzp, ion_lev, jx, jy, jz,
                                        0, np_to_deposit, thread_num,
-                                       lev, lev, dt, relative_time, push_type);
+                                       lev, lev, dt, relative_time, push_type, WarpX::nox);
                     }
                     else {
                         amrex::MultiFab * jx = fields.get(current_fp_string, Direction{0}, lev);
@@ -777,9 +777,9 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
                         amrex::MultiFab * jz = fields.get(current_fp_string, Direction{2}, lev);
                         DepositCurrent(pti, wp, uxp, uyp, uzp, ion_lev, jx, jy, jz,
                                        0, np_to_deposit, thread_num,
-                                       lev, lev, dt, relative_time, push_type);
+                                       lev, lev, dt, relative_time, push_type, WarpX::nox);
                     }
-                    if (has_buffer)
+                    if (has_J_buf)
                     {
                         // Deposit in buffers
                         amrex::MultiFab * cjx = fields.get(FieldType::current_buf, Direction{0}, lev);
@@ -787,7 +787,7 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
                         amrex::MultiFab * cjz = fields.get(FieldType::current_buf, Direction{2}, lev);
                         DepositCurrent(pti, wp, uxp, uyp, uzp, ion_lev, cjx, cjy, cjz,
                                        np_to_deposit, np-np_to_deposit, thread_num,
-                                       lev, lev-1, dt, relative_time, push_type);
+                                       lev, lev-1, dt, relative_time, push_type, WarpX::nox);
                     }
                 } // end of "if skip_deposition"
 
@@ -797,7 +797,7 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
                         amrex::MultiFab * jy = fields.get(current_fp_string, Direction{1}, lev);
                         amrex::MultiFab * jz = fields.get(current_fp_string, Direction{2}, lev);
                         long const offset = 0;
-                        ImplicitPushXPSubOrbits(pti, fields,
+                        ImplicitPushXPSubOrbits(pti,
                                                 exfab, eyfab, ezfab,
                                                 bxfab, byfab, bzfab,
                                                 implicit_options,
@@ -828,7 +828,7 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
                         amrex::MultiFab * cjz = fields.get(FieldType::current_buf, Direction{2}, lev);
 
                         long const offset = num_unconverged_particles;
-                        ImplicitPushXPSubOrbits(pti, fields,
+                        ImplicitPushXPSubOrbits(pti,
                                                 cexfab, ceyfab, cezfab,
                                                 cbxfab, cbyfab, cbzfab,
                                                 implicit_options,
@@ -854,7 +854,7 @@ PhysicalParticleContainer::Evolve (ablastr::fields::MultiFabRegister& fields,
 
                     DepositCharge(pti, wp, ion_lev, rho, 1, 0,
                                   np_to_deposit, thread_num, lev, lev);
-                    if (has_buffer){
+                    if (has_J_buf){
                         amrex::MultiFab* crho = fields.get(FieldType::rho_buf, lev);
                         DepositCharge(pti, wp, ion_lev, crho, 1, np_to_deposit,
                                       np-np_to_deposit, thread_num, lev, lev-1);
@@ -1256,15 +1256,16 @@ PhysicalParticleContainer::PushP (int lev, Real dt,
 
             const auto getPosition = GetParticlePosition<PIdx>(pti);
 
-            const auto getExternalEB = GetExternalEBField(pti);
+            const auto getExternalEB = GetExternalEBField(pti, 0, std::nullopt, std::abs(dt));
 
             const amrex::ParticleReal Ex_external_particle = m_E_external_particle[0];
             const amrex::ParticleReal Ey_external_particle = m_E_external_particle[1];
             const amrex::ParticleReal Ez_external_particle = m_E_external_particle[2];
+#if !defined(WARPX_DIM_RSPHERE)
             const amrex::ParticleReal Bx_external_particle = m_B_external_particle[0];
             const amrex::ParticleReal By_external_particle = m_B_external_particle[1];
             const amrex::ParticleReal Bz_external_particle = m_B_external_particle[2];
-
+#endif
             const amrex::XDim3 xyzmin = WarpX::LowerCorner(box, lev, 0._rt);
 
             const Dim3 lo = lbound(box);
@@ -1332,9 +1333,15 @@ PhysicalParticleContainer::PushP (int lev, Real dt,
                 amrex::ParticleReal Exp = Ex_external_particle;
                 amrex::ParticleReal Eyp = Ey_external_particle;
                 amrex::ParticleReal Ezp = Ez_external_particle;
+#if defined(WARPX_DIM_RSPHERE)
+                amrex::ParticleReal Bxp = 0._prt;
+                amrex::ParticleReal Byp = 0._prt;
+                amrex::ParticleReal Bzp = 0._prt;
+#else
                 amrex::ParticleReal Bxp = Bx_external_particle;
                 amrex::ParticleReal Byp = By_external_particle;
                 amrex::ParticleReal Bzp = Bz_external_particle;
+#endif
 
                 if (!t_do_not_gather){
                     // first gather E and B to the particle positions
@@ -1783,14 +1790,23 @@ void PhysicalParticleContainer::resample (const amrex::Vector<amrex::Geometry>& 
                          blp_resample_actual);
 
     ABLASTR_PROFILE_VAR_START(blp_resample_synchronization);
-    amrex::Real global_numparts = TotalNumberOfParticles();
+    const amrex::Real global_numparts = TotalNumberOfParticles();
     ABLASTR_PROFILE_VAR_STOP(blp_resample_synchronization);
 
     ABLASTR_PROFILE_VAR_START(blp_resample_actual);
     if (m_resampler.triggered(timestep, global_numparts))
     {
-        Redistribute();
-        global_numparts = TotalNumberOfParticles();
+        // The particles must already be redistributed (as after HandleParticlesAtBoundaries),
+        // since the resampling algorithms bin them by cell within their tile.
+
+#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
+        // Particles in the same cylindrical (or spherical) cell can sit at different
+        // azimuthal (and polar) angles, so their Cartesian momenta are not comparable.
+        // Temporarily rotate the momenta to the local curvilinear frame so that the
+        // resampling algorithms bin and merge (u_r, u_theta, u_z) / (u_r, u_theta, u_phi),
+        // and rotate back with each remaining particle's own angle(s) afterwards.
+        TransformMomentumToCurvilinear(/*forward*/true);
+#endif
         for (int lev = 0; lev <= maxLevel(); lev++)
         {
             for (WarpXParIter pti(*this, lev); pti.isValid(); ++pti)
@@ -1798,6 +1814,10 @@ void PhysicalParticleContainer::resample (const amrex::Vector<amrex::Geometry>& 
                 m_resampler(geom[lev], pti, lev, this);
             }
         }
+#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
+        // Undo the rotation above
+        TransformMomentumToCurvilinear(/*forward*/false);
+#endif
         deleteInvalidParticles();
         if (verbose) {
             const amrex::Long new_global_numparts = TotalNumberOfParticles();

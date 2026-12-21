@@ -149,12 +149,16 @@ void VelocityCoincidenceThinning::operator() (
             velocityBinCalculator.uy_max = amrex::get<4>(hv);
         }
 
+        // Bin indices along x go from 0 to floor((ux_max - ux_min)/dux)
+        // (inclusive), so floor(...) + 1 bins are needed. Using ceil(...)
+        // gives 0 bins when all particles have the same ux, which makes the
+        // bin number ignore uy and uz.
         velocityBinCalculator.n1 = static_cast<int>(
-            std::ceil((velocityBinCalculator.ux_max - velocityBinCalculator.ux_min) / m_delta_u[0])
-        );
+            std::floor((velocityBinCalculator.ux_max - velocityBinCalculator.ux_min) / m_delta_u[0])
+        ) + 1;
         velocityBinCalculator.n2 = static_cast<int>(
-            std::ceil((velocityBinCalculator.uy_max - velocityBinCalculator.uy_min) / m_delta_u[1])
-        );
+            std::floor((velocityBinCalculator.uy_max - velocityBinCalculator.uy_min) / m_delta_u[1])
+        ) + 1;
     }
     auto heapSort = HeapSort();
 
@@ -253,11 +257,9 @@ void VelocityCoincidenceThinning::operator() (
                         auto cluster_u_mag = std::sqrt(cluster_u_mag2);
 
                         // calculate required velocity magnitude to achieve
-                        // energy conservation
-                        auto v_mag2 = total_energy / total_weight * (
-                            (total_energy / total_weight + 2._prt * mass * c2 )
-                            / (mass * mass * c2)
-                        );
+                        // energy conservation: u^2 = K*(K/c^2 + 2), with K = <KE>/m (mean kinetic energy per unit mass).
+                        auto const K = total_energy / total_weight / mass;
+                        auto v_mag2 = K * (K / c2 + 2._prt);
                         auto v_perp = (v_mag2 > cluster_u_mag2) ? std::sqrt(v_mag2 - cluster_u_mag2) : 0_prt;
 
                         // choose random angle for new velocity vector

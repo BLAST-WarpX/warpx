@@ -21,6 +21,7 @@
 #   include "EmbeddedBoundary/EmbeddedBoundaryInit.H"
 #endif
 #include "Fields.H"
+#include "FieldSolver/ElectrostaticSolvers/DielectricMaterials.H"
 #include "FieldSolver/ElectrostaticSolvers/ElectrostaticSolver.H"
 #include "FieldSolver/FiniteDifferenceSolver/MacroscopicProperties/MacroscopicProperties.H"
 #include "FieldSolver/FiniteDifferenceSolver/HybridPICModel/HybridPICModel.H"
@@ -30,6 +31,7 @@
 #include "Initialization/ExternalField.H"
 #include "Initialization/DivCleaner/ProjectionDivCleaner.H"
 #include "Particles/MultiParticleContainer.H"
+#include "Particles/WarpXParticleContainer.H"
 #include "Utils/Logo/GetLogo.H"
 #include "Utils/Parser/ParserUtils.H"
 #include "Utils/TextMsg.H"
@@ -863,6 +865,10 @@ WarpX::InitData ()
         );
     }
 
+    if (HasDielectricMaterials()) {
+        m_dielectric_materials->InitData(*this);
+    }
+
     m_electrostatic_solver->InitData();
 
     if (WarpX::electromagnetic_solver_id == ElectromagneticSolverAlgo::HybridPIC) {
@@ -877,6 +883,16 @@ WarpX::InitData ()
     // Check that the number of guard cells is smaller than the number of valid cells for all MultiFabs
     // (example: a box with 16 valid cells and 32 guard cells in z will not be considered valid)
     CheckGuardCells();
+
+#ifdef AMREX_USE_GPU
+    // Tiling launches many small kernels on GPU, which severely degrades performance.
+    // It is off by default on GPU, but can be turned on by accident.
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        !WarpXParticleContainer::do_tiling,
+        "particles.do_tiling is turned on, but WarpX was compiled for GPU. "
+        "Tiling on GPU leads to very poor performance. "
+        "Please set particles.do_tiling = 0 (or remove it from the input file). ");
+#endif
 
     PrintMainPICparameters();
     if (m_implicit_solver) {
@@ -951,8 +967,8 @@ WarpX::InitData ()
         mypc->m_B_ext_particle_s != "none" || mypc->m_E_ext_particle_s != "none");
 
     const bool is_any_boundary_pml =(
-        (std::find(do_pml_Lo[0].begin(), do_pml_Lo[0].end(), true ) != do_pml_Lo[0].end()) ||
-        (std::find(do_pml_Hi[0].begin(), do_pml_Hi[0].end(), true ) != do_pml_Hi[0].end()));
+        (std::ranges::find(do_pml_Lo[0], true ) != do_pml_Lo[0].end()) ||
+        (std::ranges::find(do_pml_Hi[0], true ) != do_pml_Hi[0].end()));
 
     ::CheckKnownEMSolverIssues(
         electromagnetic_solver_id, current_deposition_algo,
@@ -1407,6 +1423,10 @@ void ComputeExternalFieldOnGridUsingParser_template (
     const amrex::IntVect y_nodal_flag = mfy->ixType().toIntVect();
     const amrex::IntVect z_nodal_flag = mfz->ixType().toIntVect();
 
+    // The loop below covers the field's grown box, which can have more ghost
+    // cells than the EB update flags (`ng_alloc_EB` vs. `ng_FieldSolver`), so
+    // each flag read is bounds-checked. Points without a flag are set from the
+    // parser, as they would be without an embedded boundary.
     for ( MFIter mfi(*mfx, TilingIfNotGPU()); mfi.isValid(); ++mfi) {
         const amrex::Box& tbx = mfi.tilebox( x_nodal_flag, mfx->nGrowVect() );
         const amrex::Box& tby = mfi.tilebox( y_nodal_flag, mfy->nGrowVect() );
@@ -1427,7 +1447,8 @@ void ComputeExternalFieldOnGridUsingParser_template (
             [=] AMREX_GPU_DEVICE (int i, int j, int k) {
 
                 // Do not set fields inside the embedded boundary
-                if (update_fx_arr && update_fx_arr(i,j,k) == 0) { return; }
+                if (update_fx_arr && update_fx_arr.contains(i,j,k)
+                    && update_fx_arr(i,j,k) == 0) { return; }
 
                 // Shift required in the x-, y-, or z- position
                 // depending on the index type of the multifab
@@ -1461,7 +1482,8 @@ void ComputeExternalFieldOnGridUsingParser_template (
             [=] AMREX_GPU_DEVICE (int i, int j, int k) {
 
                 // Do not set fields inside the embedded boundary
-                if (update_fy_arr && update_fy_arr(i,j,k) == 0) { return; }
+                if (update_fy_arr && update_fy_arr.contains(i,j,k)
+                    && update_fy_arr(i,j,k) == 0) { return; }
 
 #if defined(WARPX_DIM_1D_Z)
                 const amrex::Real x = 0._rt;
@@ -1493,7 +1515,8 @@ void ComputeExternalFieldOnGridUsingParser_template (
             [=] AMREX_GPU_DEVICE (int i, int j, int k) {
 
                 // Do not set fields inside the embedded boundary
-                if (update_fz_arr && update_fz_arr(i,j,k) == 0) { return; }
+                if (update_fz_arr && update_fz_arr.contains(i,j,k)
+                    && update_fz_arr(i,j,k) == 0) { return; }
 
 #if defined(WARPX_DIM_1D_Z)
                 const amrex::Real x = 0._rt;
@@ -1656,8 +1679,10 @@ void WarpX::InitializeEBGridData (int lev)
                 const amrex::BoxArray cba = amrex::convert(Efield_cp0.boxArray(), amrex::IntVect::TheCellVector());
                 const amrex::DistributionMapping& cdm = Efield_cp0.DistributionMap();
                 int const max_guard = guard_cells.ng_FieldSolver.max();
+                // The coarse patch has the resolution of level lev-1.
+                auto const* cp_eb_index_space = GetEBIndexSpace(lev-1);
                 auto const cp_eb_fact = amrex::makeEBFabFactory(
-                    cgeom, cba, cdm,
+                    cp_eb_index_space, cgeom, cba, cdm,
                     {max_guard, max_guard, max_guard}, amrex::EBSupport::full);
 
                 warpx::embedded_boundary::MarkUpdateCellsStairCase(

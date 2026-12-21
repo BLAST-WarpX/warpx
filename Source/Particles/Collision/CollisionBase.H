@@ -42,7 +42,19 @@ public:
     [[nodiscard]] CollisionSteppingMode get_collision_stepping_mode() const
         { return m_collision_stepping_mode; }
 
-    [[nodiscard]] bool use_global_debye_length() const {return m_use_global_debye_length;}
+    [[nodiscard]] virtual bool uses_global_debye_length () const { return false; }
+
+    /** Whether this collision runs at PIC step `step`:
+     *  - not before its start step;
+     *  - when subcycled, on every step;
+     *  - when supercycled, once every `ndt` steps from the start step.
+     */
+    [[nodiscard]] bool is_due (int step) const
+    {
+        if (step < m_start_step) { return false; }
+        if (m_collision_stepping_mode == CollisionSteppingMode::Subcycle) { return true; }
+        return (step - m_start_step) % m_ndt == 0;
+    }
 
 protected:
 
@@ -51,8 +63,6 @@ protected:
     int m_ndt = 1;
     int m_start_step = 0;
     CollisionSteppingMode m_collision_stepping_mode = CollisionSteppingMode::Supercycle;
-
-    bool m_use_global_debye_length = false;
 
 };
 

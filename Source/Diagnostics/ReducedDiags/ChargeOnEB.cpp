@@ -87,11 +87,8 @@ ChargeOnEB::ChargeOnEB (const std::string& rd_name)
 // end constructor
 
 // function that computes the charge at the surface of the EB
-void ChargeOnEB::ComputeDiags (const int step)
+void ChargeOnEB::ComputeDiags (int /*step*/)
 {
-    // Judge whether the diags should be done
-    if (!m_intervals.contains(step+1)) { return; }
-
     if (!EB::enabled()) {
         throw std::runtime_error("ChargeOnEB::ComputeDiags only works when EBs are enabled at runtime");
     }
