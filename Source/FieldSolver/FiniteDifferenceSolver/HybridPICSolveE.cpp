@@ -653,10 +653,10 @@ void FiniteDifferenceSolver::HybridPICSolveECylindrical (
 
             // J_r is cell-centered in r. Its two neighbors of this node are
             // averaged with their radius as weight. Below, the r component of
-            // J x B is averaged back from the nodes to the cell centers with
-            // weights 1/2. With this pair of averages, sum(r E.J) =
-            // sum(r_node enE_nodal.J_nodal) = 0: the Hall term does no work
-            // on the current.
+            // (J - J_i) x B is averaged back from the nodes to the cell
+            // centers with weights 1/2. Under the volume weight r, these two
+            // averages are transposes of each other, so with uniform
+            // density the J x B part of the nodal E does no work on J.
             // On the axis J_r (m = 0) vanishes by symmetry.
             Real const r_node = rmin + i*dr;
             Real jr_interp = 0._rt;
