@@ -176,9 +176,9 @@ LatticeElementFinder::setup_lattice_indices (LatticeElementTableView<T_Element> 
                 // Find the mid points between element ie and the ones before and after it.
                 // The first and last element need special handling.
                 const amrex::ParticleReal zcenter_left = (ie == 0)?
-                    (std::numeric_limits<amrex::ParticleReal>::lowest()) : (0.5_prt*(elements[ie-1].m_ze + elements[ie].m_zs));
+                    (std::numeric_limits<amrex::ParticleReal>::lowest()) : (0.5_prt*(elements[ie-1].field_end() + elements[ie].field_start()));
                 const amrex::ParticleReal zcenter_right = (ie < nelements - 1)?
-                    (0.5_prt*(elements[ie].m_ze + elements[ie+1].m_zs)) : (std::numeric_limits<amrex::ParticleReal>::max());
+                    (0.5_prt*(elements[ie].field_end() + elements[ie+1].field_start())) : (std::numeric_limits<amrex::ParticleReal>::max());
                 if (zcenter_left <= z_node && z_node < zcenter_right) {
                     indices_arr[iz] = ie;
                 }

@@ -34,9 +34,10 @@ struct Sol
 
     /* The magnetic field on the axis in the center of the solenoid, in T */
     amrex::ParticleReal m_bscale = 0;
-    /* The length and radius of the current sheet, which is in the center of the element, in m */
-    amrex::ParticleReal m_coil_length = 0;
+    /* The radius of the current sheet, which is as long as the element, in m */
     amrex::ParticleReal m_coil_radius = 0;
+    /* The length of the fringe field on each side of the element, in m */
+    amrex::ParticleReal m_fringe_length = 0;
     /* The number of non-linear terms in the expansion in the radius */
     int m_nonlinear_terms = 1;
 
@@ -49,10 +50,18 @@ struct Sol
     void
     ReadInputs (amrex::ParmParse const & pp_element, amrex::ParticleReal & z_location);
 
+    /** \brief The start of the field in z, including the fringe field */
+    [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::ParticleReal field_start () const { return m_zs - m_fringe_length; }
+
+    /** \brief The end of the field in z, including the fringe field */
+    [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::ParticleReal field_end () const { return m_ze + m_fringe_length; }
+
     /**
      * \brief Fetch the field of the element at the given location
      *
-     * The field changes smoothly along z and is small at the ends of the element,
+     * The field changes smoothly along z and is small at the ends of the fringe fields,
      * so there is no residence correction as for the hard-edged elements.
      * It is zero at and outside of the coil radius, where the expansion does not converge.
      *
@@ -69,7 +78,7 @@ struct Sol
     {
         using namespace amrex::literals;
 
-        if (z < m_zs || z > m_ze || x*x + y*y >= m_coil_radius*m_coil_radius) {
+        if (z < field_start() || z > field_end() || x*x + y*y >= m_coil_radius*m_coil_radius) {
             Bx = 0._prt;
             By = 0._prt;
             Bz = 0._prt;
@@ -79,7 +88,7 @@ struct Sol
         constexpr unsigned int max_values = 2*(max_nonlinear_terms + 1);
         amrex::ParticleReal const z_center = 0.5_prt*(m_zs + m_ze);
         auto const B_axis = current_sheet_profile<max_values>(
-            z - z_center, m_coil_length, m_coil_radius, 2*(m_nonlinear_terms + 1));
+            z - z_center, m_ze - m_zs, m_coil_radius, 2*(m_nonlinear_terms + 1));
         solenoid_expansion(B_axis, m_nonlinear_terms, x, y, Bx, By, Bz);
 
         Bx *= m_bscale;

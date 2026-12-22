@@ -26,7 +26,7 @@ from scipy.special import ellipe, ellipk
 
 yt.funcs.mylog.setLevel(50)
 
-# Start and end of the element, field in the center [T], length and radius of the coil [m], as in the inputs file
+# Start and end of the field, field in the center [T], length and radius of the coil [m], as in the inputs file
 solenoids = [(-0.1, 0.5, 0.015, 0.1, 0.025), (0.6, 1.2, -0.01, 0.06, 0.03)]
 
 # Points and weights to integrate over the length of the coil

@@ -7,8 +7,10 @@
 #ifndef WARPX_ACCELERATORLATTICE_LATTICEELEMENTS_LATTICEELEMENTBASE_H_
 #define WARPX_ACCELERATORLATTICE_LATTICEELEMENTS_LATTICEELEMENTBASE_H_
 
-#include <AMReX_REAL.H>
+#include <AMReX_Extension.H>
+#include <AMReX_GpuQualifiers.H>
 #include <AMReX_ParmParse.H>
+#include <AMReX_REAL.H>
 
 /**
  * \brief The data that all lattice element types have: the extent of the element in z
@@ -18,7 +20,8 @@
  */
 struct LatticeElementBase
 {
-    /* The start and end of the element in z, in the lab frame, in meters */
+    /* The start and end of the element in z, in the lab frame, in meters.
+     * They set the location of the next element and do not include fringe fields. */
     amrex::ParticleReal m_zs = 0;
     amrex::ParticleReal m_ze = 0;
 
@@ -30,6 +33,14 @@ struct LatticeElementBase
      */
     void
     ReadInputs (amrex::ParmParse const & pp_element, amrex::ParticleReal & z_location);
+
+    /** \brief The start of the field in z. Elements with fringe fields define their own. */
+    [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::ParticleReal field_start () const { return m_zs; }
+
+    /** \brief The end of the field in z. Elements with fringe fields define their own. */
+    [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::ParticleReal field_end () const { return m_ze; }
 };
 
 #endif // WARPX_ACCELERATORLATTICE_LATTICEELEMENTS_LATTICEELEMENTBASE_H_
