@@ -273,7 +273,7 @@ WarpX::Evolve (int numsteps)
         bool const galilean_shift = std::ranges::any_of(m_v_galilean, [](amrex::Real v) { return v != 0; });
         if (num_moved != 0 || galilean_shift || gamma_boost > 1) {
             for (int lev = 0; lev <= finest_level; ++lev) {
-                m_accelerator_lattice[lev]->UpdateElementFinder(lev, gett_new());
+                m_accelerator_lattice->UpdateElementFinder(lev, gett_new());
             }
         }
 
@@ -364,7 +364,6 @@ WarpX::Evolve (int numsteps)
         /// reduced diags
         if (reduced_diags->m_plot_rd != 0)
         {
-            reduced_diags->LoadBalance();
             reduced_diags->ComputeDiags(step);
             reduced_diags->WriteToFile(step);
         }
@@ -765,7 +764,8 @@ void WarpX::HandleParticlesAtBoundaries (int step, amrex::Real cur_time, int num
     ExecutePythonCallback("particlescraper");
 
     mypc->ApplyBoundaryConditions();
-    m_particle_boundary_buffer->gatherParticlesFromDomainBoundaries(*mypc, cur_time);
+    m_particle_boundary_buffer->gatherParticlesFromDomainBoundaries(
+        *mypc, step+1, cur_time);
 
     // Without mesh refinement, use a local redistribute when particles can only
     // have moved by a small number of cells; otherwise fall back to a global one.
@@ -835,7 +835,8 @@ void WarpX::HandleParticlesAtBoundaries (int step, amrex::Real cur_time, int num
         using warpx::fields::FieldType;
         mypc->ScrapeParticlesAtEB(m_fields.get_mr_levels(FieldType::distance_to_eb, finest_level));
         m_particle_boundary_buffer->gatherParticlesFromEmbeddedBoundaries(
-            *mypc, m_fields.get_mr_levels(FieldType::distance_to_eb, finest_level), cur_time);
+            *mypc, m_fields.get_mr_levels(FieldType::distance_to_eb, finest_level),
+            step+1, cur_time);
         if (eb_particle_boundary == ParticleBoundaryType::Absorbing) {
             // If particles are simply absorbed, no need for a full Redistribute.
             // Instead: simply delete the absorbed particles

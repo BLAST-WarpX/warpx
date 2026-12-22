@@ -18,6 +18,7 @@
 #include "Diagnostics/ReducedDiags/MultiReducedDiags.H"
 #include "EmbeddedBoundary/Enabled.H"
 #include "EmbeddedBoundary/WarpXFaceInfoBox.H"
+#include "FieldSolver/ElectrostaticSolvers/DielectricMaterials.H"
 #include "FieldSolver/ElectrostaticSolvers/ElectrostaticSolver.H"
 #include "FieldSolver/ElectrostaticSolvers/LabFrameExplicitES.H"
 #include "FieldSolver/ElectrostaticSolvers/RelativisticExplicitES.H"
@@ -334,6 +335,12 @@ WarpX::Finalize()
     ablastr::warn_manager::WMClear();
 }
 
+bool
+WarpX::HasDielectricMaterials () const
+{
+    return m_dielectric_materials && m_dielectric_materials->hasDielectrics();
+}
+
 WarpX::WarpX ()
 {
     m_instance = this; // This guarantees that GetInstance() can be
@@ -449,6 +456,9 @@ WarpX::WarpX ()
 
     m_field_factory.resize(nlevs_max);
 
+    m_dielectric_materials = std::make_unique<DielectricMaterials>();
+    m_dielectric_materials->ReadParameters();
+
     if (m_em_solver_medium == MediumForEM::Macroscopic) {
         // create object for macroscopic solver
         m_macroscopic_properties = std::make_unique<MacroscopicProperties>();
@@ -548,7 +558,7 @@ WarpX::WarpX ()
     }
 
 
-    m_accelerator_lattice.resize(nlevs_max);
+    m_accelerator_lattice = std::make_unique<AcceleratorLattice>();
 
 }
 
@@ -2345,6 +2355,10 @@ void
 WarpX::MakeNewLevelFromScratch (int lev, Real time, const BoxArray& new_grids,
                                 const DistributionMapping& new_dmap)
 {
+    // AMReX can call this again for a level whose grids changed while it
+    // iterates on the initial grids, so remove any existing data first.
+    ClearLevel(lev);
+
     AllocLevelData(lev, new_grids, new_dmap);
     InitLevelData(lev, time);
 }
@@ -2466,8 +2480,7 @@ WarpX::AllocLevelData (int lev, const BoxArray& ba, const DistributionMapping& d
     AllocLevelMFs(lev, ba, dm, guard_cells.ng_alloc_EB, guard_cells.ng_alloc_J,
                   guard_cells.ng_alloc_Rho, guard_cells.ng_alloc_F, guard_cells.ng_alloc_G, aux_is_nodal);
 
-    m_accelerator_lattice[lev] = std::make_unique<AcceleratorLattice>();
-    m_accelerator_lattice[lev]->InitElementFinder(lev, gamma_boost, gett_new(), ba, dm);
+    m_accelerator_lattice->InitElementFinder(lev, gamma_boost, gett_new(), ba, dm);
 
 }
 
@@ -2826,6 +2839,10 @@ WarpX::AllocLevelMFs (int lev, const BoxArray& ba, const DistributionMapping& dm
         const IntVect ngPhi = IntVect( AMREX_D_DECL(1,1,1) );
         m_fields.alloc_init(FieldType::phi_fp, lev, amrex::convert(ba, phi_nodal_flag), dm,
                              ncomps, ngPhi, 0.0_rt );
+    }
+
+    if (HasDielectricMaterials()) {
+        m_dielectric_materials->AllocLevelData(*this, lev, ba, dm);
     }
 
     if (m_do_subcycling && lev == 0)

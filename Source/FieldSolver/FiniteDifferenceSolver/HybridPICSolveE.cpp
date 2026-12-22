@@ -642,16 +642,31 @@ void FiniteDifferenceSolver::HybridPICSolveECylindrical (
             Bz_ext = Bfield_external[2]->array(mfi);
         }
 
+        // Extract cylindrical specific parameters
+        Real const dr = m_dr;
+        Real const rmin = m_rmin;
+
         // Loop over the cells and update the nodal E field
         amrex::ParallelFor(mfi.tilebox(), [=] AMREX_GPU_DEVICE (int i, int j, int /*k*/){
 
-            // interpolate the total current to a nodal grid
-            auto const jr_interp = Interp(Jr, Jr_stag, nodal, coarsen, i, j, 0, 0);
+            // interpolate the total current and the ion current to a nodal grid
+
+            // J_r is cell-centered in r. Its two neighbors of this node are
+            // averaged with their radius as weight. Below, the r component of
+            // (J - J_i) x B is averaged back from the nodes to the cell
+            // centers with weights 1/2. Under the volume weight r, these two
+            // averages are transposes of each other, so with uniform
+            // density the J x B part of the nodal E does no work on J.
+            // On the axis J_r (m = 0) vanishes by symmetry.
+            Real const r_node = rmin + i*dr;
+            Real jr_interp = 0._rt;
+            Real jir_interp = 0._rt;
+            if (r_node > 0.5_rt*dr) {
+                jr_interp = T_Algo::DownwardRadiusWeightedAverage(Jr, r_node, dr, i, j, 0, 0);
+                jir_interp = T_Algo::DownwardRadiusWeightedAverage(Jir, r_node, dr, i, j, 0, 0);
+            }
             auto const jtheta_interp = Interp(Jtheta, Jtheta_stag, nodal, coarsen, i, j, 0, 0);
             auto const jz_interp = Interp(Jz, Jz_stag, nodal, coarsen, i, j, 0, 0);
-
-            // interpolate the ion current to a nodal grid
-            auto const jir_interp = Interp(Jir, Jr_stag, nodal, coarsen, i, j, 0, 0);
             auto const jit_interp = Interp(Jit, Jtheta_stag, nodal, coarsen, i, j, 0, 0);
             auto const jiz_interp = Interp(Jiz, Jz_stag, nodal, coarsen, i, j, 0, 0);
 

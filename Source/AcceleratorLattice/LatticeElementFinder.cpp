@@ -8,6 +8,7 @@
 #include "LatticeElementFinder.H"
 #include "LatticeElements/HardEdgedQuadrupole.H"
 #include "LatticeElements/HardEdgedPlasmaLens.H"
+#include "LatticeElements/Sol.H"
 #include "Particles/WarpXParticleContainer.H"
 
 #include <AMReX_REAL.H>
@@ -48,12 +49,16 @@ LatticeElementFinder::AllocateIndices (AcceleratorLattice const& accelerator_lat
     // Allocate the space for the indices for each element type.
     // Note that this uses m_nz since the information is saved per node.
 
-    if (accelerator_lattice.h_quad.nelements > 0) {
+    if (!accelerator_lattice.m_quad.empty()) {
         d_quad_indices.resize(m_nz);
     }
 
-    if (accelerator_lattice.h_plasmalens.nelements > 0) {
+    if (!accelerator_lattice.m_plasmalens.empty()) {
         d_plasmalens_indices.resize(m_nz);
+    }
+
+    if (!accelerator_lattice.m_sol.empty()) {
+        d_sol_indices.resize(m_nz);
     }
 }
 
@@ -69,26 +74,27 @@ LatticeElementFinder::UpdateIndices (int const lev, amrex::MFIter const& a_mfi,
     m_zmin = WarpX::LowerCorner(box, lev, 0._rt).z;
     m_time = time[lev];
 
-    if (accelerator_lattice.h_quad.nelements > 0) {
-        setup_lattice_indices(accelerator_lattice.h_quad.d_zs,
-                              accelerator_lattice.h_quad.d_ze,
-                              d_quad_indices);
+    if (!accelerator_lattice.m_quad.empty()) {
+        setup_lattice_indices(accelerator_lattice.m_quad.device_view(), d_quad_indices);
     }
 
-    if (accelerator_lattice.h_plasmalens.nelements > 0) {
-        setup_lattice_indices(accelerator_lattice.h_plasmalens.d_zs,
-                              accelerator_lattice.h_plasmalens.d_ze,
-                              d_plasmalens_indices);
+    if (!accelerator_lattice.m_plasmalens.empty()) {
+        setup_lattice_indices(accelerator_lattice.m_plasmalens.device_view(), d_plasmalens_indices);
+    }
+
+    if (!accelerator_lattice.m_sol.empty()) {
+        setup_lattice_indices(accelerator_lattice.m_sol.device_view(), d_sol_indices);
     }
 }
 
 LatticeElementFinderDevice
 LatticeElementFinder::GetFinderDeviceInstance (WarpXParIter const& a_pti, int const a_offset,
                                               AcceleratorLattice const& accelerator_lattice,
-                                              const amrex::Vector<amrex::Real>& dts) const
+                                              amrex::Real const time,
+                                              amrex::Real const push_t_start, amrex::Real const push_t_end) const
 {
     LatticeElementFinderDevice result;
-    result.InitLatticeElementFinderDevice(a_pti, a_offset, accelerator_lattice, *this, dts);
+    result.InitLatticeElementFinderDevice(a_pti, a_offset, accelerator_lattice, *this, time, push_t_start, push_t_end);
     return result;
 }
 
@@ -96,19 +102,19 @@ void
 LatticeElementFinderDevice::InitLatticeElementFinderDevice (WarpXParIter const& a_pti, int const a_offset,
                                                             AcceleratorLattice const& accelerator_lattice,
                                                             LatticeElementFinder const & h_finder,
-                                                            const amrex::Vector<amrex::Real>& dts)
+                                                            amrex::Real const time,
+                                                            amrex::Real const push_t_start, amrex::Real const push_t_end)
 {
 
     m_initialized = true;
-
-    int const lev = a_pti.GetLevel();
 
     m_get_position = GetParticlePosition<PIdx>(a_pti, a_offset);
     const auto& attribs = a_pti.GetAttribs();
     m_ux = attribs[PIdx::ux].dataPtr() + a_offset;
     m_uy = attribs[PIdx::uy].dataPtr() + a_offset;
     m_uz = attribs[PIdx::uz].dataPtr() + a_offset;
-    m_dt = dts[lev];
+    m_push_t_start = push_t_start;
+    m_push_t_end = push_t_end;
 
     m_gamma_boost = WarpX::gamma_boost;
     m_uz_boost = std::sqrt(WarpX::gamma_boost*WarpX::gamma_boost - 1._prt)*PhysConst::c;
@@ -116,31 +122,34 @@ LatticeElementFinderDevice::InitLatticeElementFinderDevice (WarpXParIter const& 
     m_nz = h_finder.m_nz;
     m_zmin = h_finder.m_zmin;
     m_dz = h_finder.m_dz;
-    m_time = h_finder.m_time;
+    m_time = time;
 
-    if (accelerator_lattice.h_quad.nelements > 0) {
-        d_quad = accelerator_lattice.h_quad.GetDeviceInstance();
+    if (!accelerator_lattice.m_quad.empty()) {
+        d_quad = accelerator_lattice.m_quad.device_view();
         d_quad_indices_arr = h_finder.d_quad_indices.data();
     }
 
-    if (accelerator_lattice.h_plasmalens.nelements > 0) {
-        d_plasmalens = accelerator_lattice.h_plasmalens.GetDeviceInstance();
+    if (!accelerator_lattice.m_plasmalens.empty()) {
+        d_plasmalens = accelerator_lattice.m_plasmalens.device_view();
         d_plasmalens_indices_arr = h_finder.d_plasmalens_indices.data();
+    }
+
+    if (!accelerator_lattice.m_sol.empty()) {
+        d_sol = accelerator_lattice.m_sol.device_view();
+        d_sol_indices_arr = h_finder.d_sol_indices.data();
     }
 
 }
 
+template <typename T_Element>
 void
-LatticeElementFinder::setup_lattice_indices (amrex::Gpu::DeviceVector<amrex::ParticleReal> const & zs,
-                       amrex::Gpu::DeviceVector<amrex::ParticleReal> const & ze,
-                       amrex::Gpu::DeviceVector<int> & indices) const
+LatticeElementFinder::setup_lattice_indices (LatticeElementTableView<T_Element> const & elements,
+                                             amrex::Gpu::DeviceVector<int> & indices) const
 {
 
     using namespace amrex::literals;
 
-    const auto nelements = static_cast<int>(zs.size());
-    amrex::ParticleReal const * zs_arr = zs.data();
-    amrex::ParticleReal const * ze_arr = ze.data();
+    const int nelements = elements.size();
     int * indices_arr = indices.data();
 
     amrex::Real const zmin = m_zmin;
@@ -167,9 +176,9 @@ LatticeElementFinder::setup_lattice_indices (amrex::Gpu::DeviceVector<amrex::Par
                 // Find the mid points between element ie and the ones before and after it.
                 // The first and last element need special handling.
                 const amrex::ParticleReal zcenter_left = (ie == 0)?
-                    (std::numeric_limits<amrex::ParticleReal>::lowest()) : (0.5_prt*(ze_arr[ie-1] + zs_arr[ie]));
+                    (std::numeric_limits<amrex::ParticleReal>::lowest()) : (0.5_prt*(elements[ie-1].m_ze + elements[ie].m_zs));
                 const amrex::ParticleReal zcenter_right = (ie < nelements - 1)?
-                    (0.5_prt*(ze_arr[ie] + zs_arr[ie+1])) : (std::numeric_limits<amrex::ParticleReal>::max());
+                    (0.5_prt*(elements[ie].m_ze + elements[ie+1].m_zs)) : (std::numeric_limits<amrex::ParticleReal>::max());
                 if (zcenter_left <= z_node && z_node < zcenter_right) {
                     indices_arr[iz] = ie;
                 }

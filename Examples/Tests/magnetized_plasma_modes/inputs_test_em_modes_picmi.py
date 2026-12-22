@@ -27,7 +27,7 @@ simulation = picmi.Simulation(warpx_serialize_initial_conditions=True, verbose=0
 
 class DummyES_Solver(picmi.ElectrostaticSolver):
     # Different defaults than the WarpX solver
-    method: Literal["FFT", "Multigrid"] | None = "Multigrid"
+    method: Literal["FFT", "Multigrid", None] = "Multigrid"
     required_precision: float | None = 1.0
 
     def solver_initialize_inputs(self):
