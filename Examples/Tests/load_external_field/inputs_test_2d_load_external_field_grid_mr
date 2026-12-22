@@ -1,0 +1,37 @@
+# Uniform external fields that are applied to the parent grid only. The refinement
+# patch must see the same fields, interpolated from the parent grid.
+my_constants.B0 = 1.
+my_constants.E0 = 1.e8
+
+max_step = 40
+warpx.verbose = 1
+
+geometry.dims = 2
+geometry.prob_lo = -1.e-3 -1.e-3
+geometry.prob_hi =  1.e-3  1.e-3
+boundary.field_lo = periodic periodic
+boundary.field_hi = periodic periodic
+
+amr.n_cell = 64 64
+amr.max_grid_size = 32
+amr.blocking_factor = 16
+amr.max_level = 1
+amr.ref_ratio = 2
+warpx.fine_tag_lo = -0.5e-3 -0.5e-3
+warpx.fine_tag_hi =  0.5e-3  0.5e-3
+
+algo.maxwell_solver = yee
+warpx.cfl = 0.98
+
+warpx.maxlevel_extEMfield_init = 0
+warpx.B_ext_grid_init_style = parse_b_ext_grid_function
+warpx.Bx_external_grid_function(x,y,z) = "B0"
+warpx.By_external_grid_function(x,y,z) = "2*B0"
+warpx.Bz_external_grid_function(x,y,z) = "3*B0"
+warpx.E_ext_grid_init_style = constant
+warpx.E_external_grid = E0 2*E0 3*E0
+
+diagnostics.diags_names = diag1
+diag1.intervals = 40
+diag1.diag_type = Full
+diag1.fields_to_plot = Ex Ey Ez Bx By Bz

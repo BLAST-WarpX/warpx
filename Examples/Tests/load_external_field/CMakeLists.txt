@@ -2,6 +2,26 @@
 #
 
 add_warpx_test(
+    test_2d_load_external_field_grid_mr  # name
+    2  # dims
+    1  # nprocs
+    inputs_test_2d_load_external_field_grid_mr  # inputs
+    "analysis_2d_mr.py diags/diag1000000 diags/diag1000040"  # analysis
+    OFF  # checksum
+    OFF  # dependency
+)
+
+add_warpx_test(
+    test_2d_load_external_field_grid_mr_electrostatic  # name
+    2  # dims
+    1  # nprocs
+    inputs_test_2d_load_external_field_grid_mr_electrostatic  # inputs
+    "analysis_2d_mr.py diags/diag1000000 diags/diag1000040"  # analysis
+    OFF  # checksum
+    OFF  # dependency
+)
+
+add_warpx_test(
     test_3d_load_external_field_grid_picmi  # name
     3  # dims
     1  # nprocs

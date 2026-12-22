@@ -981,6 +981,12 @@ WarpX::AddExternalFields (int const lev)
     using ablastr::fields::Direction;
     using warpx::fields::FieldType;
 
+    // With a Maxwell solver, particles on refined levels see the external field of the parent
+    // grid, because the coarse patch of these levels starts without it. Without a Maxwell
+    // solver, they only see the fine patch, which then needs the external field.
+    if (lev > maxlevel_extEMfield_init &&
+        electromagnetic_solver_id != ElectromagneticSolverAlgo::None) { return; }
+
     // FIXME: RZ multimode has more than one component for all these
     if (m_p_ext_field_params->E_ext_grid_type != ExternalFieldType::default_zero) {
         ablastr::fields::MultiLevelVectorField Efield_fp = m_fields.get_mr_levels_alldirs(FieldType::Efield_fp, max_level);

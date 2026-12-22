@@ -1,0 +1,6 @@
+# Same as the test with a Maxwell solver, but here the fine patch is not combined with
+# the parent grid and must hold the external fields itself.
+FILE = inputs_test_2d_load_external_field_grid_mr
+
+warpx.do_electrostatic = labframe
+warpx.const_dt = 1.e-14
