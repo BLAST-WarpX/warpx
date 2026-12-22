@@ -268,6 +268,9 @@ RigidInjectedParticleContainer::PushPX (WarpXParIter& pti,
                 }
             });
         }
+
+        // The kernels above use xp_save, yp_save and zp_save, which are freed on return
+        amrex::Gpu::streamSynchronize();
     }
 }
 
