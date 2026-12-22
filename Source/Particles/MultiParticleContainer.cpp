@@ -624,7 +624,8 @@ void
 MultiParticleContainer::DepositCurrent (
     ablastr::fields::MultiLevelVectorField const & J,
     const amrex::Real dt, const amrex::Real relative_time,
-    const PushType push_type, const std::optional<int> particle_shape)
+    const PushType push_type, const std::optional<int> particle_shape,
+    std::string const& species_name)
 {
     // Reset the J arrays
     for (const auto& J_lev : J)
@@ -637,7 +638,9 @@ MultiParticleContainer::DepositCurrent (
     // Call the deposition kernel for each species
     for (auto& pc : allcontainers)
     {
-        pc->DepositCurrent(J, dt, relative_time, push_type, particle_shape);
+        if (species_name.empty() || pc->getName() == species_name) {
+            pc->DepositCurrent(J, dt, relative_time, push_type, particle_shape);
+        }
     }
 
 }
