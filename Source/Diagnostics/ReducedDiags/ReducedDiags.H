@@ -79,6 +79,9 @@ public:
     /**
      * function to compute diags
      *
+     * Computes unconditionally; the caller decides at which steps to call it
+     * (MultiReducedDiags uses the output intervals, see IsTimeIntegral).
+     *
      * @param[in] step current time step
      */
     virtual void ComputeDiags (int step) = 0;
@@ -100,6 +103,13 @@ public:
 
     /** Check if diag should be done */
     [[nodiscard]] bool DoDiags(int step) const { return m_intervals.contains(step+1); }
+
+    /**
+     * Whether this diagnostic integrates a quantity over time, adding a
+     * contribution at every step. Such diagnostics must be computed at every
+     * step, regardless of the output intervals.
+     */
+    [[nodiscard]] virtual bool IsTimeIntegral () const { return false; }
 
     /**
      * \brief Write out checkpoint related data

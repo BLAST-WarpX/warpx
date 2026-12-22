@@ -47,6 +47,8 @@ namespace JComponents {
 /**
  * \brief Kernel for the direct current deposition for thread thread_num
  * \tparam depos_order deposition order
+ * \tparam components  bitmask of the components of J to deposit (see JComponents). The
+ *                     arrays of the other components are not accessed.
  * \param xp, yp, zp    The particle positions.
  * \param wq            The charge of the macroparticle
  * \param vx,vy,vz      The particle velocities
@@ -62,7 +64,7 @@ namespace JComponents {
  * \param lo            Index lower bounds of domain.
  * \param n_rz_azimuthal_modes Number of azimuthal modes when using RZ geometry.
  */
-template <int depos_order>
+template <int depos_order, int components = JComponents::all>
 AMREX_GPU_HOST_DEVICE AMREX_INLINE
 void doDepositionShapeNKernel([[maybe_unused]] const amrex::ParticleReal xp,
                               [[maybe_unused]] const amrex::ParticleReal yp,
@@ -85,6 +87,8 @@ void doDepositionShapeNKernel([[maybe_unused]] const amrex::ParticleReal xp,
                               [[maybe_unused]] const int n_rz_azimuthal_modes)
 {
     using namespace amrex::literals;
+
+    amrex::ignore_unused(jx_arr, jy_arr, jz_arr);
 
     constexpr int NODE = amrex::IndexType::NODE;
     constexpr int CELL = amrex::IndexType::CELL;
@@ -243,21 +247,33 @@ void doDepositionShapeNKernel([[maybe_unused]] const amrex::ParticleReal xp,
     // Deposit current into jx_arr, jy_arr and jz_arr
 #if defined(WARPX_DIM_1D_Z)
     for (int iz=0; iz<=depos_order; iz++){
-        amrex::Gpu::Atomic::AddNoRet(
-            &jx_arr(lo.x+l_jx+iz, 0, 0, 0),
-            sz_jx[iz]*wqx);
-        amrex::Gpu::Atomic::AddNoRet(
-            &jy_arr(lo.x+l_jy+iz, 0, 0, 0),
-            sz_jy[iz]*wqy);
-        amrex::Gpu::Atomic::AddNoRet(
-            &jz_arr(lo.x+l_jz+iz, 0, 0, 0),
-            sz_jz[iz]*wqz);
+        if constexpr (JComponents::has(components, JComponents::x)) {
+            amrex::Gpu::Atomic::AddNoRet(
+                &jx_arr(lo.x+l_jx+iz, 0, 0, 0),
+                sz_jx[iz]*wqx);
+        }
+        if constexpr (JComponents::has(components, JComponents::y)) {
+            amrex::Gpu::Atomic::AddNoRet(
+                &jy_arr(lo.x+l_jy+iz, 0, 0, 0),
+                sz_jy[iz]*wqy);
+        }
+        if constexpr (JComponents::has(components, JComponents::z)) {
+            amrex::Gpu::Atomic::AddNoRet(
+                &jz_arr(lo.x+l_jz+iz, 0, 0, 0),
+                sz_jz[iz]*wqz);
+        }
     }
 #elif defined(WARPX_DIM_RCYLINDER)
     for (int ix=0; ix<=depos_order; ix++){
-        amrex::Gpu::Atomic::AddNoRet( &jx_arr(lo.x+j_jx+ix, 0, 0, 0), sx_jx[ix]*wqx);
-        amrex::Gpu::Atomic::AddNoRet( &jy_arr(lo.x+j_jy+ix, 0, 0, 0), sx_jy[ix]*wqy);
-        amrex::Gpu::Atomic::AddNoRet( &jz_arr(lo.x+j_jz+ix, 0, 0, 0), sx_jz[ix]*wqz);
+        if constexpr (JComponents::has(components, JComponents::x)) {
+            amrex::Gpu::Atomic::AddNoRet( &jx_arr(lo.x+j_jx+ix, 0, 0, 0), sx_jx[ix]*wqx);
+        }
+        if constexpr (JComponents::has(components, JComponents::y)) {
+            amrex::Gpu::Atomic::AddNoRet( &jy_arr(lo.x+j_jy+ix, 0, 0, 0), sx_jy[ix]*wqy);
+        }
+        if constexpr (JComponents::has(components, JComponents::z)) {
+            amrex::Gpu::Atomic::AddNoRet( &jz_arr(lo.x+j_jz+ix, 0, 0, 0), sx_jz[ix]*wqz);
+        }
     }
 #elif defined(WARPX_DIM_RSPHERE)
     for (int ix=0; ix<=depos_order; ix++){
@@ -266,25 +282,37 @@ void doDepositionShapeNKernel([[maybe_unused]] const amrex::ParticleReal xp,
 #elif defined(WARPX_DIM_XZ) || defined(WARPX_DIM_RZ)
     for (int iz=0; iz<=depos_order; iz++){
         for (int ix=0; ix<=depos_order; ix++){
-            amrex::Gpu::Atomic::AddNoRet(
-                &jx_arr(lo.x+j_jx+ix, lo.y+l_jx+iz, 0, 0),
-                sx_jx[ix]*sz_jx[iz]*wqx);
-            amrex::Gpu::Atomic::AddNoRet(
-                &jy_arr(lo.x+j_jy+ix, lo.y+l_jy+iz, 0, 0),
-                sx_jy[ix]*sz_jy[iz]*wqy);
-            amrex::Gpu::Atomic::AddNoRet(
-                &jz_arr(lo.x+j_jz+ix, lo.y+l_jz+iz, 0, 0),
-                sx_jz[ix]*sz_jz[iz]*wqz);
+            if constexpr (JComponents::has(components, JComponents::x)) {
+                amrex::Gpu::Atomic::AddNoRet(
+                    &jx_arr(lo.x+j_jx+ix, lo.y+l_jx+iz, 0, 0),
+                    sx_jx[ix]*sz_jx[iz]*wqx);
+            }
+            if constexpr (JComponents::has(components, JComponents::y)) {
+                amrex::Gpu::Atomic::AddNoRet(
+                    &jy_arr(lo.x+j_jy+ix, lo.y+l_jy+iz, 0, 0),
+                    sx_jy[ix]*sz_jy[iz]*wqy);
+            }
+            if constexpr (JComponents::has(components, JComponents::z)) {
+                amrex::Gpu::Atomic::AddNoRet(
+                    &jz_arr(lo.x+j_jz+ix, lo.y+l_jz+iz, 0, 0),
+                    sx_jz[ix]*sz_jz[iz]*wqz);
+            }
 #if defined(WARPX_DIM_RZ)
             Complex xy = xy0; // Note that xy is equal to e^{i m theta}
             for (int imode=1 ; imode < n_rz_azimuthal_modes ; imode++) {
                 // The factor 2 on the weighting comes from the normalization of the modes
-                amrex::Gpu::Atomic::AddNoRet( &jx_arr(lo.x+j_jx+ix, lo.y+l_jx+iz, 0, 2*imode-1), 2._rt*sx_jx[ix]*sz_jx[iz]*wqx*xy.real());
-                amrex::Gpu::Atomic::AddNoRet( &jx_arr(lo.x+j_jx+ix, lo.y+l_jx+iz, 0, 2*imode  ), 2._rt*sx_jx[ix]*sz_jx[iz]*wqx*xy.imag());
-                amrex::Gpu::Atomic::AddNoRet( &jy_arr(lo.x+j_jy+ix, lo.y+l_jy+iz, 0, 2*imode-1), 2._rt*sx_jy[ix]*sz_jy[iz]*wqy*xy.real());
-                amrex::Gpu::Atomic::AddNoRet( &jy_arr(lo.x+j_jy+ix, lo.y+l_jy+iz, 0, 2*imode  ), 2._rt*sx_jy[ix]*sz_jy[iz]*wqy*xy.imag());
-                amrex::Gpu::Atomic::AddNoRet( &jz_arr(lo.x+j_jz+ix, lo.y+l_jz+iz, 0, 2*imode-1), 2._rt*sx_jz[ix]*sz_jz[iz]*wqz*xy.real());
-                amrex::Gpu::Atomic::AddNoRet( &jz_arr(lo.x+j_jz+ix, lo.y+l_jz+iz, 0, 2*imode  ), 2._rt*sx_jz[ix]*sz_jz[iz]*wqz*xy.imag());
+                if constexpr (JComponents::has(components, JComponents::x)) {
+                    amrex::Gpu::Atomic::AddNoRet( &jx_arr(lo.x+j_jx+ix, lo.y+l_jx+iz, 0, 2*imode-1), 2._rt*sx_jx[ix]*sz_jx[iz]*wqx*xy.real());
+                    amrex::Gpu::Atomic::AddNoRet( &jx_arr(lo.x+j_jx+ix, lo.y+l_jx+iz, 0, 2*imode  ), 2._rt*sx_jx[ix]*sz_jx[iz]*wqx*xy.imag());
+                }
+                if constexpr (JComponents::has(components, JComponents::y)) {
+                    amrex::Gpu::Atomic::AddNoRet( &jy_arr(lo.x+j_jy+ix, lo.y+l_jy+iz, 0, 2*imode-1), 2._rt*sx_jy[ix]*sz_jy[iz]*wqy*xy.real());
+                    amrex::Gpu::Atomic::AddNoRet( &jy_arr(lo.x+j_jy+ix, lo.y+l_jy+iz, 0, 2*imode  ), 2._rt*sx_jy[ix]*sz_jy[iz]*wqy*xy.imag());
+                }
+                if constexpr (JComponents::has(components, JComponents::z)) {
+                    amrex::Gpu::Atomic::AddNoRet( &jz_arr(lo.x+j_jz+ix, lo.y+l_jz+iz, 0, 2*imode-1), 2._rt*sx_jz[ix]*sz_jz[iz]*wqz*xy.real());
+                    amrex::Gpu::Atomic::AddNoRet( &jz_arr(lo.x+j_jz+ix, lo.y+l_jz+iz, 0, 2*imode  ), 2._rt*sx_jz[ix]*sz_jz[iz]*wqz*xy.imag());
+                }
                 xy = xy*xy0;
             }
 #endif
@@ -294,19 +322,101 @@ void doDepositionShapeNKernel([[maybe_unused]] const amrex::ParticleReal xp,
     for (int iz=0; iz<=depos_order; iz++){
         for (int iy=0; iy<=depos_order; iy++){
             for (int ix=0; ix<=depos_order; ix++){
-                amrex::Gpu::Atomic::AddNoRet(
-                    &jx_arr(lo.x+j_jx+ix, lo.y+k_jx+iy, lo.z+l_jx+iz),
-                    sx_jx[ix]*sy_jx[iy]*sz_jx[iz]*wqx);
-                amrex::Gpu::Atomic::AddNoRet(
-                    &jy_arr(lo.x+j_jy+ix, lo.y+k_jy+iy, lo.z+l_jy+iz),
-                    sx_jy[ix]*sy_jy[iy]*sz_jy[iz]*wqy);
-                amrex::Gpu::Atomic::AddNoRet(
-                    &jz_arr(lo.x+j_jz+ix, lo.y+k_jz+iy, lo.z+l_jz+iz),
-                    sx_jz[ix]*sy_jz[iy]*sz_jz[iz]*wqz);
+                if constexpr (JComponents::has(components, JComponents::x)) {
+                    amrex::Gpu::Atomic::AddNoRet(
+                        &jx_arr(lo.x+j_jx+ix, lo.y+k_jx+iy, lo.z+l_jx+iz),
+                        sx_jx[ix]*sy_jx[iy]*sz_jx[iz]*wqx);
+                }
+                if constexpr (JComponents::has(components, JComponents::y)) {
+                    amrex::Gpu::Atomic::AddNoRet(
+                        &jy_arr(lo.x+j_jy+ix, lo.y+k_jy+iy, lo.z+l_jy+iz),
+                        sx_jy[ix]*sy_jy[iy]*sz_jy[iz]*wqy);
+                }
+                if constexpr (JComponents::has(components, JComponents::z)) {
+                    amrex::Gpu::Atomic::AddNoRet(
+                        &jz_arr(lo.x+j_jz+ix, lo.y+k_jz+iy, lo.z+l_jz+iz),
+                        sx_jz[ix]*sy_jz[iy]*sz_jz[iz]*wqz);
+                }
             }
         }
     }
 #endif
+}
+
+/**
+ * \brief Direct current deposition of a single particle: computes the particle quantities,
+ *        then calls doDepositionShapeNKernel. Used by doDepositionShapeN and
+ *        doDepositionSharedShapeN.
+ *
+ * \tparam depos_order  deposition order
+ * \tparam components   bitmask of the components of J to deposit (see JComponents). The
+ *                      arrays of the other components are not accessed.
+ * \param ip           Index of the particle
+ * \param GetPosition  A functor for returning the particle position.
+ * \param wp           Pointer to array of particle weights.
+ * \param uxp,uyp,uzp  Pointer to arrays of particle momentum.
+ * \param ion_lev      Pointer to array of particle ionization level, or null pointer.
+ * \param jx_arr,jy_arr,jz_arr Array4 of current density.
+ * \param jx_type,jy_type,jz_type The grid types along each direction, either NODE or CELL
+ * \param relative_time Time at which to deposit J, relative to the time of the
+ *                      current positions of the particles.
+ * \param dinv         3D cell size inverse
+ * \param xyzmin       Physical lower bounds of domain.
+ * \param invvol       The inverse volume of a grid cell
+ * \param lo           Index lower bounds of domain.
+ * \param q            species charge.
+ * \param n_rz_azimuthal_modes Number of azimuthal modes when using RZ geometry.
+ */
+template <int depos_order, int components = JComponents::all>
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+void doDepositionShapeNParticle (const long ip,
+                                 const GetParticlePosition<PIdx>& GetPosition,
+                                 const amrex::ParticleReal * const wp,
+                                 const amrex::ParticleReal * const uxp,
+                                 const amrex::ParticleReal * const uyp,
+                                 const amrex::ParticleReal * const uzp,
+                                 const int* ion_lev,
+                                 amrex::Array4<amrex::Real> const& jx_arr,
+                                 amrex::Array4<amrex::Real> const& jy_arr,
+                                 amrex::Array4<amrex::Real> const& jz_arr,
+                                 amrex::IntVect const& jx_type,
+                                 amrex::IntVect const& jy_type,
+                                 amrex::IntVect const& jz_type,
+                                 const amrex::Real relative_time,
+                                 const amrex::XDim3 & dinv,
+                                 const amrex::XDim3 & xyzmin,
+                                 const amrex::Real invvol,
+                                 const amrex::Dim3 lo,
+                                 const amrex::Real q,
+                                 const int n_rz_azimuthal_modes)
+{
+    using namespace amrex::literals;
+
+    constexpr amrex::Real inv_c2 = PhysConst::inv_c2;
+
+    // Whether ion_lev is a null pointer (do_ionization=0) or a real pointer
+    // (do_ionization=1)
+    const bool do_ionization = ion_lev;
+
+    amrex::ParticleReal xp, yp, zp;
+    GetPosition(ip, xp, yp, zp);
+
+    // --- Get particle quantities
+    const amrex::Real gaminv = 1.0_rt/std::sqrt(1.0_rt + uxp[ip]*uxp[ip]*inv_c2
+                                                       + uyp[ip]*uyp[ip]*inv_c2
+                                                       + uzp[ip]*uzp[ip]*inv_c2);
+    const amrex::Real vx  = uxp[ip]*gaminv;
+    const amrex::Real vy  = uyp[ip]*gaminv;
+    const amrex::Real vz  = uzp[ip]*gaminv;
+
+    amrex::Real wq  = q*wp[ip];
+    if (do_ionization){
+        wq *= ion_lev[ip];
+    }
+
+    doDepositionShapeNKernel<depos_order, components>(
+        xp, yp, zp, wq, vx, vy, vz, jx_arr, jy_arr, jz_arr, jx_type, jy_type, jz_type,
+        relative_time, dinv, xyzmin, invvol, lo, n_rz_azimuthal_modes);
 }
 
 /**
@@ -351,13 +461,7 @@ void doDepositionShapeN (const GetParticlePosition<PIdx>& GetPosition,
 {
     using namespace amrex::literals;
 
-    // Whether ion_lev is a null pointer (do_ionization=0) or a real pointer
-    // (do_ionization=1)
-    const bool do_ionization = ion_lev;
-
     const amrex::Real invvol = dinv.x*dinv.y*dinv.z;
-
-    constexpr amrex::Real inv_c2 = PhysConst::inv_c2;
 
     amrex::Array4<amrex::Real> const& jx_arr = jx_fab.array();
     amrex::Array4<amrex::Real> const& jy_arr = jy_fab.array();
@@ -371,27 +475,11 @@ void doDepositionShapeN (const GetParticlePosition<PIdx>& GetPosition,
     amrex::For(
         np_to_deposit,
         [=] AMREX_GPU_DEVICE (long ip) {
-            amrex::ParticleReal xp, yp, zp;
-            GetPosition(ip, xp, yp, zp);
-
-            // --- Get particle quantities
-            const amrex::Real gaminv = 1.0_rt/std::sqrt(1.0_rt + uxp[ip]*uxp[ip]*inv_c2
-                                                        + uyp[ip]*uyp[ip]*inv_c2
-                                                        + uzp[ip]*uzp[ip]*inv_c2);
-            const amrex::Real vx  = uxp[ip]*gaminv;
-            const amrex::Real vy  = uyp[ip]*gaminv;
-            const amrex::Real vz  = uzp[ip]*gaminv;
-
-            amrex::Real wq  = q*wp[ip];
-            if (do_ionization){
-                wq *= ion_lev[ip];
-            }
-
-            doDepositionShapeNKernel<depos_order>(xp, yp, zp, wq, vx, vy, vz, jx_arr, jy_arr, jz_arr,
+            doDepositionShapeNParticle<depos_order>(ip, GetPosition, wp, uxp, uyp, uzp, ion_lev,
+                                                    jx_arr, jy_arr, jz_arr,
                                                   jx_type, jy_type, jz_type,
                                                   relative_time, dinv, xyzmin,
-                                                  invvol, lo, n_rz_azimuthal_modes);
-
+                                                  invvol, lo, q, n_rz_azimuthal_modes);
         }
     );
 }
@@ -506,6 +594,45 @@ void doDepositionShapeNImplicit([[maybe_unused]] const amrex::ParticleReal * con
 }
 
 /**
+ * \brief Functor that deposits the current of one particle with the direct deposition, for
+ *        doSharedDeposition. See doDepositionShapeNParticle for the members.
+ *
+ * \tparam depos_order  deposition order
+ */
+template <int depos_order>
+struct DirectParticleDeposit
+{
+    GetParticlePosition<PIdx> GetPosition;
+    const amrex::ParticleReal* wp;
+    const amrex::ParticleReal* uxp;
+    const amrex::ParticleReal* uyp;
+    const amrex::ParticleReal* uzp;
+    const int* ion_lev;
+    amrex::IntVect jx_type;
+    amrex::IntVect jy_type;
+    amrex::IntVect jz_type;
+    amrex::Real relative_time;
+    amrex::XDim3 dinv;
+    amrex::XDim3 xyzmin;
+    amrex::Real invvol;
+    amrex::Dim3 lo;
+    amrex::Real q;
+    int n_rz_azimuthal_modes;
+
+    /** \brief Deposit the components of J in the bitmask \c components (see JComponents)
+     *         of particle \c ip into \c J */
+    template <int components>
+    AMREX_GPU_DEVICE AMREX_FORCE_INLINE
+    void deposit (const long ip, amrex::GpuArray<amrex::Array4<amrex::Real>, 3> const& J) const
+    {
+        doDepositionShapeNParticle<depos_order, components>(
+            ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, J[0], J[1], J[2],
+            jx_type, jy_type, jz_type, relative_time, dinv, xyzmin, invvol, lo, q,
+            n_rz_azimuthal_modes);
+    }
+};
+
+/**
  * \brief Current Deposition for thread thread_num using shared memory
  * \tparam depos_order deposition order
  * \param GetPosition  A functor for returning the particle position.
@@ -559,121 +686,24 @@ void doDepositionSharedShapeN (const GetParticlePosition<PIdx>& GetPosition,
 
 #if (defined(AMREX_USE_HIP) || defined(AMREX_USE_CUDA)) && \
     !(defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE))
-    using namespace amrex;
-
-    auto permutation = a_bins.permutationPtr();
-
-    amrex::Array4<amrex::Real> const& jx_arr = jx_fab.array();
-    amrex::Array4<amrex::Real> const& jy_arr = jy_fab.array();
-    amrex::Array4<amrex::Real> const& jz_arr = jz_fab.array();
-    amrex::IntVect const jx_type = jx_fab.box().type();
-    amrex::IntVect const jy_type = jy_fab.box().type();
-    amrex::IntVect const jz_type = jz_fab.box().type();
-
-    constexpr int zdir = WARPX_ZINDEX;
-    constexpr int NODE = amrex::IndexType::NODE;
-    constexpr int CELL = amrex::IndexType::CELL;
-
-    // Loop over particles and deposit into jx_fab, jy_fab and jz_fab
-    amrex::Box sample_tbox(IntVect(AMREX_D_DECL(0,0,0)), a_tbox_max_size - 1);
-    sample_tbox.grow(depos_order);
-
-    amrex::Box sample_tbox_x = convert(sample_tbox, jx_type);
-    amrex::Box sample_tbox_y = convert(sample_tbox, jy_type);
-    amrex::Box sample_tbox_z = convert(sample_tbox, jz_type);
-
-    const auto npts = amrex::max(sample_tbox_x.numPts(), sample_tbox_y.numPts(), sample_tbox_z.numPts());
-
-    const int nblocks = a_bins.numBins();
-    const auto offsets_ptr = a_bins.offsetsPtr();
-
-    const std::size_t shared_mem_bytes = npts*sizeof(amrex::Real);
-    const std::size_t max_shared_mem_bytes = amrex::Gpu::Device::sharedMemPerBlock();
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(shared_mem_bytes <= max_shared_mem_bytes,
-                                     "Tile size too big for GPU shared memory current deposition");
-
     amrex::ignore_unused(np_to_deposit);
-    // Launch one thread-block per bin
-    amrex::launch(
-            nblocks, threads_per_block, shared_mem_bytes, amrex::Gpu::gpuStream(),
-            [=] AMREX_GPU_DEVICE () noexcept {
-        const int bin_id = blockIdx.x;
-        const unsigned int bin_start = offsets_ptr[bin_id];
-        const unsigned int bin_stop = offsets_ptr[bin_id+1];
 
-        if (bin_start == bin_stop) { return; /*this bin has no particles*/ }
-
-        // These boxes define the index space for the shared memory arrays.
-        // Tile of this bin (the bins are numbered as by amrex::getTileIndex)
-        amrex::Box shared_memory_box = amrex::getTileBoxFromIndex(bin_id, box, bin_size);
-
-        shared_memory_box.grow(depos_order);
-        Box tbox_x = convert(shared_memory_box, jx_type);
-        Box tbox_y = convert(shared_memory_box, jy_type);
-        Box tbox_z = convert(shared_memory_box, jz_type);
-
-        Gpu::SharedMemory<amrex::Real> gsm;
-        amrex::Real* const shared = gsm.dataPtr();
-
-        amrex::Array4<amrex::Real> const jx_buff(shared,
-                amrex::begin(tbox_x), amrex::end(tbox_x), 1);
-        amrex::Array4<amrex::Real> const jy_buff(shared,
-                amrex::begin(tbox_y), amrex::end(tbox_y), 1);
-        amrex::Array4<amrex::Real> const jz_buff(shared,
-                amrex::begin(tbox_z), amrex::end(tbox_z), 1);
-
-        // Zero-initialize the temporary array in shared memory
-        volatile amrex::Real* vs = shared;
-        for (int i = threadIdx.x; i < npts; i += blockDim.x){
-            vs[i] = 0.0;
-        }
-        __syncthreads();
-        for (unsigned int ip_orig = bin_start+threadIdx.x; ip_orig<bin_stop; ip_orig += blockDim.x)
-        {
-            const unsigned int ip = permutation[ip_orig];
-            depositComponent<depos_order>(GetPosition, wp, uxp, uyp, uzp, ion_lev, jx_buff, jx_type,
-                                          relative_time, dinv, xyzmin, lo, q, n_rz_azimuthal_modes,
-                                          ip, zdir, NODE, CELL, 0);
-        }
-
-        __syncthreads();
-        addLocalToGlobal(tbox_x, jx_arr, jx_buff);
-        for (int i = threadIdx.x; i < npts; i += blockDim.x){
-            vs[i] = 0.0;
-        }
-
-        __syncthreads();
-        for (unsigned int ip_orig = bin_start+threadIdx.x; ip_orig<bin_stop; ip_orig += blockDim.x)
-        {
-            const unsigned int ip = permutation[ip_orig];
-            depositComponent<depos_order>(GetPosition, wp, uxp, uyp, uzp, ion_lev, jy_buff, jy_type,
-                                          relative_time, dinv, xyzmin, lo, q, n_rz_azimuthal_modes,
-                                          ip, zdir, NODE, CELL, 1);
-        }
-
-        __syncthreads();
-        addLocalToGlobal(tbox_y, jy_arr, jy_buff);
-        for (int i = threadIdx.x; i < npts; i += blockDim.x){
-            vs[i] = 0.0;
-        }
-
-        __syncthreads();
-        for (unsigned int ip_orig = bin_start+threadIdx.x; ip_orig<bin_stop; ip_orig += blockDim.x)
-        {
-            const unsigned int ip = permutation[ip_orig];
-            depositComponent<depos_order>(GetPosition, wp, uxp, uyp, uzp, ion_lev, jz_buff, jz_type,
-                                          relative_time, dinv, xyzmin, lo, q, n_rz_azimuthal_modes,
-                                          ip, zdir, NODE, CELL, 2);
-        }
-
-        __syncthreads();
-        addLocalToGlobal(tbox_z, jz_arr, jz_buff);
-    });
+    // The direct deposition deposits at the current position, used for binning
+    const DirectParticleDeposit<depos_order> deposit_particle{
+        GetPosition, wp, uxp, uyp, uzp, ion_lev, jx_fab.box().type(), jy_fab.box().type(),
+        jz_fab.box().type(), relative_time, dinv, xyzmin, dinv.x*dinv.y*dinv.z, lo, q,
+        n_rz_azimuthal_modes};
+    const amrex::GpuArray<amrex::Array4<amrex::Real>, 3> J{
+        jx_fab.array(), jy_fab.array(), jz_fab.array()};
+    const amrex::GpuArray<amrex::IntVect, 3> types{
+        jx_fab.box().type(), jy_fab.box().type(), jz_fab.box().type()};
+    doSharedDeposition<3>(deposit_particle, J, types, depos_order, a_bins, box,
+                          a_tbox_max_size, threads_per_block, bin_size);
 #else // not using hip/cuda
     // Note, you should never reach this part of the code. This funcion cannot be called unless
     // using HIP/CUDA, and those things are checked prior
     //don't use any args
-    ignore_unused(
+    amrex::ignore_unused(
         GetPosition, wp, uxp, uyp, uzp, ion_lev, jx_fab, jy_fab, jz_fab,
         np_to_deposit, relative_time, dinv, xyzmin, lo, q,
         n_rz_azimuthal_modes, a_bins, box, a_tbox_max_size,
@@ -2832,67 +2862,85 @@ void doVillasenorDepositionShapeNImplicit ([[maybe_unused]]const amrex::Particle
 }
 
 /**
- * \brief Vay current deposition
- * (<a href="https://doi.org/10.1016/j.jcp.2013.03.010"> Vay et al, 2013</a>)
- * for thread \c thread_num: deposit \c D in real space and store the result in
- * \c Dx_fab, \c Dy_fab, \c Dz_fab
+ * \brief Bitmask of the arrays that the Vay deposition kernel deposits into: the temporary
+ *        arrays t0 to t3 (in 3D, all four; in 2D, t0 and t1) and, in 2D, Dy.
+ *
+ * As for JComponents, the shared memory deposition uses this to deposit into one array at
+ * a time when the shared memory arrays for all of them do not fit in shared memory.
+ */
+namespace VayArrays {
+    enum : int { t0 = 1, t1 = 2, t2 = 4, t3 = 8, Dy = 16, all = t0 | t1 | t2 | t3 | Dy };
+
+    /** \brief Whether the bitmask \c components includes the array \c a */
+    AMREX_GPU_HOST_DEVICE
+    constexpr bool has (int components, int a) noexcept { return (components & a) != 0; }
+}
+
+/**
+ * \brief Atomically add a value to an array element, if the bit \c bit is set in the bitmask
+ *        \c components of the arrays to deposit into (see VayArrays). Helper of
+ *        doVayDepositionShapeNKernel.
+ */
+template <int bit, int components>
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+void vayAddNoRet (amrex::Array4<amrex::Real> const& arr, int i, int j, int k, amrex::Real value)
+{
+    if constexpr (VayArrays::has(components, bit)) {
+        amrex::Gpu::Atomic::AddNoRet(&arr(i, j, k), value);
+    } else {
+        amrex::ignore_unused(arr, i, j, k, value);
+    }
+}
+
+/**
+ * \brief Vay current deposition (<a href="https://doi.org/10.1016/j.jcp.2013.03.010"> Vay et al, 2013</a>)
+ *  of a single particle.
+ *
+ * Kernel of doVayDepositionShapeN and doVayDepositionSharedShapeN. Deposits into the
+ * temporary arrays that are then combined into D (and, in 2D, directly into Dy).
  *
  * \tparam depos_order  deposition order
+ * \tparam components   bitmask of the arrays to deposit into (see VayArrays). In 3D, only
+ *                      t0_arr to t3_arr are used; in 2D (XZ), only t0_arr, t1_arr and Dy_arr
+ *                      are used. The arrays not deposited into are not accessed.
+ * \param[in] ip           Index of the particle
  * \param[in] GetPosition  Functor that returns the particle position
  * \param[in] wp           Pointer to array of particle weights
- * \param[in] uxp,uyp,uzp  Pointer to arrays of particle momentum along \c x
- * \param[in] ion_lev      Pointer to array of particle ionization level. This is
-                           required to have the charge of each macroparticle since \c q
-                           is a scalar. For non-ionizable species, \c ion_lev is \c null
- * \param[in,out] Dx_fab,Dy_fab,Dz_fab FArrayBox of Vay current density, either full array or tile
- * \param[in] np_to_deposit Number of particles for which current is deposited
+ * \param[in] uxp,uyp,uzp  Pointer to arrays of particle momentum
+ * \param[in] ion_lev      Pointer to array of particle ionization level, or null pointer
+ * \param[in,out] t0_arr,t1_arr,t2_arr,t3_arr Array4 of the temporary arrays
+ * \param[in,out] Dy_arr   Array4 of Dy (2D only)
  * \param[in] dt           Time step for particle level
  * \param[in] relative_time Time at which to deposit D, relative to the time of the
- *                          current positions of the particles. When different than 0,
- *                          the particle position will be temporarily modified to match
- *                          the time of the deposition.
+ *                          current positions of the particles.
  * \param[in] dinv         3D cell size inverse
  * \param[in] xyzmin       3D lower bounds of physical domain
  * \param[in] lo           Dimension-agnostic lower bounds of index domain
  * \param[in] q            Species charge
- * \param[in] n_rz_azimuthal_modes Number of azimuthal modes in RZ geometry
  */
-template <int depos_order>
-void doVayDepositionShapeN (const GetParticlePosition<PIdx>& GetPosition,
-                            const amrex::ParticleReal* const wp,
-                            const amrex::ParticleReal* const uxp,
-                            const amrex::ParticleReal* const uyp,
-                            const amrex::ParticleReal* const uzp,
-                            const int* const ion_lev,
-                            amrex::FArrayBox& Dx_fab,
-                            amrex::FArrayBox& Dy_fab,
-                            amrex::FArrayBox& Dz_fab,
-                            long np_to_deposit,
-                            amrex::Real dt,
-                            amrex::Real relative_time,
-                            const amrex::XDim3 & dinv,
-                            const amrex::XDim3 & xyzmin,
-                            amrex::Dim3 lo,
-                            amrex::Real q,
-                            [[maybe_unused]]int n_rz_azimuthal_modes)
+template <int depos_order, int components = VayArrays::all>
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+void doVayDepositionShapeNKernel (const long ip,
+                                  const GetParticlePosition<PIdx>& GetPosition,
+                                  const amrex::ParticleReal* const wp,
+                                  const amrex::ParticleReal* const uxp,
+                                  const amrex::ParticleReal* const uyp,
+                                  const amrex::ParticleReal* const uzp,
+                                  const int* const ion_lev,
+                                  amrex::Array4<amrex::Real> const& t0_arr,
+                                  amrex::Array4<amrex::Real> const& t1_arr,
+                                  [[maybe_unused]] amrex::Array4<amrex::Real> const& t2_arr,
+                                  [[maybe_unused]] amrex::Array4<amrex::Real> const& t3_arr,
+                                  [[maybe_unused]] amrex::Array4<amrex::Real> const& Dy_arr,
+                                  const amrex::Real dt,
+                                  const amrex::Real relative_time,
+                                  const amrex::XDim3 & dinv,
+                                  const amrex::XDim3 & xyzmin,
+                                  const amrex::Dim3 lo,
+                                  const amrex::Real q)
 {
-    using namespace amrex::literals;
-
-#if defined(WARPX_DIM_RZ)
-    amrex::ignore_unused(GetPosition,
-        wp, uxp, uyp, uzp, ion_lev, Dx_fab, Dy_fab, Dz_fab,
-        np_to_deposit, dt, relative_time, dinv, xyzmin, lo, q);
-    WARPX_ABORT_WITH_MESSAGE("Vay deposition not implemented in RZ geometry");
-#endif
-
-#if defined(WARPX_DIM_1D_Z) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
-    amrex::ignore_unused(GetPosition,
-        wp, uxp, uyp, uzp, ion_lev, Dx_fab, Dy_fab, Dz_fab,
-        np_to_deposit, dt, relative_time, dinv, xyzmin, lo, q);
-    WARPX_ABORT_WITH_MESSAGE("Vay deposition not implemented in 1D geometry");
-#endif
-
 #if !(defined WARPX_DIM_RZ || defined WARPX_DIM_1D_Z || defined WARPX_DIM_RCYLINDER || defined WARPX_DIM_RSPHERE)
+    using namespace amrex::literals;
 
     // If ion_lev is a null pointer, then do_ionization=0, else do_ionization=1
     const bool do_ionization = ion_lev;
@@ -2902,26 +2950,6 @@ void doVayDepositionShapeN (const GetParticlePosition<PIdx>& GetPosition,
 
     const amrex::Real invvol = dinv.x*dinv.y*dinv.z;
 
-    // Allocate temporary arrays
-#if defined(WARPX_DIM_3D)
-    AMREX_ALWAYS_ASSERT(Dx_fab.box() == Dy_fab.box() && Dx_fab.box() == Dz_fab.box());
-    amrex::FArrayBox temp_fab{Dx_fab.box(), 4};
-#elif defined(WARPX_DIM_XZ)
-    AMREX_ALWAYS_ASSERT(Dx_fab.box() == Dz_fab.box());
-    amrex::FArrayBox temp_fab{Dx_fab.box(), 2};
-#endif
-    temp_fab.setVal<amrex::RunOn::Device>(0._rt);
-    amrex::Array4<amrex::Real> const& temp_arr = temp_fab.array();
-
-    // Arrays where D will be stored
-    amrex::Array4<amrex::Real> const& Dx_arr = Dx_fab.array();
-    amrex::Array4<amrex::Real> const& Dy_arr = Dy_fab.array();
-    amrex::Array4<amrex::Real> const& Dz_arr = Dz_fab.array();
-
-    // Loop over particles and deposit (Dx,Dy,Dz) into Dx_fab, Dy_fab and Dz_fab.
-    // amrex::For: iterations scatter-add into shared nodes (no SIMD pragma, see issue #7097)
-    amrex::For(np_to_deposit, [=] AMREX_GPU_DEVICE (long ip)
-    {
         // Inverse of Lorentz factor gamma
         const amrex::Real invgam = 1._rt / std::sqrt(1._rt + uxp[ip] * uxp[ip] * PhysConst::inv_c2
                                                            + uyp[ip] * uyp[ip] * PhysConst::inv_c2
@@ -3015,40 +3043,40 @@ void doVayDepositionShapeN (const GetParticlePosition<PIdx>& GetPosition,
 
                 if (i_new == i_old && k_new == k_old) {
                     // temp arrays for Dx and Dz
-                    amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + k_new + k, 0, 0),
+                    vayAddNoRet<VayArrays::t0, components>(t0_arr, lo.x + i_new + i, lo.y + k_new + k, 0,
                         wq * invvol * invdt * (sxn_szn - sxo_szo));
 
-                    amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + k_new + k, 0, 1),
+                    vayAddNoRet<VayArrays::t1, components>(t1_arr, lo.x + i_new + i, lo.y + k_new + k, 0,
                         wq * invvol * invdt * (sxn_szo - sxo_szn));
 
                     // Dy
-                    amrex::Gpu::Atomic::AddNoRet(&Dy_arr(lo.x + i_new + i, lo.y + k_new + k, 0, 0),
+                    vayAddNoRet<VayArrays::Dy, components>(Dy_arr, lo.x + i_new + i, lo.y + k_new + k, 0,
                         wqy * 0.25_rt * (sxn_szn + sxn_szo + sxo_szn + sxo_szo));
                 } else {
                     // temp arrays for Dx and Dz
-                    amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + k_new + k, 0, 0),
+                    vayAddNoRet<VayArrays::t0, components>(t0_arr, lo.x + i_new + i, lo.y + k_new + k, 0,
                         wq * invvol * invdt * sxn_szn);
 
-                    amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_old + i, lo.y + k_old + k, 0, 0),
+                    vayAddNoRet<VayArrays::t0, components>(t0_arr, lo.x + i_old + i, lo.y + k_old + k, 0,
                         - wq * invvol * invdt * sxo_szo);
 
-                    amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + k_old + k, 0, 1),
+                    vayAddNoRet<VayArrays::t1, components>(t1_arr, lo.x + i_new + i, lo.y + k_old + k, 0,
                         wq * invvol * invdt * sxn_szo);
 
-                    amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_old + i, lo.y + k_new + k, 0, 1),
+                    vayAddNoRet<VayArrays::t1, components>(t1_arr, lo.x + i_old + i, lo.y + k_new + k, 0,
                         - wq * invvol * invdt * sxo_szn);
 
                     // Dy
-                    amrex::Gpu::Atomic::AddNoRet(&Dy_arr(lo.x + i_new + i, lo.y + k_new + k, 0, 0),
+                    vayAddNoRet<VayArrays::Dy, components>(Dy_arr, lo.x + i_new + i, lo.y + k_new + k, 0,
                         wqy * 0.25_rt * sxn_szn);
 
-                    amrex::Gpu::Atomic::AddNoRet(&Dy_arr(lo.x + i_new + i, lo.y + k_old + k, 0, 0),
+                    vayAddNoRet<VayArrays::Dy, components>(Dy_arr, lo.x + i_new + i, lo.y + k_old + k, 0,
                         wqy * 0.25_rt * sxn_szo);
 
-                    amrex::Gpu::Atomic::AddNoRet(&Dy_arr(lo.x + i_old + i, lo.y + k_new + k, 0, 0),
+                    vayAddNoRet<VayArrays::Dy, components>(Dy_arr, lo.x + i_old + i, lo.y + k_new + k, 0,
                         wqy * 0.25_rt * sxo_szn);
 
-                    amrex::Gpu::Atomic::AddNoRet(&Dy_arr(lo.x + i_old + i, lo.y + k_old + k, 0, 0),
+                    vayAddNoRet<VayArrays::Dy, components>(Dy_arr, lo.x + i_old + i, lo.y + k_old + k, 0,
                         wqy * 0.25_rt * sxo_szo);
                 }
 
@@ -3078,48 +3106,75 @@ void doVayDepositionShapeN (const GetParticlePosition<PIdx>& GetPosition,
 
                     if (i_new == i_old && j_new == j_old && k_new == k_old) {
                         // temp arrays for Dx, Dy and Dz
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + j_new + j, lo.z + k_new + k, 0),
+                        vayAddNoRet<VayArrays::t0, components>(t0_arr, lo.x + i_new + i, lo.y + j_new + j, lo.z + k_new + k,
                             wq * invvol * invdt * (sxn_syn_szn - sxo_syo_szo));
 
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + j_new + j, lo.z + k_new + k, 1),
+                        vayAddNoRet<VayArrays::t1, components>(t1_arr, lo.x + i_new + i, lo.y + j_new + j, lo.z + k_new + k,
                             wq * invvol * invdt * (sxn_syn_szo - sxo_syo_szn));
 
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + j_new + j, lo.z + k_new + k, 2),
+                        vayAddNoRet<VayArrays::t2, components>(t2_arr, lo.x + i_new + i, lo.y + j_new + j, lo.z + k_new + k,
                             wq * invvol * invdt * (sxn_syo_szn - sxo_syn_szo));
 
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + j_new + j, lo.z + k_new + k, 3),
+                        vayAddNoRet<VayArrays::t3, components>(t3_arr, lo.x + i_new + i, lo.y + j_new + j, lo.z + k_new + k,
                             wq * invvol * invdt * (sxo_syn_szn - sxn_syo_szo));
                     } else {
                         // temp arrays for Dx, Dy and Dz
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + j_new + j, lo.z + k_new + k, 0),
+                        vayAddNoRet<VayArrays::t0, components>(t0_arr, lo.x + i_new + i, lo.y + j_new + j, lo.z + k_new + k,
                             wq * invvol * invdt * sxn_syn_szn);
 
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_old + i, lo.y + j_old + j, lo.z + k_old + k, 0),
+                        vayAddNoRet<VayArrays::t0, components>(t0_arr, lo.x + i_old + i, lo.y + j_old + j, lo.z + k_old + k,
                             - wq * invvol * invdt * sxo_syo_szo);
 
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + j_new + j, lo.z + k_old + k, 1),
+                        vayAddNoRet<VayArrays::t1, components>(t1_arr, lo.x + i_new + i, lo.y + j_new + j, lo.z + k_old + k,
                             wq * invvol * invdt * sxn_syn_szo);
 
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_old + i, lo.y + j_old + j, lo.z + k_new + k, 1),
+                        vayAddNoRet<VayArrays::t1, components>(t1_arr, lo.x + i_old + i, lo.y + j_old + j, lo.z + k_new + k,
                             - wq * invvol * invdt * sxo_syo_szn);
 
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + j_old + j, lo.z + k_new + k, 2),
+                        vayAddNoRet<VayArrays::t2, components>(t2_arr, lo.x + i_new + i, lo.y + j_old + j, lo.z + k_new + k,
                             wq * invvol * invdt * sxn_syo_szn);
 
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_old + i, lo.y + j_new + j, lo.z + k_old + k, 2),
+                        vayAddNoRet<VayArrays::t2, components>(t2_arr, lo.x + i_old + i, lo.y + j_new + j, lo.z + k_old + k,
                             - wq * invvol * invdt * sxo_syn_szo);
 
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_old + i, lo.y + j_new + j, lo.z + k_new + k, 3),
+                        vayAddNoRet<VayArrays::t3, components>(t3_arr, lo.x + i_old + i, lo.y + j_new + j, lo.z + k_new + k,
                             wq * invvol * invdt * sxo_syn_szn);
 
-                        amrex::Gpu::Atomic::AddNoRet(&temp_arr(lo.x + i_new + i, lo.y + j_old + j, lo.z + k_old + k, 3),
+                        vayAddNoRet<VayArrays::t3, components>(t3_arr, lo.x + i_new + i, lo.y + j_old + j, lo.z + k_old + k,
                             - wq * invvol * invdt * sxn_syo_szo);
                     }
                 }
             }
         }
 #endif
-    } );
+#else
+    amrex::ignore_unused(ip, GetPosition, wp, uxp, uyp, uzp, ion_lev,
+        t0_arr, t1_arr, dt, relative_time, dinv, xyzmin, lo, q);
+#endif // #if !(defined WARPX_DIM_RZ || defined WARPX_DIM_1D_Z ...)
+}
+
+/**
+ * \brief Combine the temporary arrays of the Vay deposition into \c Dx_fab, \c Dy_fab, \c Dz_fab.
+ *        This is kept separate from (and not templated like) doVayDepositionWithTempArrays,
+ *        since nvcc does not allow an extended device lambda in a function template
+ *        instantiated with a function-local type.
+ *
+ * \param[in] temp_arr  Array4 of the temporary arrays
+ * \param[in,out] Dx_fab,Dy_fab,Dz_fab FArrayBox of Vay current density
+ */
+inline
+void doVayDepositionCombineTempArrays (
+    [[maybe_unused]] amrex::Array4<amrex::Real const> const& temp_arr,
+    [[maybe_unused]] amrex::FArrayBox& Dx_fab,
+    [[maybe_unused]] amrex::FArrayBox& Dy_fab,
+    [[maybe_unused]] amrex::FArrayBox& Dz_fab)
+{
+#if !(defined WARPX_DIM_RZ || defined WARPX_DIM_1D_Z || defined WARPX_DIM_RCYLINDER || defined WARPX_DIM_RSPHERE)
+    using namespace amrex::literals;
+
+    amrex::Array4<amrex::Real> const& Dx_arr = Dx_fab.array();
+    [[maybe_unused]] amrex::Array4<amrex::Real> const& Dy_arr = Dy_fab.array();
+    amrex::Array4<amrex::Real> const& Dz_arr = Dz_fab.array();
 
 #if defined(WARPX_DIM_3D)
     amrex::ParallelFor(Dx_fab.box(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
@@ -3141,9 +3196,300 @@ void doVayDepositionShapeN (const GetParticlePosition<PIdx>& GetPosition,
         Dz_arr(i,j,0) += (0.5_rt)*(t_a - t_b);
     });
 #endif
+#endif
+}
+
+/**
+ * \brief Common part of the Vay current deposition with and without shared memory:
+ *        allocate the temporary arrays, call \c deposit to deposit the particles into them
+ *        (and into Dy in 2D), then combine them into \c Dx_fab, \c Dy_fab, \c Dz_fab.
+ *
+ * \param[in,out] Dx_fab,Dy_fab,Dz_fab FArrayBox of Vay current density
+ * \param[in] deposit  callable with arguments (t0_arr, t1_arr, t2_arr, t3_arr, Dy_arr), the
+ *                     Array4s to deposit into (see doVayDepositionShapeNKernel)
+ */
+template <typename F>
+void doVayDepositionWithTempArrays ([[maybe_unused]] amrex::FArrayBox& Dx_fab,
+                                    [[maybe_unused]] amrex::FArrayBox& Dy_fab,
+                                    [[maybe_unused]] amrex::FArrayBox& Dz_fab,
+                                    [[maybe_unused]] F&& deposit)
+{
+#if !(defined WARPX_DIM_RZ || defined WARPX_DIM_1D_Z || defined WARPX_DIM_RCYLINDER || defined WARPX_DIM_RSPHERE)
+    using namespace amrex::literals;
+
+    // Allocate temporary arrays
+#if defined(WARPX_DIM_3D)
+    AMREX_ALWAYS_ASSERT(Dx_fab.box() == Dy_fab.box() && Dx_fab.box() == Dz_fab.box());
+    amrex::FArrayBox temp_fab{Dx_fab.box(), 4};
+#elif defined(WARPX_DIM_XZ)
+    AMREX_ALWAYS_ASSERT(Dx_fab.box() == Dz_fab.box());
+    amrex::FArrayBox temp_fab{Dx_fab.box(), 2};
+#endif
+    temp_fab.setVal<amrex::RunOn::Device>(0._rt);
+    amrex::Array4<amrex::Real> const& temp_arr = temp_fab.array();
+
+    // Array where Dy is deposited directly (2D only)
+    amrex::Array4<amrex::Real> const& Dy_arr = Dy_fab.array();
+
+    // Components of the temporary arrays
+    amrex::Array4<amrex::Real> const t0_arr(temp_arr, 0, 1);
+    amrex::Array4<amrex::Real> const t1_arr(temp_arr, 1, 1);
+#if defined(WARPX_DIM_3D)
+    amrex::Array4<amrex::Real> const t2_arr(temp_arr, 2, 1);
+    amrex::Array4<amrex::Real> const t3_arr(temp_arr, 3, 1);
+#else
+    amrex::Array4<amrex::Real> const t2_arr, t3_arr; // not used
+#endif
+
+    deposit(t0_arr, t1_arr, t2_arr, t3_arr, Dy_arr);
+
+    doVayDepositionCombineTempArrays(temp_arr, Dx_fab, Dy_fab, Dz_fab);
+
     // Synchronize so that temp_fab can be safely deallocated in its destructor
     amrex::Gpu::streamSynchronize();
 
+#endif
+}
+
+/**
+ * \brief Vay current deposition
+ * (<a href="https://doi.org/10.1016/j.jcp.2013.03.010"> Vay et al, 2013</a>):
+ * deposit \c D in real space and store the result in \c Dx_fab, \c Dy_fab, \c Dz_fab
+ *
+ * \tparam depos_order  deposition order
+ * \param[in] GetPosition  Functor that returns the particle position
+ * \param[in] wp           Pointer to array of particle weights
+ * \param[in] uxp,uyp,uzp  Pointer to arrays of particle momentum along \c x
+ * \param[in] ion_lev      Pointer to array of particle ionization level. This is
+                           required to have the charge of each macroparticle since \c q
+                           is a scalar. For non-ionizable species, \c ion_lev is \c null
+ * \param[in,out] Dx_fab,Dy_fab,Dz_fab FArrayBox of Vay current density, either full array or tile
+ * \param[in] np_to_deposit Number of particles for which current is deposited
+ * \param[in] dt           Time step for particle level
+ * \param[in] relative_time Time at which to deposit D, relative to the time of the
+ *                          current positions of the particles. When different than 0,
+ *                          the particle position will be temporarily modified to match
+ *                          the time of the deposition.
+ * \param[in] dinv         3D cell size inverse
+ * \param[in] xyzmin       3D lower bounds of physical domain
+ * \param[in] lo           Dimension-agnostic lower bounds of index domain
+ * \param[in] q            Species charge
+ * \param[in] n_rz_azimuthal_modes Number of azimuthal modes in RZ geometry
+ */
+template <int depos_order>
+void doVayDepositionShapeN (const GetParticlePosition<PIdx>& GetPosition,
+                            const amrex::ParticleReal* const wp,
+                            const amrex::ParticleReal* const uxp,
+                            const amrex::ParticleReal* const uyp,
+                            const amrex::ParticleReal* const uzp,
+                            const int* const ion_lev,
+                            amrex::FArrayBox& Dx_fab,
+                            amrex::FArrayBox& Dy_fab,
+                            amrex::FArrayBox& Dz_fab,
+                            long np_to_deposit,
+                            amrex::Real dt,
+                            amrex::Real relative_time,
+                            const amrex::XDim3 & dinv,
+                            const amrex::XDim3 & xyzmin,
+                            amrex::Dim3 lo,
+                            amrex::Real q,
+                            [[maybe_unused]]int n_rz_azimuthal_modes)
+{
+    using namespace amrex::literals;
+
+#if defined(WARPX_DIM_RZ)
+    amrex::ignore_unused(GetPosition,
+        wp, uxp, uyp, uzp, ion_lev, Dx_fab, Dy_fab, Dz_fab,
+        np_to_deposit, dt, relative_time, dinv, xyzmin, lo, q);
+    WARPX_ABORT_WITH_MESSAGE("Vay deposition not implemented in RZ geometry");
+#endif
+
+#if defined(WARPX_DIM_1D_Z) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
+    amrex::ignore_unused(GetPosition,
+        wp, uxp, uyp, uzp, ion_lev, Dx_fab, Dy_fab, Dz_fab,
+        np_to_deposit, dt, relative_time, dinv, xyzmin, lo, q);
+    WARPX_ABORT_WITH_MESSAGE("Vay deposition not implemented in 1D geometry");
+#endif
+
+#if !(defined WARPX_DIM_RZ || defined WARPX_DIM_1D_Z || defined WARPX_DIM_RCYLINDER || defined WARPX_DIM_RSPHERE)
+
+    // Loop over particles and deposit (Dx,Dy,Dz) into Dx_fab, Dy_fab and Dz_fab.
+    doVayDepositionWithTempArrays(Dx_fab, Dy_fab, Dz_fab,
+        [&] (amrex::Array4<amrex::Real> const& t0_arr, amrex::Array4<amrex::Real> const& t1_arr,
+             amrex::Array4<amrex::Real> const& t2_arr, amrex::Array4<amrex::Real> const& t3_arr,
+             amrex::Array4<amrex::Real> const& Dy_arr)
+    {
+        // amrex::For: iterations scatter-add into shared nodes (no SIMD pragma, see issue #7097)
+        amrex::For(np_to_deposit, [=] AMREX_GPU_DEVICE (long ip)
+        {
+            doVayDepositionShapeNKernel<depos_order>(
+                ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, t0_arr, t1_arr, t2_arr, t3_arr,
+                Dy_arr, dt, relative_time, dinv, xyzmin, lo, q);
+        } );
+    });
+
 #endif // #if !(defined WARPX_DIM_RZ || defined WARPX_DIM_1D_Z)
+}
+
+/**
+ * \brief Functor that deposits the temporary arrays of the Vay deposition of one particle,
+ *        for doSharedDeposition. See doVayDepositionShapeNKernel for the members.
+ *
+ * The arrays are, in this order, t0, t1, t2 and t3 in 3D, and t0, t1 and Dy in 2D (XZ).
+ *
+ * \tparam depos_order  deposition order
+ */
+template <int depos_order>
+struct VayParticleDeposit
+{
+    //! Number of arrays deposited into
+    static constexpr int narrays = (AMREX_SPACEDIM == 3) ? 4 : 3;
+
+    GetParticlePosition<PIdx> GetPosition;
+    const amrex::ParticleReal* wp;
+    const amrex::ParticleReal* uxp;
+    const amrex::ParticleReal* uyp;
+    const amrex::ParticleReal* uzp;
+    const int* ion_lev;
+    amrex::Real dt;
+    amrex::Real relative_time;
+    amrex::XDim3 dinv;
+    amrex::XDim3 xyzmin;
+    amrex::Dim3 lo;
+    amrex::Real q;
+
+    /** \brief Deposit particle \c ip into the arrays in the bitmask \c arrays (bit n for
+     *         array n of \c A) */
+    template <int arrays>
+    AMREX_GPU_DEVICE AMREX_FORCE_INLINE
+    void deposit (const long ip,
+                  amrex::GpuArray<amrex::Array4<amrex::Real>, narrays> const& A) const
+    {
+        // The bit n of `arrays` (for array n of A) is mapped to the VayArrays bits below,
+        // which relies on t0 to t3 being bits 0 to 3
+        static_assert(VayArrays::t0 == 1 && VayArrays::t1 == 2 &&
+                      VayArrays::t2 == 4 && VayArrays::t3 == 8);
+        // The arrays that are not used in this dimension are not accessed: pass empty Array4s
+        // (with a null data pointer) for them, so that any access fails immediately
+        const amrex::Array4<amrex::Real> unused{};
+#if defined(WARPX_DIM_3D)
+        doVayDepositionShapeNKernel<depos_order, arrays>(
+            ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, A[0], A[1], A[2], A[3], unused,
+            dt, relative_time, dinv, xyzmin, lo, q);
+#else
+        // In 2D, A[2] is Dy: map bit 2 of `arrays` to VayArrays::Dy
+        constexpr int components = (arrays & (VayArrays::t0 | VayArrays::t1)) |
+                                   ((arrays & 4) ? VayArrays::Dy : 0);
+        doVayDepositionShapeNKernel<depos_order, components>(
+            ip, GetPosition, wp, uxp, uyp, uzp, ion_lev, A[0], A[1], unused, unused, A[2],
+            dt, relative_time, dinv, xyzmin, lo, q);
+#endif
+    }
+};
+
+/**
+ * \brief Vay current deposition using shared memory arrays: deposit \c D in real space and
+ *        store the result in \c Dx_fab, \c Dy_fab, \c Dz_fab. Particles are binned into
+ *        tiles of bin_size cells, and each tile is processed by one GPU thread block, which
+ *        accumulates the temporary arrays of the Vay deposition in shared memory before
+ *        adding them to the global arrays. Only available for CUDA and HIP, in 2D and 3D.
+ *
+ * \tparam depos_order  deposition order
+ * \param[in] GetPosition  Functor that returns the particle position
+ * \param[in] wp           Pointer to array of particle weights
+ * \param[in] uxp,uyp,uzp  Pointer to arrays of particle momentum
+ * \param[in] ion_lev      Pointer to array of particle ionization level. This is
+                           required to have the charge of each macroparticle since \c q
+                           is a scalar. For non-ionizable species, \c ion_lev is \c null
+ * \param[in,out] Dx_fab,Dy_fab,Dz_fab FArrayBox of Vay current density
+ * \param[in] dt           Time step for particle level
+ * \param[in] relative_time Time at which to deposit D, relative to the time of the
+ *                          current positions of the particles.
+ * \param[in] dinv         3D cell size inverse
+ * \param[in] xyzmin       3D lower bounds of physical domain
+ * \param[in] lo           Dimension-agnostic lower bounds of index domain
+ * \param[in] q            Species charge
+ * \param[in] a_bins             bins used for particle sorting
+ * \param[in] box                the current box
+ * \param[in] geom               the geometry of the current level
+ * \param[in] a_tbox_max_size    the maximum size of a tilebox
+ * \param[in] threads_per_block  number of threads to use per block in shared deposition
+ * \param[in] bin_size           tileSize to use for shared current deposition operations
+ */
+template <int depos_order>
+void doVayDepositionSharedShapeN (
+    const GetParticlePosition<PIdx>& GetPosition,
+    const amrex::ParticleReal* const wp,
+    const amrex::ParticleReal* const uxp,
+    const amrex::ParticleReal* const uyp,
+    const amrex::ParticleReal* const uzp,
+    const int* const ion_lev,
+    amrex::FArrayBox& Dx_fab,
+    amrex::FArrayBox& Dy_fab,
+    amrex::FArrayBox& Dz_fab,
+    const amrex::Real dt,
+    const amrex::Real relative_time,
+    const amrex::XDim3 & dinv,
+    const amrex::XDim3 & xyzmin,
+    const amrex::Dim3 lo,
+    const amrex::Real q,
+    const amrex::DenseBins<WarpXParticleContainer::ParticleTileType::ParticleTileDataType>& a_bins,
+    const amrex::Box& box,
+    const amrex::Geometry& geom,
+    const amrex::IntVect& a_tbox_max_size,
+    const int threads_per_block,
+    const amrex::IntVect bin_size)
+{
+#if (defined(AMREX_USE_HIP) || defined(AMREX_USE_CUDA)) && \
+    (defined(WARPX_DIM_3D) || defined(WARPX_DIM_XZ))
+    using namespace amrex::literals;
+
+    // Vay deposits at the old and new positions of the particle, which are the current
+    // position (used for binning) pushed by relative_time -/+ dt/2. A particle in a given
+    // cell touches points from depos_order cells below to depos_order+1 cells above that
+    // cell, plus the number of cells that it can move in that time, so the shared memory
+    // arrays cover the tile grown by that many cells.
+    const auto dxiarr = geom.InvCellSizeArray();
+    const amrex::Real shift_time = std::abs(relative_time) + 0.5_rt*dt;
+    int ngrow = depos_order;
+    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+        ngrow = amrex::max(ngrow, depos_order + static_cast<int>(
+            std::ceil(PhysConst::c*shift_time*dxiarr[idim])));
+    }
+
+    const VayParticleDeposit<depos_order> deposit_particle{
+        GetPosition, wp, uxp, uyp, uzp, ion_lev, dt, relative_time, dinv, xyzmin, lo, q};
+    constexpr int narrays = VayParticleDeposit<depos_order>::narrays;
+    // The temporary arrays have the staggering of Dx (see doVayDepositionWithTempArrays)
+    const amrex::IntVect temp_type = Dx_fab.box().type();
+#if defined(WARPX_DIM_3D)
+    const amrex::GpuArray<amrex::IntVect, narrays> types{
+        temp_type, temp_type, temp_type, temp_type};
+#else
+    const amrex::GpuArray<amrex::IntVect, narrays> types{
+        temp_type, temp_type, Dy_fab.box().type()};
+#endif
+
+    doVayDepositionWithTempArrays(Dx_fab, Dy_fab, Dz_fab,
+        [&] (amrex::Array4<amrex::Real> const& t0_arr, amrex::Array4<amrex::Real> const& t1_arr,
+             [[maybe_unused]] amrex::Array4<amrex::Real> const& t2_arr,
+             [[maybe_unused]] amrex::Array4<amrex::Real> const& t3_arr,
+             [[maybe_unused]] amrex::Array4<amrex::Real> const& Dy_arr)
+    {
+#if defined(WARPX_DIM_3D)
+        const amrex::GpuArray<amrex::Array4<amrex::Real>, narrays> arrays{
+            t0_arr, t1_arr, t2_arr, t3_arr};
+#else
+        const amrex::GpuArray<amrex::Array4<amrex::Real>, narrays> arrays{t0_arr, t1_arr, Dy_arr};
+#endif
+        doSharedDeposition<narrays>(deposit_particle, arrays, types, ngrow, a_bins, box,
+                                    a_tbox_max_size, threads_per_block, bin_size);
+    });
+#else
+    amrex::ignore_unused(GetPosition, wp, uxp, uyp, uzp, ion_lev, Dx_fab, Dy_fab, Dz_fab,
+        dt, relative_time, dinv, xyzmin, lo, q, a_bins, box, geom, a_tbox_max_size,
+        threads_per_block, bin_size);
+    WARPX_ABORT_WITH_MESSAGE("Shared memory Vay deposition only implemented for HIP/CUDA in 2D and 3D");
+#endif
 }
 #endif // WARPX_CURRENTDEPOSITION_H_

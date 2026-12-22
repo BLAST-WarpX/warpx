@@ -110,11 +110,8 @@ FieldMaximum::FieldMaximum (const std::string& rd_name)
 // end constructor
 
 // function that computes maximum field values
-void FieldMaximum::ComputeDiags (int step)
+void FieldMaximum::ComputeDiags (int /*step*/)
 {
-    // Judge if the diags should be done
-    if (!m_intervals.contains(step+1)) { return; }
-
     // get a reference to WarpX instance
     auto & warpx = WarpX::GetInstance();
 
