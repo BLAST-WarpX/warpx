@@ -67,7 +67,6 @@ void HybridPICModel::ReadParameters ()
     pp_hybrid.query("max_substep_attempts", m_max_substep_attempts);
 
     utils::parser::queryWithParser(pp_hybrid, "holmstrom_vacuum_region", m_holmstrom_vacuum_region);
-    utils::parser::queryWithParser(pp_hybrid, "hall_divide_at_nodes", m_hall_divide_at_nodes);
 
     // edge | node | cell (see VacuumSeamSwitchMode); an unknown value aborts
     // naming the accepted values.

@@ -1054,7 +1054,6 @@ void FiniteDifferenceSolver::HybridPICSolveECylindricalMultiMode (
     const auto resistivity_has_J_dependence = hybrid_model->m_resistivity_has_J_dependence;
     const bool include_hyper_resistivity_term = hybrid_model->m_include_hyper_resistivity_term;
     const bool holmstrom_vacuum_region = hybrid_model->m_holmstrom_vacuum_region;
-    const bool hall_div_nodes = hybrid_model->m_hall_divide_at_nodes;
 
     // Same term selection as HybridPICSolveECylindrical (the energy equation
     // and the resistive drag are not available in multimode).
@@ -1080,7 +1079,7 @@ void FiniteDifferenceSolver::HybridPICSolveECylindricalMultiMode (
     Real const dr = m_dr;
     Real const rmin = m_rmin;
 
-    // Nodal (J - J_i) x B, or (J - J_i) x B / rho with hall_divide_at_nodes:
+    // Nodal (J - J_i) x B:
     // component d*ncomps + c holds direction d (r, theta, z), mode component c.
     auto const& ba = convert(rhofield.boxArray(), IntVect::TheNodeVector());
     MultiFab enE_nodal_mf(ba, rhofield.DistributionMap(), 3 * ncomps, IntVect::TheZeroVector());
@@ -1106,7 +1105,6 @@ void FiniteDifferenceSolver::HybridPICSolveECylindricalMultiMode (
         Array4<Real const> const& Br = Bfield[0]->const_array(mfi);
         Array4<Real const> const& Btheta = Bfield[1]->const_array(mfi);
         Array4<Real const> const& Bz = Bfield[2]->const_array(mfi);
-        Array4<Real const> const& rho = rhofield.const_array(mfi);
 
         amrex::ParallelFor(mfi.tilebox(), [=] AMREX_GPU_DEVICE (int i, int j, int /*k*/){
 
@@ -1143,26 +1141,11 @@ void FiniteDifferenceSolver::HybridPICSolveECylindricalMultiMode (
             inverse_az_ft(nmodes, n_theta, dJt_m, dJt_th);
             inverse_az_ft(nmodes, n_theta, dJz_m, dJz_th);
 
-            Real rho_th[NT];
-            if (hall_div_nodes) {
-                Real rho_m[NM];
-                for (int c = 0; c < ncomps; ++c) { rho_m[c] = rho(i, j, 0, c); }
-                if (on_axis) { apply_axis_bc_scalar(nmodes, rho_m); }
-                inverse_az_ft(nmodes, n_theta, rho_m, rho_th);
-            }
-
             Real er_th[NT], et_th[NT], ez_th[NT];
             for (int t = 0; t < n_theta; ++t) {
                 er_th[t] = dJt_th[t] * Bz_th[t] - dJz_th[t] * Bt_th[t];
                 et_th[t] = dJz_th[t] * Br_th[t] - dJr_th[t] * Bz_th[t];
                 ez_th[t] = dJr_th[t] * Bt_th[t] - dJt_th[t] * Br_th[t];
-                if (hall_div_nodes) {
-                    const Real inv_rho = (rho_th[t] < rho_floor && holmstrom_vacuum_region) ?
-                        0._rt : 1._rt / std::max(rho_th[t], rho_floor);
-                    er_th[t] *= inv_rho;
-                    et_th[t] *= inv_rho;
-                    ez_th[t] *= inv_rho;
-                }
             }
 
             Real out_m[NM];
@@ -1221,7 +1204,6 @@ void FiniteDifferenceSolver::HybridPICSolveECylindricalMultiMode (
 
         // Pointwise E on the azimuthal samples, shared by the three components:
         //   E = (enE - grad Pe) / rho                (Hall + pressure)
-        //   E = enE - grad Pe / rho                  (hall_divide_at_nodes)
         // plus eta J - eta_h nabla^2 J in the Faraday solves.
         auto const pointwise_E = [=] AMREX_GPU_DEVICE (
             Real const* enE_th, Real const* gP_th, Real const* rho_th,
@@ -1235,8 +1217,7 @@ void FiniteDifferenceSolver::HybridPICSolveECylindricalMultiMode (
                 }
                 const Real inv_rho = 1._rt / std::max(rho_th[t], rho_floor);
                 const Real grad_Pe = include_grad_pe ? gP_th[t] : 0._rt;
-                E_th[t] = hall_div_nodes ? enE_th[t] - grad_Pe * inv_rho
-                                         : (enE_th[t] - grad_Pe) * inv_rho;
+                E_th[t] = (enE_th[t] - grad_Pe) * inv_rho;
                 if (include_resistivity) {
                     Real jtot = 0._rt;
                     if (resistivity_has_J_dependence) {
