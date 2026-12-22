@@ -40,3 +40,13 @@ add_warpx_test(
     "analysis_default_regression.py --path diags/diag1002400"  # checksum
     OFF  # dependency
 )
+
+add_warpx_test(
+    test_3d_solenoid_boosted  # name
+    3  # dims
+    2  # nprocs
+    inputs_test_3d_solenoid_boosted  # inputs
+    "analysis_solenoid.py diags/diag1001800"  # analysis
+    "analysis_default_regression.py --path diags/diag1001800"  # checksum
+    OFF  # dependency
+)

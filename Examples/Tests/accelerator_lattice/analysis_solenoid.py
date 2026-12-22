@@ -71,23 +71,37 @@ x_start = [[0.002, 0.0, 0.0], [0.0, 0.008, 0.0], [-0.005, 0.001, 0.0]]
 u_start = [[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.002, -0.004, 1.0]]
 assert len(x_sim) == len(x_start)
 
+# Transform the output to the lab frame, where each particle then has its own time
+t_sim = np.full(len(x_sim), float(ds.current_time))
+gamma_boost = float(str(ds.parameters.get("warpx.gamma_boost", 1.0)).split("#")[0])
+if gamma_boost > 1.0:
+    uz_boost = np.sqrt(gamma_boost**2 - 1.0) * c
+    gamma = np.sqrt(1.0 + np.sum(u_sim**2, axis=1) / c**2)
+    u_sim[:, 2] = gamma_boost * u_sim[:, 2] + uz_boost * gamma
+    t_sim, x_sim[:, 2] = (
+        gamma_boost * t_sim + uz_boost * x_sim[:, 2] / c**2,
+        gamma_boost * x_sim[:, 2] + uz_boost * t_sim,
+    )
+
 # Small enough to notice if the non-linear terms of the solenoid field are missing
 tolerance = 1.5e-4
 
 for x0, u0 in zip(x_start, u_start):
-    final = solve_ivp(
+    trajectory = solve_ivp(
         equation_of_motion,
-        (0.0, float(ds.current_time)),
+        (0.0, t_sim.max()),
         np.concatenate([x0, np.array(u0) * c]),
         method="DOP853",
         rtol=1e-9,
         atol=1e-12,
         max_step=5e-11,
-    ).y[:, -1]
-    x, u = final[:3], final[3:]
+        dense_output=True,
+    ).sol
+    final = trajectory(t_sim).T
 
     # The order of the particles in the output is not fixed
-    i = np.argmin(np.linalg.norm(x_sim - x, axis=1))
+    i = np.argmin(np.linalg.norm(x_sim - final[:, :3], axis=1))
+    x, u = final[i, :3], final[i, 3:]
     error_x = np.linalg.norm(x_sim[i] - x) / np.hypot(x[0], x[1])
     error_u = np.linalg.norm(u_sim[i] - u) / np.hypot(u[0], u[1])
     print(

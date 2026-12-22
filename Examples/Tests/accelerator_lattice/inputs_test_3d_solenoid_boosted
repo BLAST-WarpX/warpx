@@ -1,0 +1,8 @@
+FILE = inputs_test_3d_solenoid
+
+max_step = 1800
+
+warpx.gamma_boost = 1.4
+warpx.boost_direction = z
+
+diag1.intervals = 1800
