@@ -2,6 +2,16 @@
 #
 
 add_warpx_test(
+    test_2d_pml_mr_symmetry  # name
+    2  # dims
+    2  # nprocs
+    inputs_test_2d_pml_mr_symmetry  # inputs
+    "analysis_pml_mr_symmetry.py diags/diag1000120"  # analysis
+    OFF  # checksum
+    OFF  # dependency
+)
+
+add_warpx_test(
     test_2d_pml_x_ckc  # name
     2  # dims
     2  # nprocs
