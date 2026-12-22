@@ -3182,7 +3182,7 @@ Accelerator Lattice
 Several accelerator lattice elements can be defined as described below.
 The elements are defined relative to the ``z`` axis and in the lab frame, starting at ``z = 0``.
 They are described using a simplified MAD like syntax.
-Note that elements of the same type cannot overlap each other.
+Note that elements of the same type, including their fringe fields, cannot overlap each other.
 The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries.
 
 .. pp:param:: lattice.elements
@@ -3239,7 +3239,7 @@ The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries
               The field applied to the particles will be ``Bx = dBdx*y`` and ``By = -dBdx*x``.
 
         * ``sol`` for a solenoid with fringe fields.
-          The magnetic field :math:`B_0(z)` on the axis is the one of a cylindrical current sheet (length :math:`l`, radius :math:`R`) in the center of the element.
+          The magnetic field :math:`B_0(z)` on the axis is the one of a cylindrical current sheet (length :math:`l`, radius :math:`R`) that is as long as the element.
           The field off the axis is its expansion in the radius :math:`r`.
           This is the model of ``addnewsolenoid`` by D. P. Grote in Warp
           (:cite:t:`param-Friedman2014`, `source code <https://bitbucket.org/berkeleylab/warp/src/19c22cfe887dcbbf1c6ade459109e04b13baeb06/scripts/lattice/solenoid.py>`__):
@@ -3251,19 +3251,20 @@ The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries
              B_r &= -\frac{r}{2} \frac{dB_0}{dz} + \frac{r^3}{16} \frac{d^3B_0}{dz^3} - \dots
 
           where :math:`z` is relative to the center of the element.
-          The field is zero outside of the element and for :math:`r \geq R`.
+          The fringe fields extend beyond the ends of the element and do not change the location of other elements.
+          They can overlap with elements of other types, but not yet with the fields of other ``sol`` elements.
+          The field is zero beyond the fringe fields and for :math:`r \geq R`.
           This element is not supported in 2D (XZ).
           This requires these additional parameters:
 
-            * ``<element_name>.ds`` (``float``, in meters) the segment length, including the fringe fields.
-              For comparison, Warp by default includes fringe fields of 10 coil radii on each side of the coil.
-              There is a warning if the field on the axis at the ends of the element is more than 1% of ``bscale``.
+            * ``<element_name>.ds`` (``float``, in meters) the segment length, which is the length :math:`l` of the current sheet, without the fringe fields
 
             * ``<element_name>.bscale`` (``float``, in Tesla) the magnetic field on the axis in the center of the solenoid
 
-            * ``<element_name>.coil_length`` (``float``, in meters) the length :math:`l` of the current sheet
-
             * ``<element_name>.coil_radius`` (``float``, in meters) the radius :math:`R` of the current sheet
+
+            * ``<element_name>.fringe_length`` (``float``, in meters) optional (default: 10 ``coil_radius``, as in Warp) the length of the fringe field on each side of the element.
+              There is a warning if the field on the axis at the ends of the fringe fields is more than 1% of ``bscale``.
 
             * ``<element_name>.nonlinear_terms`` (``integer``, between 0 and 3) optional (default: 1) the number of terms after the linear one in the expansion in the radius.
               The expansion converges slowly for particles close to the coil radius, where more terms can also be less accurate.

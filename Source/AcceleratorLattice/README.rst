@@ -22,6 +22,9 @@ The struct holds the parameters of one element, reads them from the inputs (``Re
 and computes the field of the element at a particle position (``get_field``).
 It must be trivially copyable, since it is copied to the device.
 
+The extent of the element (``m_zs`` to ``m_ze``) sets the location of the next element and does not include fringe fields.
+Elements with fringe fields define ``field_start`` and ``field_end``, which the LatticeElementFinder uses to find the element.
+
 All elements of one type are stored in a ``LatticeElementTable``, in an ``amrex::Gpu::TrackedVector``, together with their names.
 The host data is authoritative and does not need an AMReX session.
 It is copied to the device when a device view is requested after a change on the host,

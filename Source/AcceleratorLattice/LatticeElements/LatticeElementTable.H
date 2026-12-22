@@ -87,6 +87,9 @@ public:
     /** \brief The names of the elements, in the same order as the elements */
     [[nodiscard]] std::vector<std::string> const & names () const { return m_names; }
 
+    /** \brief The element with the given index, on the host */
+    [[nodiscard]] T_Element const & operator[] (int i) const { return m_elements.host_const()[i]; }
+
     /**
      * \brief Get a view of the elements on the device
      *

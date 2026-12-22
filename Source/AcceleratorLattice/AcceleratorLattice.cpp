@@ -18,6 +18,8 @@
 #include <AMReX_REAL.H>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -38,6 +40,27 @@ namespace
         element.ReadInputs(pp_element, z_location);
         table.push_back(element_name, element);
     }
+
+    /** \brief Abort if the fields of elements of the same type overlap or are not in order along z
+     *
+     * The element finder only finds one element of each type at a given location.
+     *
+     * @param[in] table the elements of this type
+     */
+    template <typename T_Element>
+    void CheckFieldOverlap (LatticeElementTable<T_Element> const & table)
+    {
+        for (int i = 1; i < table.size(); ++i) {
+            amrex::ParticleReal const end = table[i-1].field_end();
+            amrex::ParticleReal const start = table[i].field_start();
+            // Fields that touch each other can overlap by the round-off of the summed-up lengths
+            amrex::ParticleReal const tolerance = 100 * std::numeric_limits<amrex::ParticleReal>::epsilon()
+                * std::max(std::abs(start), std::abs(end));
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(start >= end - tolerance,
+                "The fields of the lattice elements " + table.names()[i-1] + " and " + table.names()[i]
+                + " overlap, including their fringe fields. This is not supported yet for elements of the same type.");
+        }
+    }
 }
 
 
@@ -51,6 +74,8 @@ AcceleratorLattice::AcceleratorLattice ()
     /* Get the inputs for and initialize all of the lattice element types */
     amrex::ParticleReal z_location = 0._prt;
     ReadLattice("lattice", z_location);
+
+    CheckFieldOverlap(m_sol);
 
 #else
 
