@@ -27,8 +27,8 @@ GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset
 
     AcceleratorLattice const & accelerator_lattice = warpx.get_accelerator_lattice();
     if (accelerator_lattice.m_lattice_defined) {
-        d_lattice_element_finder = accelerator_lattice.GetFinderDeviceInstance(
-            a_pti, static_cast<int>(a_offset), m_time, m_push_t_start, m_push_t_end);
+        d_lattice_element_finder = LatticeElementFinder(
+            a_pti, static_cast<int>(a_offset), accelerator_lattice, m_time, m_push_t_start, m_push_t_end);
     }
 
     m_gamma_boost = WarpX::gamma_boost;

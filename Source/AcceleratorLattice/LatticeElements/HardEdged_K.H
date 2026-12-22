@@ -36,9 +36,9 @@ amrex::ParticleReal hard_edged_fraction(const amrex::ParticleReal z_start,
 
     // A particle that does not move in z during the step (e.g., at rest in the lab frame)
     // stays either inside or outside of the element for the whole step.
-    // Both edges count as inside, which also includes an element of zero length.
+    // Only the start counts as inside, so that the fields of elements that touch are not added there.
     if (zr == zl) {
-        return (zs <= zl && zl <= ze) ? 1._prt : 0._prt;
+        return (zs <= zl && zl < ze) ? 1._prt : 0._prt;
     }
 
     // Calculate the residence correction
