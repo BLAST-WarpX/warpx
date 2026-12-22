@@ -1327,7 +1327,7 @@ class Cartesian2DGrid(picmistandard.PICMI_Cartesian2DGrid, WarpXGridBase):
     particle_boundary_eb: str | None = Field(
         default=None,
         alias="warpx_boundary_particle_eb",
-        description="The boundary condition applied to the particles when they reach the surface of the embedded boundary. Absorbing, Reflecting, or Transparent",
+        description='The boundary condition applied to the particles when they reach the surface of the embedded boundary. "Absorbing", "Reflecting", "Thermal", or "None"',
     )
     # option names (warpx_potential_lo/hi_x/z) differ from the field names:
     potential_xmin: float | str | None = Field(
@@ -1465,7 +1465,7 @@ class Cartesian3DGrid(picmistandard.PICMI_Cartesian3DGrid, WarpXGridBase):
     particle_boundary_eb: str | None = Field(
         default=None,
         alias="warpx_boundary_particle_eb",
-        description="The boundary condition applied to the particles when they reach the surface of the embedded boundary. Absorbing, Reflecting, or Transparent",
+        description='The boundary condition applied to the particles when they reach the surface of the embedded boundary. "Absorbing", "Reflecting", "Thermal", or "None"',
     )
     potential_xmin: float | str | None = Field(
         default=None,
