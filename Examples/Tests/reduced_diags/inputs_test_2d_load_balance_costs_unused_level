@@ -1,0 +1,19 @@
+# The refined region is empty: amr.max_level = 1, but only level 0 exists.
+# Checks that load balancing with timers runs in this case.
+max_step = 12
+geometry.dims = 2
+geometry.prob_lo = -1.e-3 -1.e-3
+geometry.prob_hi = 1.e-3 1.e-3
+boundary.field_lo = periodic periodic
+boundary.field_hi = periodic periodic
+amr.n_cell = 64 64
+amr.max_grid_size = 16
+amr.blocking_factor = 16
+amr.max_level = 1
+amr.ref_ratio = 2
+warpx.ref_patch_function(x,y,z) = "0"
+algo.maxwell_solver = yee
+warpx.cfl = 0.9
+algo.load_balance_intervals = 5
+algo.load_balance_costs_update = timers
+warpx.verbose = 1
