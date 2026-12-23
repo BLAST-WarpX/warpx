@@ -268,15 +268,6 @@ WarpX::Evolve (int numsteps)
         // We might need to move j because we are going to make a plotfile.
         const int num_moved = MoveWindow(step+1, move_j);
 
-        // Update the accelerator lattice element finder if the grid has moved relative
-        // to the lattice, from either a moving window, a Galilean shift, or a boosted frame
-        bool const galilean_shift = std::ranges::any_of(m_v_galilean, [](amrex::Real v) { return v != 0; });
-        if (num_moved != 0 || galilean_shift || gamma_boost > 1) {
-            for (int lev = 0; lev <= finest_level; ++lev) {
-                m_accelerator_lattice->UpdateElementFinder(lev, gett_new());
-            }
-        }
-
         mypc->ContinuousFluxInjection(cur_time, dt[0]);
 
         HandleParticlesAtBoundaries(step, cur_time, num_moved);
