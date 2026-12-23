@@ -63,9 +63,14 @@ class ForceFreeSheetReconnection(object):
     # Number of substeps used to update B
     substeps = 40
 
-    def __init__(self, test, verbose):
+    def __init__(self, test, verbose, hall_filter_npass=0, substeps=None):
         self.test = test
         self.verbose = verbose or self.test
+        # passes of the field-aligned Hall-term filter, which slows down
+        # grid-scale whistler waves so that fewer substeps are needed
+        self.hall_filter_npass = hall_filter_npass
+        if substeps is not None:
+            self.substeps = substeps
 
         # calculate various plasma parameters based on the simulation input
         self.get_plasma_quantities()
@@ -215,6 +220,8 @@ class ForceFreeSheetReconnection(object):
             n_floor=0.1 * self.n_plasma,
             plasma_resistivity=self.eta * self.eta0,
             substeps=self.substeps,
+            hall_filter_npass=self.hall_filter_npass or None,
+            hall_filter_bref=0.5 * self.B0 if self.hall_filter_npass > 0 else None,
         )
         simulation.solver = self.solver
 
@@ -351,8 +358,25 @@ parser.add_argument(
     help="Verbose output",
     action="store_true",
 )
+parser.add_argument(
+    "--hall_filter_npass",
+    help="Number of passes of the field-aligned Hall-term filter (0 = off)",
+    type=int,
+    default=0,
+)
+parser.add_argument(
+    "--substeps",
+    help="Number of substeps used to update B (default: 40)",
+    type=int,
+    default=None,
+)
 args, left = parser.parse_known_args()
 sys.argv = sys.argv[:1] + left
 
-run = ForceFreeSheetReconnection(test=args.test, verbose=args.verbose)
+run = ForceFreeSheetReconnection(
+    test=args.test,
+    verbose=args.verbose,
+    hall_filter_npass=args.hall_filter_npass,
+    substeps=args.substeps,
+)
 simulation.step()
