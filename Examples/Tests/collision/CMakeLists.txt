@@ -146,8 +146,8 @@ add_warpx_test(
     1  # dims
     1  # nprocs
     inputs_test_1d_collision_z_inverse_Bremsstrahlung  # inputs
-    "analysis_collision_1d_Bremsstrahlung.py diags/diag1000100"  # analysis
-    "analysis_default_regression.py --path diags/diag1000100"  # checksum
+    "analysis_collision_1d_inverse_Bremsstrahlung.py"  # analysis
+    "analysis_default_regression.py --path diags/diag1000010"  # checksum
     OFF  # dependency
 )
 
