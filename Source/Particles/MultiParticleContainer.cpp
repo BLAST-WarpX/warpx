@@ -215,6 +215,9 @@ MultiParticleContainer::ReadParameters ()
                utils::parser::makeParser(str_By_ext_particle_function,{"x","y","z","t"}));
            m_Bz_particle_parser = std::make_unique<amrex::Parser>(
                utils::parser::makeParser(str_Bz_ext_particle_function,{"x","y","z","t"}));
+           m_Bx_particle_exe = m_Bx_particle_parser->compile<4>();
+           m_By_particle_exe = m_By_particle_parser->compile<4>();
+           m_Bz_particle_exe = m_Bz_particle_parser->compile<4>();
 
         }
 
@@ -243,6 +246,9 @@ MultiParticleContainer::ReadParameters ()
                utils::parser::makeParser(str_Ey_ext_particle_function,{"x","y","z","t"}));
            m_Ez_particle_parser = std::make_unique<amrex::Parser>(
                utils::parser::makeParser(str_Ez_ext_particle_function,{"x","y","z","t"}));
+           m_Ex_particle_exe = m_Ex_particle_parser->compile<4>();
+           m_Ey_particle_exe = m_Ey_particle_parser->compile<4>();
+           m_Ez_particle_exe = m_Ez_particle_parser->compile<4>();
 
         }
 
