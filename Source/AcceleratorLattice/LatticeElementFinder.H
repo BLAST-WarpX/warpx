@@ -200,6 +200,7 @@ struct LatticeElementFinderDevice
 
         // The positions passed to the get_field methods need to be in the lab frame.
         if (m_gamma_boost > 1._prt) {
+            z = m_gamma_boost*z + m_uz_boost*m_time;
             z_start = m_gamma_boost*z_start + m_uz_boost*(m_time + m_push_t_start);
             z_end = m_gamma_boost*z_end + m_uz_boost*(m_time + m_push_t_end);
         }
