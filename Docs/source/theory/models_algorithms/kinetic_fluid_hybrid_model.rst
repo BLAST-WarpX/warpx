@@ -217,6 +217,45 @@ the kinetic-fluid hybrid model since in the absence of kinetic electrons, and un
 the assumption of zero displacement current, that diagnostic simply calculates the
 hybrid model's electron current.
 
+Azimuthal modes in RZ geometry
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+In RZ geometry each field is stored as azimuthal modes,
+:math:`F = F_0 + \sum_{m \geq 1} [\mathrm{Re}(F_m)\cos(m\theta) + \mathrm{Im}(F_m)\sin(m\theta)]`.
+With ``n_rz_azimuthal_modes`` :math:`N > 1`, the terms of Ohm's law that are not linear in the fields couple the modes:
+
+- the Hall term :math:`(\boldsymbol{J}-\boldsymbol{J}_i)\times\boldsymbol{B}`;
+- the division by :math:`\rho`;
+- the electron pressure;
+- the resistivity parsers.
+
+They are computed on :math:`3N` equally spaced azimuthal samples per grid point and transformed back to the modes,
+which keeps quadratic products free of aliasing. Two intermediate results are themselves kept as :math:`N` modes:
+the Hall numerator :math:`(\boldsymbol{J}-\boldsymbol{J}_i)\times\boldsymbol{B}`, which is computed at the grid nodes
+and interpolated to the positions of :math:`\boldsymbol{E}` before the division by :math:`\rho`, and the electron
+pressure, before its gradient is taken. Their harmonics :math:`m \geq N` are dropped there, which changes the
+retained modes of :math:`\boldsymbol{E}` only when :math:`\rho` depends on :math:`\theta`.
+Derivatives, the hyper-resistive vector Laplacian and the
+interpolation between staggered positions act on each mode directly. For :math:`m \geq 1`, the transverse components
+of the vector Laplacian are computed as :math:`\nabla(\nabla\cdot\boldsymbol{J}) - \nabla\times(\nabla\times\boldsymbol{J})`
+on the Yee grid: this form is dissipative, needs no values below the axis and converges at second order.
+
+On the axis, a smooth field cannot depend on :math:`\theta`:
+
+- scalars and :math:`z` components keep only :math:`m = 0`;
+- the transverse field is one uniform vector :math:`(V_x, V_y)`, a pure :math:`m = 1` mode of both :math:`F_r` and
+  :math:`F_\theta`: :math:`F_{r,1} = (V_x, V_y)` and :math:`F_{\theta,1} = (V_y, -V_x)` as (Re, Im); the other
+  transverse modes vanish.
+
+These conditions are imposed on the deposited charge and ion current and on the electric field.
+
+Not available with :math:`N > 1`:
+
+- external fields (added to :math:`m = 0` only);
+- the electron energy equation (its sources are computed for :math:`m = 0` only);
+- per-species resistivity and the resistive drag (they divide by :math:`\rho` outside the azimuthal samples);
+- a :math:`|B|`-dependent hyper-resistivity (:math:`|B|` is not formed at the positions of E).
+
 Model derivation
 ----------------
 

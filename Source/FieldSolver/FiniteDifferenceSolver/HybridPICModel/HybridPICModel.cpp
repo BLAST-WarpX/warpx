@@ -10,6 +10,7 @@
  */
 
 #include "HybridPICModel.H"
+#include "HybridPICAzimuthalFT.H"
 
 #include <ablastr/coarsen/sample.H>
 #include <ablastr/utils/Communication.H>
@@ -401,12 +402,6 @@ void HybridPICModel::AllocateLevelMFs (
             Bx_nodal_flag, By_nodal_flag, Bz_nodal_flag
         );
     }
-
-#ifdef WARPX_DIM_RZ
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        (ncomps == 1),
-        "Ohm's law solver only support m = 0 azimuthal mode at present.");
-#endif
 }
 
 void HybridPICModel::InitData (const ablastr::fields::MultiFabRegister& fields)
@@ -567,6 +562,35 @@ void HybridPICModel::InitData (const ablastr::fields::MultiFabRegister& fields)
     const std::set<std::string> hyper_resistivity_symbols = m_hyper_resistivity_parser->symbols();
     m_hyper_resistivity_has_B_dependence += hyper_resistivity_symbols.count("B");
 
+    // The hybrid solver does not evolve the divergence-cleaning field, and it
+    // does not expect the second set of components that rho is then allocated
+    // with.
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!WarpX::do_dive_cleaning,
+        "warpx.do_dive_cleaning is not supported with the hybrid-PIC solver.");
+
+#ifdef WARPX_DIM_RZ
+    if (WarpX::n_rz_azimuthal_modes > 1) {
+        // Features of the hybrid solver that the multimode Ohm's law does not
+        // (yet) treat for m >= 1.
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            WarpX::n_rz_azimuthal_modes <= MAX_PSEUDO_SPECTRAL_NMODES,
+            "hybrid_pic_model: n_rz_azimuthal_modes exceeds MAX_PSEUDO_SPECTRAL_NMODES "
+            "(HybridPICAzimuthalFT.H).");
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!m_add_external_fields,
+            "hybrid_pic_model: external fields are not supported with n_rz_azimuthal_modes > 1.");
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!m_solve_electron_energy_equation,
+            "hybrid_pic_model: solve_electron_energy_equation is not supported with "
+            "n_rz_azimuthal_modes > 1.");
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!m_has_per_species_eta && !m_has_resistive_drag,
+            "hybrid_pic_model: per-species resistivity and resistive drag are not supported "
+            "with n_rz_azimuthal_modes > 1.");
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            !(m_include_hyper_resistivity_term && m_hyper_resistivity_has_B_dependence),
+            "hybrid_pic_model: a B-dependent plasma_hyper_resistivity is not supported with "
+            "n_rz_azimuthal_modes > 1.");
+    }
+#endif
+
     if (m_has_external_current) {
         m_J_external_parser[0] = std::make_unique<amrex::Parser>(
             utils::parser::makeParser(m_Jx_ext_grid_function,{"x","y","z","t"}));
@@ -587,6 +611,19 @@ void HybridPICModel::InitData (const ablastr::fields::MultiFabRegister& fields)
 
     auto& warpx = WarpX::GetInstance();
     using ablastr::fields::Direction;
+
+#ifdef WARPX_DIM_RZ
+    if (WarpX::n_rz_azimuthal_modes > 1) {
+        // The m >= 1 terms divide by the radius, also at the guard points
+        // next to the inner radial boundary. With that boundary closer to the
+        // axis than one cell, these points fall on or across the axis.
+        const amrex::Real rmin = warpx.Geom(0).ProbLo(0);
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            rmin == 0._rt || rmin >= warpx.Geom(0).CellSize(0),
+            "hybrid_pic_model: with n_rz_azimuthal_modes > 1, the lower radial bound of "
+            "the domain must be 0 or at least one cell size.");
+    }
+#endif
 
     // Get the grid staggering of the fields involved in calculating E
     amrex::IntVect Jx_stag = fields.get(FieldType::current_fp, Direction{0}, 0)->ixType().toIntVect();
@@ -1236,6 +1273,13 @@ void HybridPICModel::FillElectronPressureMF (
     const auto rho_floor =
         floor_density ? PhysConst::q_e * m_n_floor : amrex::Real(0.0);
 
+#ifdef WARPX_DIM_RZ
+    const int nmodes = WarpX::n_rz_azimuthal_modes;
+    const int ncomps = 2*nmodes - 1;
+    const int n_theta = HybridPICAzimuthalNTheta(nmodes);
+    const AzimuthalFTTable az_tab(nmodes);
+#endif
+
     // Loop through the grids, and over the tiles within each grid
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
@@ -1254,6 +1298,34 @@ void HybridPICModel::FillElectronPressureMF (
         // so the seed has to leave T_e's ghosts valid itself.
         // Out-of-domain ghosts are handled at the density floor.
         tilebox.grow(Pe_field.nGrowVect());
+
+#ifdef WARPX_DIM_RZ
+        if (nmodes > 1) {
+            // The closure is nonlinear in rho (for gamma != 1, and through the
+            // floor), so each azimuthal mode of P_e and T_e couples all modes of
+            // rho: evaluate it on an azimuthal sample grid and transform back.
+            ParallelFor(tilebox, [=] AMREX_GPU_DEVICE (int i, int j, int k) {
+                Real rho_m[2*MAX_PSEUDO_SPECTRAL_NMODES]{};
+                Real rho_th[MAX_PSEUDO_SPECTRAL_NTHETA]{};
+                Real Pe_th[MAX_PSEUDO_SPECTRAL_NTHETA]{};
+                Real Te_th[MAX_PSEUDO_SPECTRAL_NTHETA]{};
+                Real out_m[2*MAX_PSEUDO_SPECTRAL_NMODES]{};
+                for (int c = 0; c < ncomps; ++c) { rho_m[c] = rho(i, j, k, c); }
+                inverse_az_ft(az_tab, rho_m, rho_th);
+                for (int t = 0; t < n_theta; ++t) {
+                    const Real ne = std::max(rho_th[t], rho_floor) / PhysConst::q_e;
+                    const Real Te_joule = elec_temp * std::pow(ne/n0_ref, gamma_minus_1);
+                    Pe_th[t] = ne * Te_joule;
+                    Te_th[t] = Te_joule / PhysConst::kb;
+                }
+                forward_az_ft(az_tab, Pe_th, out_m);
+                for (int c = 0; c < ncomps; ++c) { Pe(i, j, k, c) = out_m[c]; }
+                forward_az_ft(az_tab, Te_th, out_m);
+                for (int c = 0; c < ncomps; ++c) { Te(i, j, k, c) = out_m[c]; }
+            });
+            continue;
+        }
+#endif
 
         ParallelFor(tilebox, [=] AMREX_GPU_DEVICE (int i, int j, int k) {
             // Polytropic closure: T_e = T0 (n_e/n0)^(gamma-1), in the units of
