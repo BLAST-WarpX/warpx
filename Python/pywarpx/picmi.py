@@ -3559,7 +3559,9 @@ class EmbeddedBoundary(
         default=None,
         description="Whether to cover cells with multiple cuts. (If False, this will raise an error if some cells have multiple cuts)",
     )
-    particle_boundary_condition: Literal["Absorbing", "Reflecting", "Thermal", "Transparent"] = Field(
+    particle_boundary_condition: Literal[
+        "Absorbing", "Reflecting", "Thermal", "Transparent"
+    ] = Field(
         default="Absorbing",
         description=(
             "Boundary condition applied to particles reaching the embedded boundary; sets ``boundary.particle_eb``. "
