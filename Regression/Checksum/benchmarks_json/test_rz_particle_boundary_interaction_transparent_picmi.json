@@ -1,0 +1,19 @@
+{
+  "electrons": {
+    "particle_momentum_x": 4.5546918569500156e-21,
+    "particle_momentum_y": 0.0,
+    "particle_momentum_z": 9.109383713900013e-21,
+    "particle_position_x": 0.030825310728749722,
+    "particle_position_y": 0.0,
+    "particle_position_z": 0.1883493785425005,
+    "particle_weight": 1.0
+  },
+  "lev=0": {
+    "Er_0_real": 4.145806073119931e-08,
+    "Ez_0_real": 6.170570586742463e-08,
+    "distance_to_eb_0_real": 509.1977181293796,
+    "phi_0_real": 4.202348541271188e-09,
+    "rho_0_real": 8.58276186784984e-16,
+    "rho_electrons_0_real": 8.58276186784984e-16
+  }
+}
