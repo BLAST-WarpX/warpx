@@ -477,7 +477,6 @@ void ParticleBoundaryBuffer::gatherParticlesFromEmbeddedBoundaries (
     if (EB::enabled()) {
         ABLASTR_PROFILE("ParticleBoundaryBuffer::gatherParticles::EB");
 
-
         using PIter = amrex::ParConstIterSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>;
         const auto &warpx_instance = WarpX::GetInstance();
         const amrex::Geometry &geom = warpx_instance.Geom(0);
@@ -500,6 +499,8 @@ void ParticleBoundaryBuffer::gatherParticlesFromEmbeddedBoundaries (
                 buffer[i].AddRealComp("nz", true);
 
             }
+
+            if (WarpX::eb_particle_boundary == ParticleBoundaryType::Transparent) { continue; }
 
             auto& species_buffer = buffer[i];
             for (int lev = 0; lev < pc.numLevels(); ++lev) {
