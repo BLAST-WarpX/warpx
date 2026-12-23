@@ -13,6 +13,8 @@
 
 #include <AMReX_Random.H>
 
+#include <cmath>
+
 /** Prepare information for and call UpdateMomentumPerezElastic().
  *
  * @tparam T_index type of index arguments
@@ -82,6 +84,18 @@ void ElasticCollisionPerez (
     // set max cross section based on mfp = atomic spacing
     const T_PR sigma_max = T_PR(1.0) / (maxn * rmin);
 
+    // Masses in units of m_ref = m1, so momenta per m_ref are O(velocity)
+    // and their squares stay within single precision. The absolute mass
+    // scale is folded into two constants, computed in double because
+    // q1*q2 and m1*m2 underflow in single precision.
+    const double m_ref = static_cast<double>(m1);
+    const auto mu1 = T_PR(1.0);
+    const auto mu2 = static_cast<T_PR>(static_cast<double>(m2) / m_ref);
+    const auto Kb0 = static_cast<T_PR>(
+        std::abs(static_cast<double>(q1) * static_cast<double>(q2))
+        / (2.0 * MathConst::pi * PhysConst::epsilon_0 * m_ref));
+    const auto Kqm = static_cast<T_PR>(0.5 * PhysConst::hbar / m_ref);
+
     // call UpdateMomentumPerezElastic()
     {
       T_index i1 = I1s + coll_idx;
@@ -107,7 +121,7 @@ void ElasticCollisionPerez (
           UpdateMomentumPerezElastic(
               u1x[ I1[i1] ], u1y[ I1[i1] ], u1z[ I1[i1] ],
               u2x[ I2[i2] ], u2y[ I2[i2] ], u2z[ I2[i2] ],
-              q1, m1, w1[ I1[i1] ], q2, m2, w2[ I2[i2] ],
+              mu1, w1[ I1[i1] ], mu2, w2[ I2[i2] ], Kb0, Kqm,
               n12, sigma_max, L, bmax, scattering_model, dt, engine );
 
           if (max_N == NI1) {
