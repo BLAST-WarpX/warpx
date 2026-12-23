@@ -446,3 +446,63 @@ void WarpXSolverVec::dotProducts ( const amrex::Vector<const WarpXSolverVec*>& a
 
     amrex::ParallelAllReduce::Sum(a_result.data(), nvecs, amrex::ParallelContext::CommunicatorSub());
 }
+
+namespace
+{
+    // a_y += sum_m a_a[m] * (*a_x[m]) for a_n vectors, 1 <= a_n <= N, with one
+    // kernel for exactly that number of vectors. Does not wait for the kernel.
+    template <int N = max_batch_size>
+    void launchIncrements (amrex::MultiFab& a_y, const amrex::MultiFab* const* a_x,
+                           const Real* a_a, int a_n)
+    {
+        if constexpr (N > 1) {
+            if (a_n < N) {
+                launchIncrements<N-1>(a_y, a_x, a_a, a_n);
+                return;
+            }
+        }
+        auto const& y = a_y.arrays();
+        amrex::GpuArray<amrex::MultiArray4<Real const>, N> x;
+        amrex::GpuArray<Real, N> a;
+        for (int m = 0; m < N; ++m) {
+            x[m] = a_x[m]->const_arrays();
+            a[m] = a_a[m];
+        }
+        amrex::ParallelFor(a_y, [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
+        {
+            Real r = y[box_no](i,j,k);
+            for (int m = 0; m < N; ++m) { r += a[m]*x[m][box_no](i,j,k); }
+            y[box_no](i,j,k) = r;
+        });
+    }
+}
+
+void WarpXSolverVec::increments ( const amrex::Vector<const WarpXSolverVec*>& a_X,
+                                  const amrex::Vector<amrex::Real>& a_a )
+{
+    BL_PROFILE("WarpXSolverVec::increments()");
+
+    const int nvecs = static_cast<int>(a_X.size());
+    for (const auto* x : a_X) {
+        assertIsDefined( *x );
+        assertSameType( *x );
+    }
+
+    for (int first = 0; first < nvecs; first += max_batch_size) {
+        const int n_batch = std::min(max_batch_size, nvecs-first);
+        amrex::Array<const amrex::MultiFab*, max_batch_size> x{};
+        for (int lev = 0; lev < m_num_amr_levels; ++lev) {
+            if (m_array_type != FieldType::None) {
+                for (int n = 0; n < 3; ++n) {
+                    for (int m = 0; m < n_batch; ++m) { x[m] = a_X[first+m]->getArrayVec()[lev][n]; }
+                    launchIncrements(*m_array_vec[lev][n], x.data(), a_a.data()+first, n_batch);
+                }
+            }
+            if (m_scalar_type != FieldType::None) {
+                for (int m = 0; m < n_batch; ++m) { x[m] = a_X[first+m]->getScalarVec()[lev]; }
+                launchIncrements(*m_scalar_vec[lev], x.data(), a_a.data()+first, n_batch);
+            }
+        }
+    }
+    amrex::Gpu::streamSynchronizeAll();
+}

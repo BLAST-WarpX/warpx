@@ -130,6 +130,14 @@ class LinearFunction
             a_X.dotProducts(a_basis, a_result);
         }
 
+        //! a_Z += sum_j a_scale[j] * (*a_basis[j]) (amrex::GMRES uses this for the
+        //! orthogonalization and the solution)
+        inline void increments( T& a_Z, const amrex::Vector<const T*>& a_basis,
+                                const amrex::Vector<RT>& a_scale )
+        {
+            a_Z.increments(a_basis, a_scale);
+        }
+
         //! compute 2-norm of a vector
         inline RT norm2( const T& a_U )
         {

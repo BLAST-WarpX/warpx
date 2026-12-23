@@ -95,6 +95,13 @@ public:
     void dotProducts( const amrex::Vector<const WarpXSolverVec*>& a_X,
                       amrex::Vector<RT>& a_result ) const;
 
+    /**
+     * \brief Y += a_a[0]*(*a_X[0]) + a_a[1]*(*a_X[1]) + ..., with several vectors
+     *  per kernel. This vector must not be one of a_X.
+     */
+    void increments( const amrex::Vector<const WarpXSolverVec*>& a_X,
+                     const amrex::Vector<RT>& a_a );
+
     void Copy ( warpx::fields::FieldType  a_array_type,
                 warpx::fields::FieldType  a_scalar_type = warpx::fields::FieldType::None,
                 bool allow_type_mismatch = false);
