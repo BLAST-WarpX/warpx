@@ -474,7 +474,7 @@ void ParticleBoundaryBuffer::gatherParticlesFromEmbeddedBoundaries (
     MultiParticleContainer& mypc, ablastr::fields::MultiLevelScalarField const& distance_to_eb,
     int step_scraped, amrex::Real cur_time)
 {
-    if (EB::enabled()) {
+    if (EB::enabled() and (WarpX::eb_particle_boundary != ParticleBoundaryType::Transparent)) {
         ABLASTR_PROFILE("ParticleBoundaryBuffer::gatherParticles::EB");
 
         using PIter = amrex::ParConstIterSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>;
@@ -499,8 +499,6 @@ void ParticleBoundaryBuffer::gatherParticlesFromEmbeddedBoundaries (
                 buffer[i].AddRealComp("nz", true);
 
             }
-
-            if (WarpX::eb_particle_boundary == ParticleBoundaryType::Transparent) { continue; }
 
             auto& species_buffer = buffer[i];
             for (int lev = 0; lev < pc.numLevels(); ++lev) {

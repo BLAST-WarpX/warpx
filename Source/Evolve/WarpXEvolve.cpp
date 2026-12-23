@@ -831,7 +831,7 @@ void WarpX::HandleParticlesAtBoundaries (int step, amrex::Real cur_time, int num
     }
 
     // interact the particles with EB walls (if present)
-    if (EB::enabled()) {
+    if (EB::enabled() and eb_particle_boundary != ParticleBoundaryType::Transparent) {
         using warpx::fields::FieldType;
         mypc->ScrapeParticlesAtEB(m_fields.get_mr_levels(FieldType::distance_to_eb, finest_level));
         m_particle_boundary_buffer->gatherParticlesFromEmbeddedBoundaries(
@@ -841,7 +841,7 @@ void WarpX::HandleParticlesAtBoundaries (int step, amrex::Real cur_time, int num
             // If particles are simply absorbed, no need for a full Redistribute.
             // Instead: simply delete the absorbed particles
             mypc->deleteInvalidParticles();
-        } else if (eb_particle_boundary != ParticleBoundaryType::Transparent) {
+        } else {
             // For other particle boundary conditions (e.g. reflecting),
             // particles can move to a different sub-domain, so we need a full Redistribute
             mypc->Redistribute();
