@@ -10,6 +10,12 @@
 #include <AMReX_BoxArray.H>
 #include <AMReX_DistributionMapping.H>
 #include <AMReX_IntVect.H>
+#include <AMReX_MultiFab.H>
+#include <AMReX_iMultiFab.H>
+
+#include <optional>
+#include <string>
+#include <variant>
 
 void init_MultiFabRegister (py::module & m)
 {
@@ -56,6 +62,9 @@ void init_MultiFabRegister (py::module & m)
     // A vector field on all MR levels: one entry per level, each holding the
     // three MultiFabs of the field.
     py::class_<ablastr::fields::MultiLevelVectorField>(m, "MultiLevelVectorField");
+
+    // A registered field: a MultiFab or an iMultiFab, depending on how it was registered
+    using AnyField = std::variant<amrex::MultiFab *, amrex::iMultiFab *>;
 
     py::class_<ablastr::fields::MultiFabRegister>(m, "MultiFabRegister")
 
@@ -113,6 +122,60 @@ void init_MultiFabRegister (py::module & m)
              py::arg("checkpoint_restart") = false
         )
 
+        .def("ialloc_init",
+             py::overload_cast<
+                 std::string,
+                 int,
+                 amrex::BoxArray const &,
+                 amrex::DistributionMapping const &,
+                 int,
+                 amrex::IntVect const &,
+                 std::optional<const int>,
+                 bool,
+                 bool,
+                 bool
+             >(&MultiFabRegister::ialloc_init<std::string>),
+             py::return_value_policy::reference_internal,
+             py::arg("name"),
+             py::arg("level"),
+             py::arg("ba"),
+             py::arg("dm"),
+             py::arg("ncomp"),
+             py::arg("ngrow"),
+             py::arg("initial_value"),
+             py::arg("redistribute"),
+             py::arg("redistribute_on_remake"),
+             py::arg("checkpoint_restart") = false
+        )
+
+        .def("ialloc_init",
+             py::overload_cast<
+                 std::string,
+                 ablastr::fields::Direction,
+                 int,
+                 amrex::BoxArray const &,
+                 amrex::DistributionMapping const &,
+                 int,
+                 amrex::IntVect const &,
+                 std::optional<const int>,
+                 bool,
+                 bool,
+                 bool
+             >(&MultiFabRegister::ialloc_init<std::string>),
+             py::return_value_policy::reference_internal,
+             py::arg("name"),
+             py::arg("dir"),
+             py::arg("level"),
+             py::arg("ba"),
+             py::arg("dm"),
+             py::arg("ncomp"),
+             py::arg("ngrow"),
+             py::arg("initial_value"),
+             py::arg("redistribute"),
+             py::arg("redistribute_on_remake"),
+             py::arg("checkpoint_restart") = false
+        )
+
         .def("alias_init",
              py::overload_cast<
                  std::string,
@@ -143,6 +206,58 @@ void init_MultiFabRegister (py::module & m)
              py::arg("initial_value")
         )
 
+        .def("ialias_init",
+             py::overload_cast<
+                 std::string,
+                 std::string,
+                 int,
+                 std::optional<const int>
+             >(&MultiFabRegister::ialias_init<std::string, std::string>),
+             py::return_value_policy::reference_internal,
+             py::arg("new_name"),
+             py::arg("alias_name"),
+             py::arg("level"),
+             py::arg("initial_value")
+        )
+
+        .def("ialias_init",
+             py::overload_cast<
+                 std::string,
+                 std::string,
+                 ablastr::fields::Direction,
+                 int,
+                 std::optional<const int>
+             >(&MultiFabRegister::ialias_init<std::string, std::string>),
+             py::return_value_policy::reference_internal,
+             py::arg("new_name"),
+             py::arg("alias_name"),
+             py::arg("dir"),
+             py::arg("level"),
+             py::arg("initial_value")
+        )
+
+        .def("is_imultifab",
+             py::overload_cast<
+                 std::string,
+                 int
+             >(&MultiFabRegister::is_imultifab<std::string>, py::const_),
+             py::arg("name"),
+             py::arg("level"),
+             "Whether a registered field is an iMultiFab (otherwise it is a MultiFab)"
+        )
+
+        .def("is_imultifab",
+             py::overload_cast<
+                 std::string,
+                 ablastr::fields::Direction,
+                 int
+             >(&MultiFabRegister::is_imultifab<std::string>, py::const_),
+             py::arg("name"),
+             py::arg("dir"),
+             py::arg("level"),
+             "Whether a registered field is an iMultiFab (otherwise it is a MultiFab)"
+        )
+
         .def("has",
              py::overload_cast<
                  std::string,
@@ -163,22 +278,28 @@ void init_MultiFabRegister (py::module & m)
              py::arg("level")
         )
 
+        // return the field as MultiFab or iMultiFab, the type it was registered with
         .def("_get",
-             py::overload_cast<
-                 std::string,
-                 int
-             >(&MultiFabRegister::get<std::string>),
+             [](MultiFabRegister & self, std::string const & name, int level) -> AnyField {
+                 if (self.has(name, level) && self.is_imultifab(name, level)) {
+                     return self.iget(name, level);
+                 }
+                 // throws a runtime error if the field does not exist
+                 return self.get(name, level);
+             },
              py::return_value_policy::reference_internal,
              py::arg("name"),
              py::arg("level")
         )
 
         .def("_get",
-             py::overload_cast<
-                 std::string,
-                 ablastr::fields::Direction,
-                 int
-             >(&MultiFabRegister::get<std::string>),
+             [](MultiFabRegister & self, std::string const & name, ablastr::fields::Direction dir, int level) -> AnyField {
+                 if (self.has(name, dir, level) && self.is_imultifab(name, dir, level)) {
+                     return self.iget(name, dir, level);
+                 }
+                 // throws a runtime error if the field does not exist
+                 return self.get(name, dir, level);
+             },
              py::return_value_policy::reference_internal,
              py::arg("name"),
              py::arg("dir"),
