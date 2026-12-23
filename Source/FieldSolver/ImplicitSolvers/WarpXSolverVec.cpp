@@ -15,7 +15,9 @@
 #include <AMReX_Reduce.H>
 
 #include <algorithm>
+#include <cstddef>
 #include <memory>
+#include <utility>
 
 using warpx::fields::FieldType;
 std::unique_ptr<WarpXSolverDOF> WarpXSolverVec::m_dofs = nullptr;
@@ -284,55 +286,104 @@ namespace
 {
     using amrex::Real;
 
-    // Number of vectors that one kernel of WarpXSolverVec::dotProducts() handles
-    constexpr int dot_batch_size = 8;
+    // Largest number of vectors that one kernel handles
+    constexpr int max_batch_size = 8;
 
-    // Sums of the dot products with one batch of vectors
-    struct DotBatch
+    // Types for a reduction with one sum for each index in M
+    template <typename Indices> struct SumTypes;
+    template <std::size_t... M>
+    struct SumTypes<std::index_sequence<M...>>
     {
-        using Ops = amrex::ReduceOps<amrex::ReduceOpSum, amrex::ReduceOpSum,
-                                     amrex::ReduceOpSum, amrex::ReduceOpSum,
-                                     amrex::ReduceOpSum, amrex::ReduceOpSum,
-                                     amrex::ReduceOpSum, amrex::ReduceOpSum>;
-        using Data = amrex::ReduceData<Real, Real, Real, Real, Real, Real, Real, Real>;
-        using Tuple = typename Data::Type;
-        static_assert(amrex::GpuTupleSize<Tuple>::value == dot_batch_size);
-
-        Ops ops;
-        Data data{ops};
+        template <std::size_t> struct Sum { using Op = amrex::ReduceOpSum; using Value = Real; };
+        using Ops = amrex::ReduceOps<typename Sum<M>::Op...>;
+        using Data = amrex::ReduceData<typename Sum<M>::Value...>;
     };
+    template <int N> using SumOps = typename SumTypes<std::make_index_sequence<N>>::Ops;
+    template <int N> using SumData = typename SumTypes<std::make_index_sequence<N>>::Data;
 
-    // Add the dot products of a_y with each MultiFab in a_x to a_batches,
-    // without waiting for the kernels
-    void launchDotProducts (const amrex::iMultiFab& a_mask, const amrex::MultiFab& a_y,
-                            const amrex::Vector<const amrex::MultiFab*>& a_x,
-                            amrex::Vector<std::unique_ptr<DotBatch>>& a_batches)
+    // a_y times the value of each MultiFab in a_x at one point
+    template <int N, std::size_t... M>
+    AMREX_GPU_DEVICE AMREX_FORCE_INLINE
+    typename SumData<N>::Type
+    multiplyAll (Real a_y, const amrex::GpuArray<amrex::MultiArray4<Real const>, N>& a_x,
+                 int box_no, int i, int j, int k, std::index_sequence<M...>) noexcept
     {
-        const int last = static_cast<int>(a_x.size()) - 1;
+        return amrex::makeTuple(a_y*a_x[M][box_no](i,j,k)...);
+    }
+
+    // Add the dot products of a_y with N MultiFabs to the sums, without waiting
+    // for the kernel. Points where a_mask is zero are left out.
+    template <int N>
+    void launchDotProducts (const amrex::iMultiFab& a_mask, const amrex::MultiFab& a_y,
+                            const amrex::MultiFab* const* a_x,
+                            SumOps<N>& a_ops, SumData<N>& a_data)
+    {
+        using Tuple = typename SumData<N>::Type;
         auto const& mask = a_mask.const_arrays();
         auto const& y = a_y.const_arrays();
-        for (int ib = 0; ib < static_cast<int>(a_batches.size()); ++ib) {
-            // The last batch repeats the last vector to fill up; those sums are not used
-            amrex::GpuArray<amrex::MultiArray4<Real const>, dot_batch_size> x;
-            for (int m = 0; m < dot_batch_size; ++m) {
-                x[m] = a_x[std::min(ib*dot_batch_size+m, last)]->const_arrays();
-            }
-            [[maybe_unused]] const amrex::Gpu::NoSyncRegion no_sync;
-            a_batches[ib]->ops.eval(a_y, amrex::IntVect(0), a_batches[ib]->data,
-            [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept -> DotBatch::Tuple
-            {
-                // points shared by several boxes count once
-                if (!mask[box_no](i,j,k)) {
-                    return {Real(0.0), Real(0.0), Real(0.0), Real(0.0),
-                            Real(0.0), Real(0.0), Real(0.0), Real(0.0)};
-                }
-                const Real yv = y[box_no](i,j,k);
-                return {yv*x[0][box_no](i,j,k), yv*x[1][box_no](i,j,k),
-                        yv*x[2][box_no](i,j,k), yv*x[3][box_no](i,j,k),
-                        yv*x[4][box_no](i,j,k), yv*x[5][box_no](i,j,k),
-                        yv*x[6][box_no](i,j,k), yv*x[7][box_no](i,j,k)};
-            });
+        amrex::GpuArray<amrex::MultiArray4<Real const>, N> x;
+        for (int m = 0; m < N; ++m) { x[m] = a_x[m]->const_arrays(); }
+
+        [[maybe_unused]] const amrex::Gpu::NoSyncRegion no_sync;
+        a_ops.eval(a_y, amrex::IntVect(0), a_data,
+        [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept -> Tuple
+        {
+            // points shared by several boxes count once
+            const Real yv = mask[box_no](i,j,k) ? y[box_no](i,j,k) : Real(0.0);
+            return multiplyAll<N>(yv, x, box_no, i, j, k, std::make_index_sequence<N>{});
+        });
+    }
+
+    // Dot products with a batch of vectors, summed over several MultiFabs.
+    // The base class hides the number of vectors, which is a compile-time constant.
+    struct DotBatchBase
+    {
+        DotBatchBase () = default;
+        virtual ~DotBatchBase () = default;
+        DotBatchBase (const DotBatchBase&) = delete;
+        DotBatchBase& operator= (const DotBatchBase&) = delete;
+        DotBatchBase (DotBatchBase&&) = delete;
+        DotBatchBase& operator= (DotBatchBase&&) = delete;
+
+        virtual void launch (const amrex::iMultiFab& a_mask, const amrex::MultiFab& a_y,
+                             const amrex::MultiFab* const* a_x) = 0;
+        virtual void getSums (Real* a_result) = 0;
+    };
+
+    template <int N>
+    struct DotBatch final : public DotBatchBase
+    {
+        void launch (const amrex::iMultiFab& a_mask, const amrex::MultiFab& a_y,
+                     const amrex::MultiFab* const* a_x) override
+        {
+            launchDotProducts<N>(a_mask, a_y, a_x, m_ops, m_data);
         }
+
+        void getSums (Real* a_result) override
+        {
+            copySums(m_data.value(m_ops), a_result, std::make_index_sequence<N>{});
+        }
+
+    private:
+        template <std::size_t... M>
+        static void copySums (const typename SumData<N>::Type& a_sums, Real* a_result,
+                              std::index_sequence<M...>)
+        {
+            ((a_result[M] = amrex::get<M>(a_sums)), ...);
+        }
+
+        SumOps<N> m_ops;
+        SumData<N> m_data{m_ops};
+    };
+
+    // Batch for a_n vectors, 1 <= a_n <= N
+    template <int N = max_batch_size>
+    std::unique_ptr<DotBatchBase> makeDotBatch (int a_n)
+    {
+        if constexpr (N > 1) {
+            if (a_n < N) { return makeDotBatch<N-1>(a_n); }
+        }
+        return std::make_unique<DotBatch<N>>();
     }
 }
 
@@ -360,38 +411,37 @@ void WarpXSolverVec::dotProducts ( const amrex::Vector<const WarpXSolverVec*>& a
         assertSameType( *x );
     }
 
-    amrex::Vector<std::unique_ptr<DotBatch>> batches;
-    for (int first = 0; first < nvecs; first += dot_batch_size) {
-        batches.push_back(std::make_unique<DotBatch>());
+    amrex::Vector<std::unique_ptr<DotBatchBase>> batches;
+    for (int first = 0; first < nvecs; first += max_batch_size) {
+        batches.push_back(makeDotBatch(std::min(max_batch_size, nvecs-first)));
     }
 
     amrex::Vector<const amrex::MultiFab*> x_mfs(nvecs);
+    auto const launch_all = [&] (const amrex::iMultiFab& a_mask, const amrex::MultiFab& a_y)
+    {
+        for (int ib = 0; ib < static_cast<int>(batches.size()); ++ib) {
+            batches[ib]->launch(a_mask, a_y, x_mfs.data() + ib*max_batch_size);
+        }
+    };
     for (int lev = 0; lev < m_num_amr_levels; ++lev) {
         if (m_array_type != FieldType::None) {
             for (int n = 0; n < 3; ++n) {
                 const amrex::iMultiFab* dotMask = m_WarpX->getFieldDotMaskPointer(m_array_type, lev, ablastr::fields::Direction{n});
                 for (int m = 0; m < nvecs; ++m) { x_mfs[m] = a_X[m]->getArrayVec()[lev][n]; }
-                launchDotProducts(*dotMask, *m_array_vec[lev][n], x_mfs, batches);
+                launch_all(*dotMask, *m_array_vec[lev][n]);
             }
         }
         if (m_scalar_type != FieldType::None) {
             const amrex::iMultiFab* dotMask = m_WarpX->getFieldDotMaskPointer(m_scalar_type, lev, ablastr::fields::Direction{0});
             for (int m = 0; m < nvecs; ++m) { x_mfs[m] = a_X[m]->getScalarVec()[lev]; }
-            launchDotProducts(*dotMask, *m_scalar_vec[lev], x_mfs, batches);
+            launch_all(*dotMask, *m_scalar_vec[lev]);
         }
     }
     // Large boxes are handled on several streams
     amrex::Gpu::streamSynchronizeAll();
 
     for (int ib = 0; ib < static_cast<int>(batches.size()); ++ib) {
-        const DotBatch::Tuple r = batches[ib]->data.value(batches[ib]->ops);
-        const amrex::GpuArray<amrex::Real, dot_batch_size> sums{
-            amrex::get<0>(r), amrex::get<1>(r), amrex::get<2>(r), amrex::get<3>(r),
-            amrex::get<4>(r), amrex::get<5>(r), amrex::get<6>(r), amrex::get<7>(r)};
-        const int first = ib*dot_batch_size;
-        for (int m = 0; m < std::min(dot_batch_size, nvecs-first); ++m) {
-            a_result[first+m] = sums[m];
-        }
+        batches[ib]->getSums(a_result.data() + ib*max_batch_size);
     }
 
     amrex::ParallelAllReduce::Sum(a_result.data(), nvecs, amrex::ParallelContext::CommunicatorSub());
