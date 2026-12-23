@@ -249,9 +249,9 @@ class Species(picmistandard.PICMI_Species):
         default=None,
         description="Name of the species emitted when particles of this species are absorbed at a boundary",
     )
-    secondary_emission_coefficient: float | None = Field(
+    secondary_emission_yield: float | None = Field(
         default=None,
-        description="Probability that one secondary macroparticle is emitted per absorbed source macroparticle",
+        description="Probability that one secondary macroparticle of the same weight is emitted per absorbed source macroparticle",
     )
     secondary_emission_energy_eV: float | None = Field(
         default=None,
@@ -424,7 +424,7 @@ class Species(picmistandard.PICMI_Species):
             save_particles_at_zhi=self.save_particles_at_zhi,
             save_particles_at_eb=self.save_particles_at_eb,
             secondary_emission_product_species=self.secondary_emission_product_species,
-            secondary_emission_coefficient=self.secondary_emission_coefficient,
+            secondary_emission_yield=self.secondary_emission_yield,
             secondary_emission_energy_eV=self.secondary_emission_energy_eV,
             save_previous_position=self.save_previous_position,
             do_not_deposit=self.do_not_deposit,
