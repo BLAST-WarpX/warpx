@@ -488,6 +488,10 @@ void WarpXSolverVec::increments ( const amrex::Vector<const WarpXSolverVec*>& a_
         assertSameType( *x );
     }
 
+    // Wait for the kernels once at the end, or leave that to the caller if it is
+    // in a no-sync region
+    [[maybe_unused]] const amrex::Gpu::DeferredSyncRegion deferred_sync{};
+
     for (int first = 0; first < nvecs; first += max_batch_size) {
         const int n_batch = std::min(max_batch_size, nvecs-first);
         amrex::Array<const amrex::MultiFab*, max_batch_size> x{};
@@ -504,5 +508,4 @@ void WarpXSolverVec::increments ( const amrex::Vector<const WarpXSolverVec*>& a_
             }
         }
     }
-    amrex::Gpu::streamSynchronizeAll();
 }
