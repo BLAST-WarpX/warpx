@@ -81,7 +81,8 @@ public:
                 a_solver_vec.getScalarType() );
     }
 
-    [[nodiscard]] RT dotProduct( const WarpXSolverVec&  a_X ) const;
+    //! Dot product with a_X. If a_local is true, the MPI reduction is skipped.
+    [[nodiscard]] RT dotProduct( const WarpXSolverVec&  a_X, bool a_local = false ) const;
 
     void Copy ( warpx::fields::FieldType  a_array_type,
                 warpx::fields::FieldType  a_scalar_type = warpx::fields::FieldType::None,
