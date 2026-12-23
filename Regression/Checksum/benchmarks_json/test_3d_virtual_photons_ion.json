@@ -21,9 +21,9 @@
   },
   "virtual_photons": {
     "particle_momentum_z": 0.0,
-    "particle_position_x": 40.94231836578381,
-    "particle_position_y": 2.3575079086619306,
-    "particle_position_z": 167229316.96700594,
-    "particle_weight": 178739876400.0
+    "particle_position_x": 10.235579797599538,
+    "particle_position_y": 0.5893769890361699,
+    "particle_position_z": 41807330.08379901,
+    "particle_weight": 178739880000.0
   }
 }
