@@ -158,6 +158,9 @@ void ModulusShuffleSingle (int n_cells, T_index np, int nsub, T_index const * ce
         }
     );
 
+    // The kernels above use the temporary vectors, which are freed on return
+    amrex::Gpu::streamSynchronize();
+
 #else
 
     // This is faster on CPU, putting it all in a single loop
