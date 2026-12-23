@@ -72,6 +72,12 @@ private:
     amrex::ParticleReal m_background_charge_state;
     BackgroundStoppingType m_background_type;
 
+    //! Optional fixed Coulomb logarithm; if <= 0, it is computed per particle
+    amrex::ParticleReal m_coulomb_log = -1.0;
+
+    //! If true, use the full Chandrasekhar energy-relaxation rate instead of the asymptotic formulas
+    bool m_use_chandrasekhar = false;
+
     amrex::Parser m_background_density_parser;
     amrex::Parser m_background_temperature_parser;
 
