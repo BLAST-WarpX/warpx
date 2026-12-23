@@ -3258,6 +3258,10 @@ class CoulombCollisions(CollisionBase):
         ge=0,
         description="First PIC time step on which the collision is applied. With ndt_supercycle, this acts as an offset: the collision runs on steps start_step, start_step + ndt_supercycle, start_step + 2*ndt_supercycle, ... Default is 0.",
     )
+    bin_size_ratio: float | list[float] | None = Field(
+        default=None,
+        description="Size of the bins within which particles are paired, relative to the cell size (one value, or one value per direction). A value larger than 1 must be an integer (bins of several cells), and a value smaller than 1 must be the inverse of an integer (several bins per cell). Default is 1.",
+    )
 
     def collision_initialize_inputs(self):
         collision = pywarpx.Collisions.newcollision(self.name)
@@ -3267,6 +3271,7 @@ class CoulombCollisions(CollisionBase):
         collision.ndt_supercycle = self.ndt_supercycle
         collision.ndt_subcycle = self.ndt_subcycle
         collision.start_step = self.start_step
+        collision.bin_size_ratio = self.bin_size_ratio
 
 
 class MCCCollisions(CollisionBase):
@@ -3370,6 +3375,10 @@ class DSMCCollisions(CollisionBase):
         ge=0,
         description="First PIC time step on which the collision is applied. With ndt_supercycle, this acts as an offset: the collision runs on steps start_step, start_step + ndt_supercycle, start_step + 2*ndt_supercycle, ... Default is 0.",
     )
+    bin_size_ratio: float | list[float] | None = Field(
+        default=None,
+        description="Size of the bins within which particles are paired, relative to the cell size (one value, or one value per direction). A value larger than 1 must be an integer (bins of several cells), and a value smaller than 1 must be the inverse of an integer (several bins per cell). Default is 1.",
+    )
 
     def collision_initialize_inputs(self):
         collision = pywarpx.Collisions.newcollision(self.name)
@@ -3382,6 +3391,7 @@ class DSMCCollisions(CollisionBase):
         collision.ndt_supercycle = self.ndt_supercycle
         collision.ndt_subcycle = self.ndt_subcycle
         collision.start_step = self.start_step
+        collision.bin_size_ratio = self.bin_size_ratio
 
         collision.scattering_processes = self.scattering_processes.keys()
         for process, kw in self.scattering_processes.items():
