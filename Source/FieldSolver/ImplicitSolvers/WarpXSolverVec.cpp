@@ -7,6 +7,16 @@
 #include "FieldSolver/ImplicitSolvers/WarpXSolverVec.H"
 #include "WarpX.H"
 
+#include <AMReX_BLProfiler.H>
+#include <AMReX_GpuControl.H>
+#include <AMReX_GpuDevice.H>
+#include <AMReX_ParallelContext.H>
+#include <AMReX_ParallelReduce.H>
+#include <AMReX_Reduce.H>
+
+#include <algorithm>
+#include <memory>
+
 using warpx::fields::FieldType;
 std::unique_ptr<WarpXSolverDOF> WarpXSolverVec::m_dofs = nullptr;
 
@@ -268,4 +278,121 @@ void WarpXSolverVec::copyTo ( amrex::Real* const a_arr) const
         amrex::ParallelAllReduce::Sum(result, amrex::ParallelContext::CommunicatorSub());
     }
     return result;
+}
+
+namespace
+{
+    using amrex::Real;
+
+    // Number of vectors that one kernel of WarpXSolverVec::dotProducts() handles
+    constexpr int dot_batch_size = 8;
+
+    // Sums of the dot products with one batch of vectors
+    struct DotBatch
+    {
+        using Ops = amrex::ReduceOps<amrex::ReduceOpSum, amrex::ReduceOpSum,
+                                     amrex::ReduceOpSum, amrex::ReduceOpSum,
+                                     amrex::ReduceOpSum, amrex::ReduceOpSum,
+                                     amrex::ReduceOpSum, amrex::ReduceOpSum>;
+        using Data = amrex::ReduceData<Real, Real, Real, Real, Real, Real, Real, Real>;
+        using Tuple = typename Data::Type;
+        static_assert(amrex::GpuTupleSize<Tuple>::value == dot_batch_size);
+
+        Ops ops;
+        Data data{ops};
+    };
+
+    // Add the dot products of a_y with each MultiFab in a_x to a_batches,
+    // without waiting for the kernels
+    void launchDotProducts (const amrex::iMultiFab& a_mask, const amrex::MultiFab& a_y,
+                            const amrex::Vector<const amrex::MultiFab*>& a_x,
+                            amrex::Vector<std::unique_ptr<DotBatch>>& a_batches)
+    {
+        const int last = static_cast<int>(a_x.size()) - 1;
+        auto const& mask = a_mask.const_arrays();
+        auto const& y = a_y.const_arrays();
+        for (int ib = 0; ib < static_cast<int>(a_batches.size()); ++ib) {
+            // The last batch repeats the last vector to fill up; those sums are not used
+            amrex::GpuArray<amrex::MultiArray4<Real const>, dot_batch_size> x;
+            for (int m = 0; m < dot_batch_size; ++m) {
+                x[m] = a_x[std::min(ib*dot_batch_size+m, last)]->const_arrays();
+            }
+            [[maybe_unused]] const amrex::Gpu::NoSyncRegion no_sync;
+            a_batches[ib]->ops.eval(a_y, amrex::IntVect(0), a_batches[ib]->data,
+            [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept -> DotBatch::Tuple
+            {
+                // points shared by several boxes count once
+                if (!mask[box_no](i,j,k)) {
+                    return {Real(0.0), Real(0.0), Real(0.0), Real(0.0),
+                            Real(0.0), Real(0.0), Real(0.0), Real(0.0)};
+                }
+                const Real yv = y[box_no](i,j,k);
+                return {yv*x[0][box_no](i,j,k), yv*x[1][box_no](i,j,k),
+                        yv*x[2][box_no](i,j,k), yv*x[3][box_no](i,j,k),
+                        yv*x[4][box_no](i,j,k), yv*x[5][box_no](i,j,k),
+                        yv*x[6][box_no](i,j,k), yv*x[7][box_no](i,j,k)};
+            });
+        }
+    }
+}
+
+void WarpXSolverVec::dotProducts ( const amrex::Vector<const WarpXSolverVec*>& a_X,
+                                   amrex::Vector<amrex::Real>& a_result ) const
+{
+    BL_PROFILE("WarpXSolverVec::dotProducts()");
+
+    const int nvecs = static_cast<int>(a_X.size());
+    a_result.resize(nvecs);
+    if (nvecs == 0) { return; }
+
+    if (amrex::Gpu::notInLaunchRegion()) {
+        // On CPU there are no kernel launches or device waits to save
+        for (int m = 0; m < nvecs; ++m) {
+            a_result[m] = dotProduct(*a_X[m], true);
+        }
+        amrex::ParallelAllReduce::Sum(a_result.data(), nvecs, amrex::ParallelContext::CommunicatorSub());
+        return;
+    }
+
+    assertIsDefined( *this );
+    for (const auto* x : a_X) {
+        assertIsDefined( *x );
+        assertSameType( *x );
+    }
+
+    amrex::Vector<std::unique_ptr<DotBatch>> batches;
+    for (int first = 0; first < nvecs; first += dot_batch_size) {
+        batches.push_back(std::make_unique<DotBatch>());
+    }
+
+    amrex::Vector<const amrex::MultiFab*> x_mfs(nvecs);
+    for (int lev = 0; lev < m_num_amr_levels; ++lev) {
+        if (m_array_type != FieldType::None) {
+            for (int n = 0; n < 3; ++n) {
+                const amrex::iMultiFab* dotMask = m_WarpX->getFieldDotMaskPointer(m_array_type, lev, ablastr::fields::Direction{n});
+                for (int m = 0; m < nvecs; ++m) { x_mfs[m] = a_X[m]->getArrayVec()[lev][n]; }
+                launchDotProducts(*dotMask, *m_array_vec[lev][n], x_mfs, batches);
+            }
+        }
+        if (m_scalar_type != FieldType::None) {
+            const amrex::iMultiFab* dotMask = m_WarpX->getFieldDotMaskPointer(m_scalar_type, lev, ablastr::fields::Direction{0});
+            for (int m = 0; m < nvecs; ++m) { x_mfs[m] = a_X[m]->getScalarVec()[lev]; }
+            launchDotProducts(*dotMask, *m_scalar_vec[lev], x_mfs, batches);
+        }
+    }
+    // Large boxes are handled on several streams
+    amrex::Gpu::streamSynchronizeAll();
+
+    for (int ib = 0; ib < static_cast<int>(batches.size()); ++ib) {
+        const DotBatch::Tuple r = batches[ib]->data.value(batches[ib]->ops);
+        const amrex::GpuArray<amrex::Real, dot_batch_size> sums{
+            amrex::get<0>(r), amrex::get<1>(r), amrex::get<2>(r), amrex::get<3>(r),
+            amrex::get<4>(r), amrex::get<5>(r), amrex::get<6>(r), amrex::get<7>(r)};
+        const int first = ib*dot_batch_size;
+        for (int m = 0; m < std::min(dot_batch_size, nvecs-first); ++m) {
+            a_result[first+m] = sums[m];
+        }
+    }
+
+    amrex::ParallelAllReduce::Sum(a_result.data(), nvecs, amrex::ParallelContext::CommunicatorSub());
 }

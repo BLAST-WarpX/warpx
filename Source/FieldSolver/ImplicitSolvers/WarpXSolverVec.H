@@ -84,6 +84,17 @@ public:
     //! Dot product with a_X. If a_local is true, the MPI reduction is skipped.
     [[nodiscard]] RT dotProduct( const WarpXSolverVec&  a_X, bool a_local = false ) const;
 
+    /**
+     * \brief Dot products of this vector with each vector in a_X. Same as calling
+     *  dotProduct() for each of them up to roundoff, but with one MPI reduction and,
+     *  on GPU, several vectors per kernel and one wait for the device.
+     *
+     * \param a_X      vectors of the same type as this one
+     * \param a_result a_result[j] is the dot product with *a_X[j]
+     */
+    void dotProducts( const amrex::Vector<const WarpXSolverVec*>& a_X,
+                      amrex::Vector<RT>& a_result ) const;
+
     void Copy ( warpx::fields::FieldType  a_array_type,
                 warpx::fields::FieldType  a_scalar_type = warpx::fields::FieldType::None,
                 bool allow_type_mismatch = false);
