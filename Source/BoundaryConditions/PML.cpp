@@ -72,7 +72,6 @@ namespace
     {
         const int slo = sigma.m_lo;
         const int sslo = sigma_star.m_lo;
-        const int sshi = sigma_star.m_hi;
 
         const int N = ohi+1-olo+1;
         Real* p_sigma = sigma.data();
@@ -86,8 +85,7 @@ namespace
             p_sigma[i-slo] = fac*(offset*offset);
             // sigma_cumsum is the analytical integral of sigma function at same points than sigma
             p_sigma_cumsum[i-slo] = (fac*(offset*offset*offset)/3._rt)/v_sigma;
-            // sigma_star has one element per cell and a spare last one, read on collocated grids
-            if (i <= ohi || i == sshi) {
+            if (i <= ohi) {
                 offset = static_cast<Real>(glo-i) - 0.5_rt;
                 p_sigma_star[i-sslo] = fac*(offset*offset);
                 // sigma_star_cumsum is the analytical integral of sigma function at same points than sigma_star
@@ -103,7 +101,6 @@ namespace
     {
         const int slo = sigma.m_lo;
         const int sslo = sigma_star.m_lo;
-        const int sshi = sigma_star.m_hi;
 
         const int N = ohi+1-olo+1;
         Real* p_sigma = sigma.data();
@@ -116,8 +113,7 @@ namespace
             Real offset = static_cast<Real>(i-ghi-1);
             p_sigma[i-slo] = fac*(offset*offset);
             p_sigma_cumsum[i-slo] = (fac*(offset*offset*offset)/3._rt)/v_sigma;
-            // sigma_star has one element per cell and a spare last one, read on collocated grids
-            if (i <= ohi || i == sshi) {
+            if (i <= ohi) {
                 offset = static_cast<Real>(i-ghi) - 0.5_rt;
                 p_sigma_star[i-sslo] = fac*(offset*offset);
                 p_sigma_star_cumsum[i-sslo] = (fac*(offset*offset*offset)/3._rt)/v_sigma;
@@ -132,7 +128,6 @@ namespace
     {
         const int slo = sigma.m_lo;
         const int sslo = sigma_star.m_lo;
-        const int sshi = sigma_star.m_hi;
 
         const int N = ohi+1-olo+1;
         Real* p_sigma = sigma.data();
@@ -144,8 +139,7 @@ namespace
             i += olo;
             p_sigma[i-slo] = Real(0.0);
             p_sigma_cumsum[i-slo] = Real(0.0);
-            // sigma_star has one element per cell and a spare last one, read on collocated grids
-            if (i <= ohi || i == sshi) {
+            if (i <= ohi) {
                 p_sigma_star[i-sslo] = Real(0.0);
                 p_sigma_star_cumsum[i-sslo] = Real(0.0);
             }
@@ -304,31 +298,32 @@ SigmaBox::SigmaBox (const Box& box, const BoxArray& grids, const Real* dx, const
 
     for (int idim = 0; idim < AMREX_SPACEDIM; ++idim)
     {
+        // sigma is defined on the nodes of the box, sigma_star at its cell centers
         sigma                [idim].resize(sz[idim]+1,std::numeric_limits<Real>::quiet_NaN());
         sigma_cumsum         [idim].resize(sz[idim]+1,std::numeric_limits<Real>::quiet_NaN());
-        sigma_star           [idim].resize(sz[idim]+1,std::numeric_limits<Real>::quiet_NaN());
-        sigma_star_cumsum    [idim].resize(sz[idim]+1,std::numeric_limits<Real>::quiet_NaN());
+        sigma_star           [idim].resize(sz[idim],std::numeric_limits<Real>::quiet_NaN());
+        sigma_star_cumsum    [idim].resize(sz[idim],std::numeric_limits<Real>::quiet_NaN());
         sigma_fac            [idim].resize(sz[idim]+1,std::numeric_limits<Real>::quiet_NaN());
         sigma_cumsum_fac     [idim].resize(sz[idim]+1,std::numeric_limits<Real>::quiet_NaN());
-        sigma_star_fac       [idim].resize(sz[idim]+1,std::numeric_limits<Real>::quiet_NaN());
-        sigma_star_cumsum_fac[idim].resize(sz[idim]+1,std::numeric_limits<Real>::quiet_NaN());
+        sigma_star_fac       [idim].resize(sz[idim],std::numeric_limits<Real>::quiet_NaN());
+        sigma_star_cumsum_fac[idim].resize(sz[idim],std::numeric_limits<Real>::quiet_NaN());
 
         sigma                [idim].m_lo = lo[idim];
         sigma                [idim].m_hi = hi[idim]+1;
         sigma_cumsum         [idim].m_lo = lo[idim];
         sigma_cumsum         [idim].m_hi = hi[idim]+1;
         sigma_star           [idim].m_lo = lo[idim];
-        sigma_star           [idim].m_hi = hi[idim]+1;
+        sigma_star           [idim].m_hi = hi[idim];
         sigma_star_cumsum    [idim].m_lo = lo[idim];
-        sigma_star_cumsum    [idim].m_hi = hi[idim]+1;
+        sigma_star_cumsum    [idim].m_hi = hi[idim];
         sigma_fac            [idim].m_lo = lo[idim];
         sigma_fac            [idim].m_hi = hi[idim]+1;
         sigma_cumsum_fac     [idim].m_lo = lo[idim];
         sigma_cumsum_fac     [idim].m_hi = hi[idim]+1;
         sigma_star_fac       [idim].m_lo = lo[idim];
-        sigma_star_fac       [idim].m_hi = hi[idim]+1;
+        sigma_star_fac       [idim].m_hi = hi[idim];
         sigma_star_cumsum_fac[idim].m_lo = lo[idim];
-        sigma_star_cumsum_fac[idim].m_hi = hi[idim]+1;
+        sigma_star_cumsum_fac[idim].m_hi = hi[idim];
     }
 
     Array<Real,AMREX_SPACEDIM> fac;
