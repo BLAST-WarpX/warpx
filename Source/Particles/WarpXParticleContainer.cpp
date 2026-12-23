@@ -2515,7 +2515,7 @@ WarpXParticleContainer::DepositNGPPressureTensor (const int lev)
     const auto plo = Geom(lev).ProbLoArray();
     const auto dxi = Geom(lev).InvCellSizeArray();
 
-    // Second pass: accumulate sum(w * du_i * du_j) into the 6 tensor
+    // Second pass: accumulate sum(w * u_i * u_j / gamma), u in the local rest frame, into the 6 tensor
     // components, ordered xx, xy, xz, yy, yz, zz (rr, rt, rz, tt, tz, zz in
     // RZ/RCYLINDER; rr, rt, rp, tt, tp, pp in RSPHERE).
 #ifdef AMREX_USE_OMP
@@ -2560,23 +2560,28 @@ WarpXParticleContainer::DepositNGPPressureTensor (const int lev)
 #endif
                 // The mean velocity from the first pass is in the local curvilinear basis
                 // ([ur,uth,uz] in RZ/RCYLINDER, [ur,uth,uph] in RSPHERE), so the particle
-                // velocity is transformed to the same basis before taking the difference.
+                // velocity is transformed to the same basis before the Lorentz transform.
                 transform_momentum_to_curvilinear(ux, uy, uz, thetap[ip], phi);
 #else
-                const amrex::ParticleReal ux = uxp[ip];
-                const amrex::ParticleReal uy = uyp[ip];
-                const amrex::ParticleReal uz = uzp[ip];
+                amrex::ParticleReal ux = uxp[ip];
+                amrex::ParticleReal uy = uyp[ip];
+                amrex::ParticleReal uz = uzp[ip];
 #endif
-                const amrex::ParticleReal dux = ux - ux_array(ii, jj, kk);
-                const amrex::ParticleReal duy = uy - uy_array(ii, jj, kk);
-                const amrex::ParticleReal duz = uz - uz_array(ii, jj, kk);
+                // As for the temperature, the moments are taken in the local rest frame,
+                // reached by a Lorentz transform with the cell's mean u.
+                ParticleUtils::doLorentzTransformWithU(ux, uy, uz,
+                    ux_array(ii, jj, kk), uy_array(ii, jj, kk), uz_array(ii, jj, kk));
+                amrex::ParticleReal const gaminv =
+                    1._prt/std::sqrt(1._prt + (ux*ux + uy*uy + uz*uz)/PhysConst::c2);
+                // w*gamma*v_i*v_j, with the rest-frame velocity v = u/gamma
+                amrex::ParticleReal const wg = w*gaminv;
 
-                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 0), (amrex::Real)(w*dux*dux)); // xx
-                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 1), (amrex::Real)(w*dux*duy)); // xy
-                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 2), (amrex::Real)(w*dux*duz)); // xz
-                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 3), (amrex::Real)(w*duy*duy)); // yy
-                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 4), (amrex::Real)(w*duy*duz)); // yz
-                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 5), (amrex::Real)(w*duz*duz)); // zz
+                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 0), (amrex::Real)(wg*ux*ux)); // xx
+                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 1), (amrex::Real)(wg*ux*uy)); // xy
+                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 2), (amrex::Real)(wg*ux*uz)); // xz
+                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 3), (amrex::Real)(wg*uy*uy)); // yy
+                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 4), (amrex::Real)(wg*uy*uz)); // yz
+                amrex::Gpu::Atomic::AddNoRet(&pt_array(ii, jj, kk, 5), (amrex::Real)(wg*uz*uz)); // zz
             });
     }
 
@@ -2659,7 +2664,8 @@ WarpXParticleContainer::DepositNGPHeatFlux (const int lev)
     const auto plo = Geom(lev).ProbLoArray();
     const auto dxi = Geom(lev).InvCellSizeArray();
 
-    // Second pass: accumulate sum(w * |du|^2 * du_i) into Qx, Qy, Qz.
+    // Second pass: accumulate sum(w * (gamma - 1) * c^2 * u_i / gamma), u in the local rest
+    // frame, into Qx, Qy, Qz.
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
@@ -2702,25 +2708,30 @@ WarpXParticleContainer::DepositNGPHeatFlux (const int lev)
 #endif
                 // The mean velocity from the first pass is in the local curvilinear basis
                 // ([ur,uth,uz] in RZ/RCYLINDER, [ur,uth,uph] in RSPHERE), so the particle
-                // velocity is transformed to the same basis before taking the difference.
+                // velocity is transformed to the same basis before the Lorentz transform.
                 transform_momentum_to_curvilinear(ux, uy, uz, thetap[ip], phi);
 #else
-                const amrex::ParticleReal ux = uxp[ip];
-                const amrex::ParticleReal uy = uyp[ip];
-                const amrex::ParticleReal uz = uzp[ip];
+                amrex::ParticleReal ux = uxp[ip];
+                amrex::ParticleReal uy = uyp[ip];
+                amrex::ParticleReal uz = uzp[ip];
 #endif
-                const amrex::ParticleReal dux = ux - ux_array(ii, jj, kk);
-                const amrex::ParticleReal duy = uy - uy_array(ii, jj, kk);
-                const amrex::ParticleReal duz = uz - uz_array(ii, jj, kk);
-                const amrex::ParticleReal dusq = dux*dux + duy*duy + duz*duz;
+                // As for the temperature, the moments are taken in the local rest frame,
+                // reached by a Lorentz transform with the cell's mean u.
+                ParticleUtils::doLorentzTransformWithU(ux, uy, uz,
+                    ux_array(ii, jj, kk), uy_array(ii, jj, kk), uz_array(ii, jj, kk));
+                amrex::ParticleReal const usq = ux*ux + uy*uy + uz*uz;
+                amrex::ParticleReal const gamma = std::sqrt(1._prt + usq/PhysConst::c2);
+                // w*(gamma - 1)*c^2*v_i (kinetic energy times rest-frame velocity v = u/gamma),
+                // with (gamma - 1)*c^2 = usq/(gamma + 1) to avoid cancellation when gamma ~ 1
+                amrex::ParticleReal const wke = w*usq/((gamma + 1._prt)*gamma);
 
-                amrex::Gpu::Atomic::AddNoRet(&hf_array(ii, jj, kk, 0), (amrex::Real)(w*dusq*dux)); // Qx
-                amrex::Gpu::Atomic::AddNoRet(&hf_array(ii, jj, kk, 1), (amrex::Real)(w*dusq*duy)); // Qy
-                amrex::Gpu::Atomic::AddNoRet(&hf_array(ii, jj, kk, 2), (amrex::Real)(w*dusq*duz)); // Qz
+                amrex::Gpu::Atomic::AddNoRet(&hf_array(ii, jj, kk, 0), (amrex::Real)(wke*ux)); // Qx
+                amrex::Gpu::Atomic::AddNoRet(&hf_array(ii, jj, kk, 1), (amrex::Real)(wke*uy)); // Qy
+                amrex::Gpu::Atomic::AddNoRet(&hf_array(ii, jj, kk, 2), (amrex::Real)(wke*uz)); // Qz
             });
     }
 
-    // Finalize: divide by the cell volume and multiply by mass/2, giving W/m^2.
+    // Finalize: divide by the cell volume and multiply by the mass, giving W/m^2.
     const amrex::ParticleReal mass = m_mass;
     auto const dV = AMREX_D_TERM(Geom(lev).CellSize(0), *Geom(lev).CellSize(1), *Geom(lev).CellSize(2));
 #ifdef AMREX_USE_OMP
@@ -2751,7 +2762,7 @@ WarpXParticleContainer::DepositNGPHeatFlux (const int lev)
 #else
                 amrex::Real constexpr volume_factor = 1._rt;
 #endif
-                const amrex::Real factor = 0.5_rt * mass / (dV * volume_factor);
+                const amrex::Real factor = mass / (dV * volume_factor);
                 for (int comp = 0; comp < 3; ++comp) {
                     hf_array(i,j,k,comp) *= factor;
                 }

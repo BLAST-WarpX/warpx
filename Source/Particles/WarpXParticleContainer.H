@@ -464,8 +464,10 @@ public:
                        WarpXParticleContainer const & electron_species, int lev);
 
     /** Deposit the symmetric pressure tensor `P_<species>` (Pa) into the field
-     *  registry, as `n*m*<(u_i - <u_i>)(u_j - <u_j>)>`, with u expressed in the
-     *  local curvilinear basis in RZ, RCYLINDER and RSPHERE.
+     *  registry, as `n*m*<u_i*u_j/gamma>`, where u = gamma*v is Lorentz
+     *  transformed to the frame moving with the cell's mean u, as for
+     *  `T_<species>`, so that the trace of P is `3*n*q_e*T_<species>`. u is
+     *  expressed in the local curvilinear basis in RZ, RCYLINDER and RSPHERE.
      *
      *  The first-pass moments `N_<species>` and `u_<species>` are obtained from
      *  DepositTotalNGPTemperature(), which also computes `T_<species>`.
@@ -473,7 +475,9 @@ public:
     void DepositNGPPressureTensor (int lev);
 
     /** Deposit the heat flux vector `Q_<species>` (W/m^2) into the field
-     *  registry, as `n*m/2*<|u - <u>|^2 (u_i - <u_i>)>`.
+     *  registry, as `n*m*c^2*<(gamma - 1)*u_i/gamma>`, the flux of kinetic
+     *  energy in the same frame as for DepositNGPPressureTensor(). For
+     *  |u| << c this is `n*m/2*<|u|^2 u_i>`.
      *
      *  See the note on DepositNGPPressureTensor() regarding the shared
      *  first-pass moments.
