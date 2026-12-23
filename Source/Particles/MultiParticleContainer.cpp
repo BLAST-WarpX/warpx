@@ -1285,7 +1285,7 @@ void MultiParticleContainer::ScrapeParticlesAtEB (
                         dt_lev, mass, WarpX::eb_particle_boundary, uth});
             }
         }
-    } else if(WarpX::eb_particle_boundary == ParticleBoundaryType::None) {
+    } else if(WarpX::eb_particle_boundary == ParticleBoundaryType::Transparent) {
         // No particle scraping required for ParticleBoundaryType::None.
     } else {
         for (auto& pc : allcontainers) {

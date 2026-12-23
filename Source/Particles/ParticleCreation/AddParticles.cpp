@@ -1241,7 +1241,7 @@ PhysicalParticleContainer::AddPlasma (PlasmaInjector& plasma_injector, int lev, 
 
     // Remove particles that are inside the embedded boundaries
 #ifdef AMREX_USE_EB
-    if (EB::enabled() && WarpX::eb_particle_boundary != ParticleBoundaryType::None)
+    if (EB::enabled() && WarpX::eb_particle_boundary != ParticleBoundaryType::Transparent)
     {
         using warpx::fields::FieldType;
         auto & warpx = WarpX::GetInstance();

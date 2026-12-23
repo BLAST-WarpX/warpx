@@ -300,8 +300,8 @@ void WarpX::MakeWarpX ()
             eb_particle_boundary == ParticleBoundaryType::Absorbing ||
             eb_particle_boundary == ParticleBoundaryType::Reflecting ||
             eb_particle_boundary == ParticleBoundaryType::Thermal ||
-            eb_particle_boundary == ParticleBoundaryType::None,
-            "boundary.particle_eb must be Absorbing, Reflecting, Thermal, or None");
+            eb_particle_boundary == ParticleBoundaryType::Transparent,
+            "boundary.particle_eb must be Absorbing, Reflecting, Thermal, or Transparent");
     }
 
     CheckGriddingForRZSpectral();
