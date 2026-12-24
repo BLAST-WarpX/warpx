@@ -13,6 +13,7 @@ This section collects typical user workflows and best practices for WarpX.
    workflows/domain_decomposition
    workflows/plot_distribution_mapping
    workflows/debugging
+   workflows/fast_math
    workflows/generate_lookup_tables_with_tools
    workflows/plot_timestep_duration
    workflows/psatd_stencil
