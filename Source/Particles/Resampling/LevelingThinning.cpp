@@ -17,6 +17,7 @@
 #include <AMReX_BLassert.H>
 #include <AMReX_DenseBins.H>
 #include <AMReX_Extension.H>
+#include <AMReX_GpuDevice.H>
 #include <AMReX_GpuLaunch.H>
 #include <AMReX_GpuQualifiers.H>
 #include <AMReX_PODVector.H>
@@ -136,4 +137,8 @@ void LevelingThinning::operator() (
             }
         }
     );
+
+    // bins is freed when it goes out of scope, and its memory may then be reused
+    // by the next tile (on another GPU stream) while the kernel above is still running
+    amrex::Gpu::streamSynchronize();
 }
