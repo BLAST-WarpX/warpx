@@ -139,7 +139,7 @@ AMREX_ENUM(FieldBoundaryType,
            PEC_Insulator, // Mixed boundary with PEC and insulator
            Default = PML);
 
-/** Particle boundary conditions at the domain boundary
+/** Particle boundary conditions at the domain or eb boundaries
  */
 AMREX_ENUM(ParticleBoundaryType,
            Absorbing,     //!< particles crossing domain boundary are removed
@@ -148,6 +148,7 @@ AMREX_ENUM(ParticleBoundaryType,
            Periodic,      //!< particles are introduced from the periodic boundary
            Thermal,
            None,          //!< For r=0 boundary with RZ simulations
+           Transparent,   //!< particles pass through the embedded boundary unaffected
            Default = Absorbing);
 
 /** MPI reductions

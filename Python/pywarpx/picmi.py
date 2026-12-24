@@ -3559,7 +3559,9 @@ class EmbeddedBoundary(
         default=None,
         description="Whether to cover cells with multiple cuts. (If False, this will raise an error if some cells have multiple cuts)",
     )
-    particle_boundary_condition: Literal["Absorbing", "Reflecting", "Thermal"] = Field(
+    particle_boundary_condition: Literal[
+        "Absorbing", "Reflecting", "Thermal", "Transparent"
+    ] = Field(
         default="Absorbing",
         description=(
             "Boundary condition applied to particles reaching the embedded boundary; sets ``boundary.particle_eb``. "
@@ -3568,6 +3570,7 @@ class EmbeddedBoundary(
             "'Reflecting': particles are specularly reflected back into the domain. "
             "'Thermal': particles are re-emitted from a wall Maxwellian (per-species thermal speed set via the grid's "
             "``warpx_boundary_u_th``)."
+            "'Transparent': particles pass through boundary. "
         ),
     )
     user_defined_kw: dict = Field(
