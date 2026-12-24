@@ -415,12 +415,6 @@ We also support adding `additional compiler flags via environment variables <htt
    Please clean your build directory with ``rm -rf build/`` after changing the compiler.
    Now call ``cmake -S . -B build`` (+ further options) again to re-initialize the build configuration.
 
-.. note::
-
-   Floating-point arithmetic involving subnormal (denormal) numbers can significantly degrade performance on some CPU microarchitectures.
-   For standalone WarpX executables built with GCC on x86, flush-to-zero (FTZ) and denormals-are-zero (DAZ) can be enabled by adding ``-DCMAKE_EXE_LINKER_FLAGS="-mdaz-ftz"`` to the CMake configuration, if supported by the compiler.
-   These modes disable gradual underflow and may affect numerical results.
-
 
 .. _building-cmake-gpu-archs:
 
@@ -477,7 +471,7 @@ CMake Option                  Default & Values                             Descr
 ``WarpX_OPENPMD``             **ON**/OFF                                   openPMD I/O (HDF5, ADIOS)
 ``WarpX_PRECISION``           SINGLE/**DOUBLE**                            Floating point precision (single/double)
 ``WarpX_PARTICLE_PRECISION``  SINGLE/**DOUBLE**                            Particle floating point precision (single/double), defaults to WarpX_PRECISION value if not set
-``WarpX_FASTMATH``            ON/**OFF**                                   Enable fast-math optimizations
+``WarpX_FASTMATH``            ON/**OFF**                                   Enable fast-math optimizations (see :ref:`usage-fast-math`)
 ``WarpX_FFT``                 ON/**OFF**                                   FFT-based solvers
 ``WarpX_PYTHON``              ON/**OFF**                                   Python bindings
 ``WarpX_QED``                 **ON**/OFF                                   QED support (requires PICSAR)
