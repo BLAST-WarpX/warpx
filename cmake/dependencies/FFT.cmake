@@ -49,8 +49,7 @@ if(ABLASTR_FFT)
 
     # cuFFT  (CUDA)
     if(WarpX_COMPUTE STREQUAL CUDA)
-        # nothing to do (cuFFT is part of the CUDA SDK)
-        # TODO: check if `find_package` search works for cuFFT
+        find_package(CUDAToolkit REQUIRED)
 
     # rocFFT (HIP)
     elseif(WarpX_COMPUTE STREQUAL HIP)
@@ -108,8 +107,7 @@ if(ABLASTR_FFT)
 
     # create an IMPORTED target: WarpX::thirdparty::FFT
     if(WarpX_COMPUTE STREQUAL CUDA)
-        # CUDA_ADD_CUFFT_TO_TARGET(WarpX::thirdparty::FFT)
-        warpx_make_third_party_includes_system(cufft FFT)
+        warpx_make_third_party_includes_system(CUDA::cufft FFT)
     elseif(WarpX_COMPUTE STREQUAL HIP)
         warpx_make_third_party_includes_system(roc::rocfft FFT)
     elseif(WarpX_COMPUTE STREQUAL SYCL)
