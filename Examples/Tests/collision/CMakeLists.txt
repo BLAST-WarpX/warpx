@@ -152,6 +152,26 @@ add_warpx_test(
 )
 
 add_warpx_test(
+    test_1d_charge_exchange_background_mcc  # name
+    1  # dims
+    1  # nprocs
+    inputs_test_1d_charge_exchange_background_mcc  # inputs
+    "analysis_charge_exchange_background_mcc.py"  # analysis
+    OFF  # checksum
+    OFF  # dependency
+)
+
+add_warpx_test(
+    test_1d_charge_exchange_background_mcc_backward  # name
+    1  # dims
+    1  # nprocs
+    inputs_test_1d_charge_exchange_background_mcc_backward  # inputs
+    "analysis_charge_exchange_background_mcc.py --backward"  # analysis
+    OFF  # checksum
+    OFF  # dependency
+)
+
+add_warpx_test(
     test_2d_charge_exchange_dsmc  # name
     2  # dims
     1  # nprocs

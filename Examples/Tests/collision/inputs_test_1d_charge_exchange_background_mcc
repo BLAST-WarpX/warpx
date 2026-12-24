@@ -1,0 +1,3 @@
+# Charge exchange with background_mcc, default (forward) scattering angle model:
+# an ion that undergoes charge exchange takes the velocity of a background atom.
+FILE = inputs_base_1d_charge_exchange_background_mcc

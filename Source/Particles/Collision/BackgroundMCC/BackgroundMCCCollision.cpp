@@ -394,7 +394,8 @@ void BackgroundMCCCollision::doBackgroundCollisionsWithinTile
                                   // by the process's scattering angle model, and any inelastic
                                   // energy loss is passed as the (released) reaction energy.
                                   // The background particle is treated as a reservoir: its recoil
-                                  // is computed as the second product but discarded.
+                                  // is computed as the second product but discarded (except for
+                                  // charge exchange, see below).
                                   amrex::ParticleReal u1x_out, u1y_out, u1z_out;
                                   amrex::ParticleReal u2x_out, u2y_out, u2z_out;
                                   TwoProductComputeProductMomenta(
@@ -408,11 +409,23 @@ void BackgroundMCCCollision::doBackgroundCollisionsWithinTile
                                       /*energy_range_status=*/nullptr,
                                       engine);
 
-                                  // update projectile velocity with new components in labframe
-                                  // (the background-gas recoil u2*_out is discarded)
-                                  ux[ip] = u1x_out;
-                                  uy[ip] = u1y_out;
-                                  uz[ip] = u1z_out;
+                                  if (scattering_process.m_type == ScatteringProcessType::CHARGE_EXCHANGE) {
+                                      // In A+ + B -> A + B+, the ion that remains after the collision
+                                      // is B+, i.e. the second product. The macroparticle therefore
+                                      // continues as B+ and takes its velocity, while the neutral A
+                                      // (first product) is discarded. This matches DSMC, where B+ also
+                                      // receives the second product's momentum. With the default
+                                      // `forward` model, B+ keeps the velocity of the background atom.
+                                      ux[ip] = u2x_out;
+                                      uy[ip] = u2y_out;
+                                      uz[ip] = u2z_out;
+                                  } else {
+                                      // update projectile velocity with new components in labframe
+                                      // (the background-gas recoil u2*_out is discarded)
+                                      ux[ip] = u1x_out;
+                                      uy[ip] = u1y_out;
+                                      uz[ip] = u1z_out;
+                                  }
                                   break;
                               }
                           }
