@@ -4043,6 +4043,7 @@ Two families of Maxwell solvers are implemented in WarpX, based on the Finite-Di
 
     - ``vacuum``: vacuum properties are used in the Maxwell solver.
     - ``macroscopic``: macroscopic Maxwell equation is evaluated. If this option is selected, then the corresponding properties of the medium must be provided using :pp:param:`macroscopic.sigma`, :pp:param:`macroscopic.epsilon`, and :pp:param:`macroscopic.mu` for each case where the initialization style is ``constant``.  Otherwise if the initialization style uses the parser, :pp:param:`macroscopic.sigma_function(x,y,z)`, :pp:param:`macroscopic.epsilon_function(x,y,z)` and/or :pp:param:`macroscopic.mu_function(x,y,z)` must be provided using the parser initialization style for spatially varying macroscopic properties.
+      In RZ geometry, the macroscopic solver only works with the Yee solver and the vacuum permeability ``mu0``, and the medium is axisymmetric: the functions are evaluated with ``x`` as the radius and ``y = 0``, and the same properties apply to all azimuthal modes. It is not available in the 1D radial geometries (``RCYLINDER``, ``RSPHERE``).
 
     If :pp:param:`algo.em_solver_medium` is not specified, ``vacuum`` is the default.
 

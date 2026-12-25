@@ -330,6 +330,15 @@ class FiniteDifferenceSolver
             int lev,
             amrex::Real dt );
 
+        template< typename T_Algo, typename T_MacroAlgo >
+        void MacroscopicEvolveECylindrical (
+            ablastr::fields::VectorField const& Efield,
+            ablastr::fields::VectorField const& Bfield,
+            ablastr::fields::VectorField const& Jfield,
+            std::array< std::unique_ptr<amrex::iMultiFab>,3 > const& eb_update_E,
+            amrex::Real dt,
+            std::unique_ptr<MacroscopicProperties> const& macroscopic_properties);
+
         template< typename T_Algo >
         void EvolveFCylindrical (
             amrex::MultiFab* Ffield,

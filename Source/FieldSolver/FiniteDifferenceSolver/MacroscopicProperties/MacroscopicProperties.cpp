@@ -3,6 +3,7 @@
 #include "Fields.H"
 #include "Utils/Parser/ParserUtils.H"
 #include "Utils/TextMsg.H"
+#include "Utils/WarpXConst.H"
 
 #include <ablastr/warn_manager/WarnManager.H>
 
@@ -19,6 +20,7 @@
 
 #include <AMReX_BaseFwd.H>
 
+#include <cmath>
 #include <memory>
 #include <sstream>
 
@@ -176,6 +178,18 @@ MacroscopicProperties::InitData (
             geom.CellSizeArray(), geom.ProbDomain());
 
     }
+#if defined(WARPX_DIM_RZ)
+    // The RZ macroscopic E-field update computes H as B/mu0
+    {
+        amrex::Real const rel_tol = 1.e-6_rt;
+        amrex::Real const mu_min = m_mu_mf->min(0);
+        amrex::Real const mu_max = m_mu_mf->max(0);
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            std::abs(mu_min - PhysConst::mu0) <= rel_tol*PhysConst::mu0 &&
+            std::abs(mu_max - PhysConst::mu0) <= rel_tol*PhysConst::mu0,
+            "In RZ geometry, the macroscopic solver only supports the vacuum permeability `mu`.");
+    }
+#endif
 
     const amrex::IntVect sigma_stag = m_sigma_mf->ixType().toIntVect();
     const amrex::IntVect epsilon_stag = m_eps_mf->ixType().toIntVect();
