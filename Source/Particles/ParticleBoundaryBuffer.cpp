@@ -162,7 +162,8 @@ struct CopyAndTimestamp {
     amrex::Real m_dt;
     int m_idim;
     int m_iside;
-
+    amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> m_plo;
+    amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> m_phi;
 
     template <typename DstData, typename SrcData>
     AMREX_GPU_HOST_DEVICE
@@ -180,16 +181,65 @@ struct CopyAndTimestamp {
             dst.m_runtime_idata[j][dst_i] = src.m_runtime_idata[j][src_i];
         }
 
-        dst.m_runtime_idata[m_step_index][dst_i] = m_step;
-        dst.m_runtime_rdata[m_delta_index][dst_i] = 0._rt; //delta_fraction is initialized to zero
-        dst.m_runtime_rdata[m_time_index][dst_i] = m_cur_time;
+        // --- 1. Inward-pointing unit normal ---
+        // iside == 0 (lo) -> +1.0, iside == 1 (hi) -> -1.0
+        amrex::GpuArray<amrex::Real, 3> n = {0._rt, 0._rt, 0._rt};
+        n[m_idim] = amrex::Real(1 - 2 * m_iside);
 
-        //calculation of the normal to the boundary
-        std::array<double, 3> n = {0.0, 0.0, 0.0};
-        n[m_idim]=1-2*m_iside;
-        dst.m_runtime_rdata[m_normal_index][dst_i]= n[0];
-        dst.m_runtime_rdata[m_normal_index+1][dst_i]= n[1];
-        dst.m_runtime_rdata[m_normal_index+2][dst_i]= n[2];
+        // In 2D (AMREX_SPACEDIM == 2), idim == 1 corresponds to z (index 2 in nx,ny,nz)
+#if defined(WARPX_DIM_XZ) || defined(WARPX_DIM_RZ)
+        dst.m_runtime_rdata[m_normal_index][dst_i]     = (m_idim == 0) ? n[0] : 0._rt;
+        dst.m_runtime_rdata[m_normal_index + 1][dst_i] = 0._rt;
+        dst.m_runtime_rdata[m_normal_index + 2][dst_i] = (m_idim == 1) ? n[1] : 0._rt;
+#else
+        dst.m_runtime_rdata[m_normal_index][dst_i]     = n[0];
+        dst.m_runtime_rdata[m_normal_index + 1][dst_i] = n[1];
+        dst.m_runtime_rdata[m_normal_index + 2][dst_i] = n[2];
+#endif
+
+        // --- 2. Relativistic velocity v = u / gamma ---
+        const amrex::Real ux = dst.m_rdata[PIdx::ux][dst_i];
+        const amrex::Real uy = dst.m_rdata[PIdx::uy][dst_i];
+        const amrex::Real uz = dst.m_rdata[PIdx::uz][dst_i];
+        const amrex::Real inv_c2 = 1._rt / (PhysConst::c * PhysConst::c);
+        const amrex::Real inv_gamma = 1._rt / std::sqrt(1._rt + (ux*ux + uy*uy + uz*uz) * inv_c2);
+
+        const amrex::Real vx = ux * inv_gamma;
+        const amrex::Real vy = uy * inv_gamma;
+        const amrex::Real vz = uz * inv_gamma;
+
+        // Velocity component along the boundary axis
+#if defined(WARPX_DIM_XZ) || defined(WARPX_DIM_RZ)
+        const amrex::Real v_axis = (m_idim == 0) ? vx : vz;
+#else
+        const amrex::Real v_axis = (m_idim == 0) ? vx : ((m_idim == 1) ? vy : vz);
+#endif
+
+        // --- 3. Exact backtrack to the boundary plane ---
+        const amrex::Real pos_wall = (m_iside == 0) ? m_plo[m_idim] : m_phi[m_idim];
+        const amrex::Real pos_axis = dst.m_rdata[m_idim][dst_i];
+        const amrex::Real d_past = pos_axis - pos_wall;
+
+        amrex::Real dt_since_hit = (v_axis != 0._rt) ? (d_past / v_axis) : 0._rt;
+        // Clamp to [0, m_dt] to guard against numerical edge cases
+        dt_since_hit = amrex::max(0._rt, amrex::min(m_dt, dt_since_hit));
+
+        // Snap the boundary axis exactly to the wall and backtrack the other axes
+#if defined(WARPX_DIM_XZ) || defined(WARPX_DIM_RZ)
+        dst.m_rdata[0][dst_i] = (m_idim == 0) ? pos_wall : (dst.m_rdata[0][dst_i] - vx * dt_since_hit);
+        dst.m_rdata[1][dst_i] = (m_idim == 1) ? pos_wall : (dst.m_rdata[1][dst_i] - vz * dt_since_hit);
+#else
+        dst.m_rdata[0][dst_i] = (m_idim == 0) ? pos_wall : (dst.m_rdata[0][dst_i] - vx * dt_since_hit);
+        dst.m_rdata[1][dst_i] = (m_idim == 1) ? pos_wall : (dst.m_rdata[1][dst_i] - vy * dt_since_hit);
+        dst.m_rdata[2][dst_i] = (m_idim == 2) ? pos_wall : (dst.m_rdata[2][dst_i] - vz * dt_since_hit);
+#endif
+
+        // --- 4. Store timestamps ---
+        // Remaining time in the step after hitting the wall
+        const amrex::Real delta_t = m_dt - dt_since_hit;
+        dst.m_runtime_idata[m_step_index][dst_i] = m_step;
+        dst.m_runtime_rdata[m_delta_index][dst_i] = delta_t;
+        dst.m_runtime_rdata[m_time_index][dst_i] = m_cur_time - dt_since_hit;
 
         // flip id to positive in destination
         amrex::ParticleIDWrapper{dst.m_idcpu[dst_i]}.make_valid();
@@ -460,7 +510,7 @@ void ParticleBoundaryBuffer::gatherParticlesFromDomainBoundaries (
                           amrex::filterAndTransformParticles(ptile_buffer, ptile,
                                                              predicate,
                                                              CopyAndTimestamp{step_scraped_index, delta_index, time_scraped_index, normal_index,
-                                                                              step_scraped, cur_time, dt, idim, iside},
+                                                                    step_scraped, cur_time, dt, idim, iside, plo, phi},
                                                              0, dst_index);
                         }
                     }
