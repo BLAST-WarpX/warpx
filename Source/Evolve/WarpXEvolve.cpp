@@ -857,7 +857,7 @@ void WarpX::HandleParticlesAtBoundaries (int step, amrex::Real cur_time, int num
     }
 }
 
-void WarpX::SyncCurrentAndRho ()
+void WarpX::SyncCurrentAndRho (bool const sync_rho)
 {
     using warpx::fields::FieldType;
 
@@ -872,7 +872,7 @@ void WarpX::SyncCurrentAndRho ()
             // TODO Replace current_cp with current_cp_vay once Vay deposition is implemented with MR
 
             SyncCurrent(current_fp_string);
-            SyncRho();
+            if (sync_rho) { SyncRho(); }
 
         }
         else // no periodic single box
@@ -884,7 +884,7 @@ void WarpX::SyncCurrentAndRho ()
                 current_deposition_algo != CurrentDepositionAlgo::Vay)
             {
                 SyncCurrent("current_fp");
-                SyncRho();
+                if (sync_rho) { SyncRho(); }
             }
 
             if (current_deposition_algo == CurrentDepositionAlgo::Vay)
@@ -904,7 +904,7 @@ void WarpX::SyncCurrentAndRho ()
     else // FDTD
     {
         SyncCurrent("current_fp");
-        SyncRho();
+        if (sync_rho) { SyncRho(); }
     }
 
 }

@@ -1262,9 +1262,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
     // are deposited, or a reduce subset that is only used for the PC.
     const bool full_mass_matrices = implicit_options.use_mass_matrices_jacobian;
 
-    const int* nsuborbits = (HasiAttrib("nsuborbits") ? pti.GetiAttribs("nsuborbits").dataPtr() + offset : nullptr);
-
-    // Not doing shared memory deposition, call normal kernels
+    // Suborbit particles use their full-step centered state for this approximate response.
     if (WarpX::current_deposition_algo == CurrentDepositionAlgo::Villasenor) {
 
 #if !defined(WARPX_DIM_1D_Z)
@@ -1289,7 +1287,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
         if (particle_shape == 1 && full_mass_matrices) {
             doVillasenorSigmaDeposition<1,true,WarpX::villasenor_mass_matrices_max_grid_crossings>(
                     xp_n_data, yp_n_data, zp_n_data,
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     WarpX::particle_max_grid_crossings,
@@ -1303,7 +1301,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
         } else if (particle_shape == 1 && !full_mass_matrices) {
             doVillasenorSigmaDeposition<1,false,WarpX::villasenor_mass_matrices_max_grid_crossings>(
                     xp_n_data, yp_n_data, zp_n_data,
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     WarpX::particle_max_grid_crossings,
@@ -1317,7 +1315,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
         } else if (particle_shape == 2 && full_mass_matrices) {
             doVillasenorSigmaDeposition<2,true,WarpX::villasenor_mass_matrices_max_grid_crossings>(
                     xp_n_data, yp_n_data, zp_n_data,
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     WarpX::particle_max_grid_crossings,
@@ -1331,7 +1329,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
         } else if (particle_shape == 2 && !full_mass_matrices) {
             doVillasenorSigmaDeposition<2,false,WarpX::villasenor_mass_matrices_max_grid_crossings>(
                     xp_n_data, yp_n_data, zp_n_data,
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     WarpX::particle_max_grid_crossings,
@@ -1345,7 +1343,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
         } else if (particle_shape == 3 && full_mass_matrices) {
             doVillasenorSigmaDeposition<3,true,WarpX::villasenor_mass_matrices_max_grid_crossings>(
                     xp_n_data, yp_n_data, zp_n_data,
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     WarpX::particle_max_grid_crossings,
@@ -1359,7 +1357,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
         } else if (particle_shape == 3 && !full_mass_matrices) {
             doVillasenorSigmaDeposition<3,false,WarpX::villasenor_mass_matrices_max_grid_crossings>(
                     xp_n_data, yp_n_data, zp_n_data,
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     WarpX::particle_max_grid_crossings,
@@ -1373,7 +1371,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
         } else if (particle_shape == 4 && full_mass_matrices) {
             doVillasenorSigmaDeposition<4,true,WarpX::villasenor_mass_matrices_max_grid_crossings>(
                     xp_n_data, yp_n_data, zp_n_data,
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     WarpX::particle_max_grid_crossings,
@@ -1387,7 +1385,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
         } else if (particle_shape == 4 && !full_mass_matrices) {
             doVillasenorSigmaDeposition<4,false,WarpX::villasenor_mass_matrices_max_grid_crossings>(
                     xp_n_data, yp_n_data, zp_n_data,
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     WarpX::particle_max_grid_crossings,
@@ -1409,7 +1407,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
 
         if        (particle_shape == 1 && full_mass_matrices) {
             doDirectSigmaDeposition<1,true>(
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     Sxx_arr, Sxy_arr, Sxz_arr,
@@ -1422,7 +1420,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
                     np_to_deposit, dt, dinv, xyzmin, lo, qs, mass);
         } else if  (particle_shape == 1 && !full_mass_matrices) {
             doDirectSigmaDeposition<1,false>(
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     Sxx_arr, Sxy_arr, Sxz_arr,
@@ -1435,7 +1433,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
                     np_to_deposit, dt, dinv, xyzmin, lo, qs, mass);
         } else if (particle_shape == 2 && full_mass_matrices) {
             doDirectSigmaDeposition<2,true>(
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     Sxx_arr, Sxy_arr, Sxz_arr,
@@ -1448,7 +1446,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
                     np_to_deposit, dt, dinv, xyzmin, lo, qs, mass);
         } else if (particle_shape == 2 && !full_mass_matrices) {
             doDirectSigmaDeposition<2,false>(
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     Sxx_arr, Sxy_arr, Sxz_arr,
@@ -1461,7 +1459,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
                     np_to_deposit, dt, dinv, xyzmin, lo, qs, mass);
         } else if (particle_shape == 3 && full_mass_matrices) {
             doDirectSigmaDeposition<3,true>(
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     Sxx_arr, Sxy_arr, Sxz_arr,
@@ -1474,7 +1472,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
                     np_to_deposit, dt, dinv, xyzmin, lo, qs, mass);
         } else if (particle_shape == 3 && !full_mass_matrices) {
             doDirectSigmaDeposition<3,false>(
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     Sxx_arr, Sxy_arr, Sxz_arr,
@@ -1487,7 +1485,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
                     np_to_deposit, dt, dinv, xyzmin, lo, qs, mass);
         } else if (particle_shape == 4 && full_mass_matrices) {
             doDirectSigmaDeposition<4,true>(
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     Sxx_arr, Sxy_arr, Sxz_arr,
@@ -1500,7 +1498,7 @@ WarpXParticleContainer::DepositMassMatrices (WarpXParIter& pti, const RealVector
                     np_to_deposit, dt, dinv, xyzmin, lo, qs, mass);
         } else if (particle_shape == 4 && !full_mass_matrices) {
             doDirectSigmaDeposition<4,false>(
-                    GetPosition, nsuborbits, wp.dataPtr() + offset,
+                    GetPosition, wp.dataPtr() + offset,
                     uxp_n.dataPtr() + offset, uyp_n.dataPtr() + offset, uzp_n.dataPtr() + offset,
                     uxp.dataPtr() + offset, uyp.dataPtr() + offset, uzp.dataPtr() + offset,
                     Sxx_arr, Sxy_arr, Sxz_arr,
