@@ -830,8 +830,28 @@ void WarpX::HandleParticlesAtBoundaries (int step, amrex::Real cur_time, int num
         mypc->Redistribute();
     }
 
+
+    // interact the particles with particle sinks (if present)
+    if (ParticleSink::enabled()) {
+
+        mypc->ScrapeParticlesAtEB(*m_particle_sinks);
+
+        const auto sink_ptrs = m_particle_sinks->get_active_distance_fields();
+        if (!sink_ptrs.empty()) {
+            m_particle_boundary_buffer->gatherParticlesFromDistanceFields(*mypc, sink_ptrs, step+1, cur_time);
+        }
+
+        if (m_particle_sinks->has_absorbing_sinks()) {
+            mypc->deleteInvalidParticles();
+        }
+        if (m_particle_sinks->has_reflecting_or_thermal_sinks())
+        {
+            mypc->Redistribute();
+        }
+    }
+
     // interact the particles with EB walls (if present)
-    if (EB::enabled()) {
+    if (EB::enabled() and eb_particle_boundary != ParticleBoundaryType::Transparent) {
         using warpx::fields::FieldType;
         mypc->ScrapeParticlesAtEB(m_fields.get_mr_levels(FieldType::distance_to_eb, finest_level));
         m_particle_boundary_buffer->gatherParticlesFromEmbeddedBoundaries(
