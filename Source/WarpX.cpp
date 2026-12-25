@@ -458,6 +458,9 @@ WarpX::WarpX ()
 
     m_dielectric_materials = std::make_unique<DielectricMaterials>();
     m_dielectric_materials->ReadParameters();
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        !HasDielectricMaterials() || maxLevel() == 0,
+        "Dielectric materials are not compatible with mesh refinement yet.");
 
     if (m_em_solver_medium == MediumForEM::Macroscopic) {
         // create object for macroscopic solver
@@ -2361,6 +2364,12 @@ WarpX::MakeNewLevelFromScratch (int lev, Real time, const BoxArray& new_grids,
 
     AllocLevelData(lev, new_grids, new_dmap);
     InitLevelData(lev, time);
+
+    // The dielectric geometry is needed before the particles are initialized,
+    // so that particles injected inside dielectric materials can be removed.
+    if (HasDielectricMaterials()) {
+        m_dielectric_materials->InitLevelData(*this, lev);
+    }
 }
 
 // This is a virtual function.
