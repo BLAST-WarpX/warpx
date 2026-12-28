@@ -404,6 +404,56 @@ void WarpX::HybridPICDepositRhoAndJ ()
     FinalizeRho();
     FinalizeJ();
 
+#ifdef WARPX_DIM_RZ
+    // Multimode: impose the on-axis regularity of the deposited rho and J_i
+    // used by the Ohm's-law solve. Scalars and z components have vanishing
+    // m >= 1 modes at r = 0, which the deposition (divided by the small axis
+    // volume) does not reproduce. The transverse m = 1 current is finite on
+    // the axis with J_theta,1 = -i J_r,1; J_r is cell-centered in r and is
+    // extrapolated linearly to r = 0 from its two innermost cells.
+    if (n_rz_azimuthal_modes > 1 && Geom(0).ProbLo(0) == 0._rt) {
+        for (int lev = 0; lev <= finest_level; ++lev) {
+            amrex::MultiFab& rho = *m_fields.get(FieldType::rho_fp, lev);
+            amrex::MultiFab& Jr = *m_fields.get(FieldType::current_fp, Direction{0}, lev);
+            amrex::MultiFab& Jt = *m_fields.get(FieldType::current_fp, Direction{1}, lev);
+            amrex::MultiFab& Jz = *m_fields.get(FieldType::current_fp, Direction{2}, lev);
+            // Mode components: m = 0, then (Re, Im) of each m >= 1
+            const int nc = 2*n_rz_azimuthal_modes - 1;
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+            for (amrex::MFIter mfi(rho, TilingIfNotGPU()); mfi.isValid(); ++mfi) {
+                // The axis nodes of this tile, for each field with its own
+                // staggering in z: together, the tiles then cover every
+                // point of each field.
+                const auto axis_box = [&mfi] (amrex::MultiFab const& mf) {
+                    amrex::Box bx = mfi.tilebox(mf.ixType().toIntVect());
+                    bx.setRange(0, 0, 1);
+                    return bx;
+                };
+                if (mfi.tilebox().smallEnd(0) > 0) { continue; }
+                amrex::Array4<amrex::Real> const& rho_arr = rho.array(mfi);
+                amrex::Array4<amrex::Real> const& Jr_arr = Jr.array(mfi);
+                amrex::Array4<amrex::Real> const& Jt_arr = Jt.array(mfi);
+                amrex::Array4<amrex::Real> const& Jz_arr = Jz.array(mfi);
+                amrex::ParallelFor(axis_box(rho), [=] AMREX_GPU_DEVICE (int i, int j, int k) {
+                    for (int n = 1; n < nc; ++n) { rho_arr(i, j, k, n) = 0._rt; }
+                });
+                amrex::ParallelFor(axis_box(Jz), [=] AMREX_GPU_DEVICE (int i, int j, int k) {
+                    for (int n = 1; n < nc; ++n) { Jz_arr(i, j, k, n) = 0._rt; }
+                });
+                amrex::ParallelFor(axis_box(Jt), [=] AMREX_GPU_DEVICE (int i, int j, int k) {
+                    const amrex::Real Jr1_re = 1.5_rt*Jr_arr(i, j, k, 1) - 0.5_rt*Jr_arr(i+1, j, k, 1);
+                    const amrex::Real Jr1_im = 1.5_rt*Jr_arr(i, j, k, 2) - 0.5_rt*Jr_arr(i+1, j, k, 2);
+                    Jt_arr(i, j, k, 1) =  Jr1_im;
+                    Jt_arr(i, j, k, 2) = -Jr1_re;
+                    for (int n = 3; n < nc; ++n) { Jt_arr(i, j, k, n) = 0._rt; }
+                });
+            }
+        }
+    }
+#endif
+
     // SyncCurrent does not include a call to FillBoundary, but it is needed
     // for the hybrid-PIC solver since current values are interpolated to
     // a nodal grid
