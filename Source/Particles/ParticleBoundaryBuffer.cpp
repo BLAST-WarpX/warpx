@@ -205,13 +205,12 @@ struct CopyAndTimestamp {
         const amrex::Real inv_gamma = 1._rt / std::sqrt(1._rt + (ux*ux + uy*uy + uz*uz) * inv_c2);
 
         const amrex::Real vx = ux * inv_gamma;
-        const amrex::Real vy = uy * inv_gamma;
         const amrex::Real vz = uz * inv_gamma;
 
-        // Velocity component along the boundary axis
 #if defined(WARPX_DIM_XZ) || defined(WARPX_DIM_RZ)
         const amrex::Real v_axis = (m_idim == 0) ? vx : vz;
 #else
+        const amrex::Real vy = uy * inv_gamma;
         const amrex::Real v_axis = (m_idim == 0) ? vx : ((m_idim == 1) ? vy : vz);
 #endif
 
@@ -220,7 +219,7 @@ struct CopyAndTimestamp {
         const amrex::Real pos_axis = dst.m_rdata[m_idim][dst_i];
         const amrex::Real d_past = pos_axis - pos_wall;
 
-        amrex::Real dt_since_hit = (v_axis != 0._rt) ? (d_past / v_axis) : 0._rt;
+        amrex::Real dt_since_hit = (std::abs(v_axis) > 0._rt) ? (d_past / v_axis) : 0._rt;
         // Clamp to [0, m_dt] to guard against numerical edge cases
         dt_since_hit = amrex::max(0._rt, amrex::min(m_dt, dt_since_hit));
 
