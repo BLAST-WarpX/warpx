@@ -421,6 +421,9 @@ public:
      */
     void ComputeDiags (int step) final;
 
+    /** The Poynting flux is integrated over time */
+    [[nodiscard]] bool IsTimeIntegral () const final { return true; }
+
     /**
      * \brief Call the routine to compute the Poynting flux at the mid step time level
      *

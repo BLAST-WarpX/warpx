@@ -245,7 +245,7 @@ WarpX::InitFromCheckpoint ()
         // The accelerator lattice element finder was set up in AllocLevelData above, before the
         // time of the last Galilean shift was read, and thus with the wrong grid location
         for (int lev = 0; lev < nlevs; ++lev) {
-            m_accelerator_lattice[lev]->UpdateElementFinder(lev, gett_new());
+            m_accelerator_lattice->UpdateElementFinder(lev, gett_new());
         }
 
         for (int idiag = 0; idiag < multi_diags->GetTotalDiags(); ++idiag)

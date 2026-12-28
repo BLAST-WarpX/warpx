@@ -59,11 +59,8 @@ LoadBalanceEfficiency::LoadBalanceEfficiency (const std::string& rd_name)
 }
 
 // Get the load balance efficiency
-void LoadBalanceEfficiency::ComputeDiags (int step)
+void LoadBalanceEfficiency::ComputeDiags (int /*step*/)
 {
-    // Judge if the diags should be done
-    if (!m_intervals.contains(step+1)) { return; }
-
     // get a reference to WarpX instance
     auto & warpx = WarpX::GetInstance();
 

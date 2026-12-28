@@ -189,11 +189,8 @@ BeamRelevant::BeamRelevant (const std::string& rd_name)
 // end constructor
 
 // function that compute beam relevant quantities
-void BeamRelevant::ComputeDiags (int step)
+void BeamRelevant::ComputeDiags (int /*step*/)
 {
-    // Judge if the diags should be done
-    if (!m_intervals.contains(step+1)) { return; }
-
     // get MultiParticleContainer class object
     const auto & mypc = WarpX::GetInstance().GetPartContainer();
 

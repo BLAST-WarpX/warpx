@@ -6,8 +6,10 @@
 
 #include "Python/pyWarpX.H"
 
+#include <Fields.H>
 #include <Particles/MultiParticleContainer.H>
 #include <Utils/WarpXAlgorithmSelection.H>
+#include <WarpX.H>
 
 #include <AMReX_GpuContainers.H>
 #include <AMReX_MultiFab.H>
@@ -50,6 +52,60 @@ strength_E, strength_B: floats
                 return mpc.GetChargeDensityOnLevel(lev, local, finalize);
             },
             py::arg("lev"), py::arg("local"), py::arg("finalize") = true
+        )
+
+        .def("deposit_current",
+            [](MultiParticleContainer& mpc, amrex::Real dt, amrex::Real relative_time)
+            {
+                using ablastr::fields::Direction;
+                using warpx::fields::FieldType;
+
+                auto& warpx = WarpX::GetInstance();
+                const int finest_level = warpx.finestLevel();
+                auto const current_fp = warpx.m_fields.get_mr_levels_alldirs(
+                    FieldType::current_fp, finest_level);
+
+                // All particles deposit to current_fp here, so the deposition buffers
+                // must be empty when SyncCurrent adds them to the coarser level.
+                for (int lev = 1; lev <= finest_level; ++lev) {
+                    for (int idim = 0; idim < 3; ++idim) {
+                        if (warpx.m_fields.has(FieldType::current_buf, Direction{idim}, lev)) {
+                            warpx.m_fields.get(FieldType::current_buf, Direction{idim}, lev)->setVal(0.0);
+                        }
+                    }
+                }
+
+                // Zeroes current_fp, then adds the deposits of all species
+                mpc.DepositCurrent(current_fp, dt, relative_time);
+                // Sum guard cells and transfer between levels once, after all species
+                // have deposited: summing after each species would double-count the
+                // guard-cell values.
+                warpx.SyncCurrent("current_fp");
+                warpx.FinalizeJ();
+            },
+            py::arg("dt"), py::arg("relative_time"),
+            R"pbdoc(Deposit the current density of all species into ``current_fp`` on all levels.
+
+The previous values of ``current_fp`` are overwritten. As in a regular time step,
+guard cells are summed, the filter is applied (if enabled), contributions are
+transferred between mesh refinement levels, and boundary conditions are applied.
+In cylindrical and spherical geometries, the current deposited at negative radius
+is folded and the inverse radial volume scaling is applied, so that the result is
+a physical current density.
+
+This is useful when the current density is not otherwise deposited, e.g., with
+the electrostatic solver.
+
+Parameters
+----------
+dt: float
+  Time step, used by the deposition algorithm
+relative_time: float
+  Time at which to deposit J, relative to the time of the current positions of the particles,
+  e.g., ``-0.5*dt`` after a step, when positions are at step n+1 and momenta at n+1/2.
+  Note that with ``warpx.synchronize_velocity_for_diagnostics = 1`` (the default), the momenta
+  are also at n+1 in the ``afterstep`` callback of diagnostic steps and of the last step
+  of each ``step()`` call.)pbdoc"
         )
 
         .def("push_p",

@@ -642,16 +642,31 @@ void FiniteDifferenceSolver::HybridPICSolveECylindrical (
             Bz_ext = Bfield_external[2]->array(mfi);
         }
 
+        // Extract cylindrical specific parameters
+        Real const dr = m_dr;
+        Real const rmin = m_rmin;
+
         // Loop over the cells and update the nodal E field
         amrex::ParallelFor(mfi.tilebox(), [=] AMREX_GPU_DEVICE (int i, int j, int /*k*/){
 
-            // interpolate the total current to a nodal grid
-            auto const jr_interp = Interp(Jr, Jr_stag, nodal, coarsen, i, j, 0, 0);
+            // interpolate the total current and the ion current to a nodal grid
+
+            // J_r is cell-centered in r. Its two neighbors of this node are
+            // averaged with their radius as weight. Below, the r component of
+            // (J - J_i) x B is averaged back from the nodes to the cell
+            // centers with weights 1/2. Under the volume weight r, these two
+            // averages are transposes of each other, so with uniform
+            // density the J x B part of the nodal E does no work on J.
+            // On the axis J_r (m = 0) vanishes by symmetry.
+            Real const r_node = rmin + i*dr;
+            Real jr_interp = 0._rt;
+            Real jir_interp = 0._rt;
+            if (r_node > 0.5_rt*dr) {
+                jr_interp = T_Algo::DownwardRadiusWeightedAverage(Jr, r_node, dr, i, j, 0, 0);
+                jir_interp = T_Algo::DownwardRadiusWeightedAverage(Jir, r_node, dr, i, j, 0, 0);
+            }
             auto const jtheta_interp = Interp(Jtheta, Jtheta_stag, nodal, coarsen, i, j, 0, 0);
             auto const jz_interp = Interp(Jz, Jz_stag, nodal, coarsen, i, j, 0, 0);
-
-            // interpolate the ion current to a nodal grid
-            auto const jir_interp = Interp(Jir, Jr_stag, nodal, coarsen, i, j, 0, 0);
             auto const jit_interp = Interp(Jit, Jtheta_stag, nodal, coarsen, i, j, 0, 0);
             auto const jiz_interp = Interp(Jiz, Jz_stag, nodal, coarsen, i, j, 0, 0);
 
@@ -969,10 +984,13 @@ void FiniteDifferenceSolver::HybridPICSolveECylindrical (
                         if (r > 0.5_rt*dr) {
                             nabla2Jz += T_Algo::Dr_rDr_over_r(Jz, r, dr, coefs_r, n_coefs_r, i, j, 0, 0);
                         } else {
-                            // Special handling of the hyper-resistivity term on axis to avoid division by zero
-                            // and ensure that Jz remains well-behaved on axis for m=0 mode
-                            // This works since there is a symmetry condition on axis that cancels the geometric 1/r term
-                            nabla2Jz += T_Algo::Drr(Jz, coefs_r, n_coefs_r, i, j, 0, 0);
+                            // On the axis, (1/r) d/dr (r dJz/dr) is the flux of dJz/dr
+                            // through the cylinder of radius dr/2 around the axis,
+                            // divided by the area of its cross section:
+                            // 2 pi (dr/2) [Jz(dr) - Jz(0)]/dr / (pi dr^2/4).
+                            // This is the same on-axis rule as for the curl in Ampere's law,
+                            // and it does not read the guard cell below the axis.
+                            nabla2Jz += 4._rt*(Jz(i+1, j, 0) - Jz(i, j, 0))/(dr*dr);
                         }
 
                         Ez(i, j, 0) -= eta_h(rho_val, btot_val) * nabla2Jz;

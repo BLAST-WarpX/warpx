@@ -379,13 +379,22 @@ bool FieldProbe::ProbeInDomain () const
 
 void FieldProbe::ComputeDiags (int step)
 {
-    // Judge if the diags should be done
-    if (!m_field_probe_integrate)
-    {
-        if (!m_intervals.contains(step+1)) { return; }
-    }
+    // When integrating, the fields are accumulated at every step but the
+    // output data is only filled at the output intervals
+    bool const fill_output = !m_field_probe_integrate || m_intervals.contains(step+1);
+
     // get a reference to WarpX instance
     auto & warpx = WarpX::GetInstance();
+
+    // Moving-window and Galilean shifts change probe positions relative to grid boxes.
+    // Redistribute before gathering; load balancing handles mapping changes.
+    if (WarpX::do_moving_window ||
+        warpx.m_v_galilean[0] != 0._rt ||
+        warpx.m_v_galilean[1] != 0._rt ||
+        warpx.m_v_galilean[2] != 0._rt)
+    {
+        m_probe.Redistribute();
+    }
 
     // get number of mesh-refinement levels
     const auto nLevel = warpx.finestLevel() + 1;
@@ -461,7 +470,7 @@ void FieldProbe::ComputeDiags (int step)
             numparticles += pti.numParticles();
         }
 
-        if (m_intervals.contains(step+1))
+        if (fill_output)
         {
             // reset m_data vector to clear pushed values. Reserves data
             m_data.clear();
@@ -587,7 +596,7 @@ void FieldProbe::ComputeDiags (int step)
                 });// ParallelFor Close
                 // this check is here because for m_field_probe_integrate == True, we always compute
                 // but we only write when we truly are in an output interval step
-                if (m_intervals.contains(step+1) && np > 0)
+                if (fill_output && np > 0)
                 {
                     // This could be optimized by using shared memory.
                     amrex::Gpu::DeviceVector<amrex::Real> dv(np*noutputs);
@@ -620,7 +629,7 @@ void FieldProbe::ComputeDiags (int step)
             }
         } // end particle iterator loop
 
-        if (m_intervals.contains(step+1))
+        if (fill_output)
         {
             // returns total number of mpi notes into mpisize
             const int mpisize = ParallelDescriptor::NProcs();

@@ -58,6 +58,9 @@ public:
 
     void ComputeDiags(int step) final;
 
+    /** The luminosity is integrated over time */
+    [[nodiscard]] bool IsTimeIntegral () const final { return true; }
+
     void WriteToFile (int step) const final;
 
 private:

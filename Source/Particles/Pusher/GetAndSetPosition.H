@@ -169,8 +169,8 @@ struct GetParticlePosition
     /** \brief Extract the position coordinates of the particle as stored
      *         located at index `i + a_offset` and store them in the variables
      *         `x`, `y`, `z`
-     *         This is only different for RZ since this returns (r, theta, z)
-     *         in that case. */
+     *         For RZ and RCYLINDER, this returns (r, theta, z). For RSPHERE,
+     *         this returns (r, theta, phi). */
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
     void AsStored (const long i, RType& x, RType& y, RType& z) const noexcept
     {
@@ -297,8 +297,8 @@ struct SetParticlePosition
 
     /** \brief Set the position of the particle at index `i + a_offset`
      *         to `x`, `y`, `z`
-     *         This is only different for RZ since the input should
-     *         be (r, theta, z) in that case. */
+     *         For RZ and RCYLINDER, the input should be (r, theta, z).
+     *         For RSPHERE, the input should be (r, theta, phi). */
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
     void AsStored (const long i, RType x, RType y, RType z) const noexcept
     {

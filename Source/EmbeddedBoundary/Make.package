@@ -1,5 +1,6 @@
 CEXE_headers += EmbeddedBoundaryInit.H
 CEXE_headers += Enabled.H
+CEXE_headers += ParserIF.H
 CEXE_headers += ParticleScraper.H
 CEXE_headers += ParticleBoundaryProcess.H
 CEXE_headers += DistanceToEB.H

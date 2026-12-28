@@ -239,7 +239,7 @@ void WarpXSolverVec::copyTo ( amrex::Real* const a_arr) const
     }
 }
 
-[[nodiscard]] amrex::Real WarpXSolverVec::dotProduct ( const WarpXSolverVec&  a_X ) const
+[[nodiscard]] amrex::Real WarpXSolverVec::dotProduct ( const WarpXSolverVec&  a_X, bool a_local ) const
 {
     assertIsDefined( a_X );
     assertSameType( a_X );
@@ -264,6 +264,8 @@ void WarpXSolverVec::copyTo ( amrex::Real* const a_arr) const
             result += rtmp;
         }
     }
-    amrex::ParallelAllReduce::Sum(result, amrex::ParallelContext::CommunicatorSub());
+    if (!a_local) {
+        amrex::ParallelAllReduce::Sum(result, amrex::ParallelContext::CommunicatorSub());
+    }
     return result;
 }

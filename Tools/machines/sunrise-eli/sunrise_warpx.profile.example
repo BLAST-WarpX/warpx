@@ -1,0 +1,35 @@
+# User-local installation directory; change it before preparing sources if needed.
+export WARPX_SW_DIR="${WARPX_SW_DIR:-$HOME/sw/sunrise}"
+
+# Start from a clean module environment.
+module purge
+module load GCC/12.1.0
+module load Git/2.41.0
+module load OpenMPI/4.1.3
+module load HDF5/1.12.0
+module load FFTW3/3.3.10
+module load OpenBLAS/0.3.31
+
+# Make the system HTTPS helper available to the newer Git on login nodes.
+unset GIT_EXEC_PATH
+export PATH="$WARPX_SW_DIR/packages/cmake/cmake-3.31.12-linux-x86_64/bin:/APPS/centos7/centos79/software/Core/Git/2.41.0/bin:/usr/libexec/git-core:$PATH"
+
+# System FFTW is double precision. A user-local single-precision build is
+# installed by install_dependencies.sh.
+export FFTW_ROOT=/APPS/centos7/centos79/software/MPI/GCC-12.1-OpenMPI-4.1/FFTW3/3.3.10
+export FFTW_SINGLE_ROOT="$WARPX_SW_DIR/packages/fftw/3.3.10-gcc12-openmpi413-single"
+export PKG_CONFIG_PATH="$FFTW_SINGLE_ROOT/lib/pkgconfig:$FFTW_ROOT/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+export LD_LIBRARY_PATH="$FFTW_SINGLE_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LIBRARY_PATH="$FFTW_SINGLE_ROOT/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+
+export OPENBLAS_ROOT=/APPS/centos7/centos79/software/Compiler/GCC-12.1/OpenBLAS/0.3.31
+export HDF5_ROOT=/APPS/centos7/centos79/software/MPI/GCC-12.1-OpenMPI-4.1/HDF5/1.12.0
+export LINALG_ROOT="$WARPX_SW_DIR/packages/linalg/2025.05.28-gcc12-openblas"
+export CMAKE_PREFIX_PATH="$LINALG_ROOT:$OPENBLAS_ROOT${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+
+export CC=mpicc
+export CXX=mpicxx
+
+# Avoid oversubscription. Set OMP_NUM_THREADS to SLURM_CPUS_PER_TASK in jobs.
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1

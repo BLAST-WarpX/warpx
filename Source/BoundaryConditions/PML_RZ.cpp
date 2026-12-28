@@ -59,6 +59,20 @@ PML_RZ::PML_RZ (int lev, amrex::BoxArray const& grid_ba, amrex::DistributionMapp
     fields.alloc_init(FieldType::pml_B_fp, Direction{0}, lev, ba_Br, grid_dm, Br_fp.nComp(), Br_fp.nGrowVect(), 0.0_rt);
     fields.alloc_init(FieldType::pml_B_fp, Direction{1}, lev, ba_Bt, grid_dm, Bt_fp.nComp(), Bt_fp.nGrowVect(), 0.0_rt);
 
+    if (!m_do_pml_in_domain) {
+        // The PML is in the radial guard cells, which are not valid cells of any box.
+        // Let FillBoundary copy them to the guard cells of the neighboring boxes in z,
+        // so that all boxes have the same fields in the region that their FFTs cover.
+        amrex::Array<bool,AMREX_SPACEDIM> const radial_guards{true, false};
+        for (int dim = 0; dim < 3; ++dim) {
+            fields.get(FieldType::Efield_fp, Direction{dim}, lev)->setFaceGhostSource(radial_guards);
+            fields.get(FieldType::Bfield_fp, Direction{dim}, lev)->setFaceGhostSource(radial_guards);
+        }
+        for (int dim = 0; dim < 2; ++dim) {
+            fields.get(FieldType::pml_E_fp, Direction{dim}, lev)->setFaceGhostSource(radial_guards);
+            fields.get(FieldType::pml_B_fp, Direction{dim}, lev)->setFaceGhostSource(radial_guards);
+        }
+    }
 }
 
 void

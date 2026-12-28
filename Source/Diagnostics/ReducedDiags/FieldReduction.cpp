@@ -98,11 +98,8 @@ void FieldReduction::BackwardCompatibility ()
 
 
 // function that does an arbitrary reduction of the electromagnetic fields
-void FieldReduction::ComputeDiags (int step)
+void FieldReduction::ComputeDiags (int /*step*/)
 {
-    // Judge if the diags should be done
-    if (!m_intervals.contains(step+1)) { return; }
-
     if (m_reduction_type == ReductionType::Maximum)
     {
         ComputeFieldReduction<amrex::ReduceOpMax>();

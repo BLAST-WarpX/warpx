@@ -75,15 +75,13 @@ LoadBalanceCosts::LoadBalanceCosts (const std::string& rd_name)
 }
 
 // function that gathers costs
-void LoadBalanceCosts::ComputeDiags (int step)
+void LoadBalanceCosts::ComputeDiags (int /*step*/)
 {
     // get a reference to WarpX instance
     auto& warpx = WarpX::GetInstance();
 
-    // judge if the diags should be done
     // costs is initialized only if we're doing load balance
-    if (!m_intervals.contains(step+1) ||
-        !warpx.get_load_balance_intervals().isActivated() ) { return; }
+    if (!warpx.get_load_balance_intervals().isActivated()) { return; }
 
     // get number of boxes over all levels
     auto nLevels = warpx.finestLevel() + 1;

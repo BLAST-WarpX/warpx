@@ -51,6 +51,7 @@ This section documents quick-start guides for a selection of supercomputers that
    hpc/pitzer
    hpc/polaris
    hpc/dane
+   hpc/sunrise
    hpc/taurus
    hpc/tuolumne
 

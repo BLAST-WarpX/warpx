@@ -333,6 +333,11 @@ void DifferentialLuminosity::ComputeDiags (int step)
                 } // k
                 amrex::HostDevice::Atomic::Add(&dptr_data[num_bins], total_luminosity);
             }); // independent pairs
+
+            // bins_1, bins_2 and indep_pairs go out of scope (and their device
+            // buffers may be reused by the next box, on a different GPU stream)
+            // before the amrex::For above is guaranteed to have finished reading them
+            amrex::Gpu::streamSynchronize();
         } // boxes
     } // levels
 

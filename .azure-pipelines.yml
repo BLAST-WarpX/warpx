@@ -125,7 +125,8 @@ jobs:
       python3 -m pip install --upgrade setuptools[core]
       python3 -m pip install --upgrade wheel
       python3 -m pip install --upgrade virtualenv
-      python3 -m pip install --upgrade pipx
+      # pipx 1.19.3 fails to install into the runner's shared /opt/pipx (see https://github.com/pypa/pipx/issues/2714)
+      python3 -m pip install --upgrade "pipx<1.19.3"
       python3 -m pipx install cmake
       python3 -m pipx ensurepath
       export PATH="$HOME/.local/bin:$PATH"

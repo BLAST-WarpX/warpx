@@ -9,6 +9,10 @@
 
 #include "Preconditioner.H"
 
+#include <AMReX_ParallelContext.H>
+#include <AMReX_ParallelReduce.H>
+#include <AMReX_Vector.H>
+
 #include <string>
 
 /**
@@ -118,6 +122,21 @@ class LinearFunction
         inline RT dotProduct( const T& a_X, const T& a_Y )
         {
             return( a_X.dotProduct(a_Y) );
+        }
+
+        //! compute dot products of a_X with each vector in a_basis, using one MPI reduction
+        //! (amrex::GMRES uses this for the orthogonalization)
+        inline void dotProducts( const T& a_X, const amrex::Vector<const T*>& a_basis,
+                                 amrex::Vector<RT>& a_result )
+        {
+            a_result.resize(a_basis.size());
+            for (int j = 0; j < a_basis.size(); ++j) {
+                a_result[j] = a_X.dotProduct(*a_basis[j], true);
+            }
+            if (!a_result.empty()) {
+                amrex::ParallelAllReduce::Sum(a_result.data(), static_cast<int>(a_result.size()),
+                                              amrex::ParallelContext::CommunicatorSub());
+            }
         }
 
         //! compute 2-norm of a vector

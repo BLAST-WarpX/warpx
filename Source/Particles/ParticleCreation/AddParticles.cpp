@@ -632,8 +632,10 @@ PhysicalParticleContainer::AddPlasmaFromFile(PlasmaInjector & plasma_injector,
             // Impose t_lab as being the time stored in the openPMD file
             t_lab = it.time<double>() * it.timeUnitSI();
         }
-        std::string const ps_name = it.particles.begin()->first;
-        openPMD::ParticleSpecies ps = it.particles.begin()->second;
+        std::string const ps_name = plasma_injector.m_external_file_species_name.empty() ?
+                                        it.particles.begin()->first :
+                                        plasma_injector.m_external_file_species_name;
+        openPMD::ParticleSpecies ps = it.particles.at(ps_name);
 
         auto const npart = ps["position"]["x"].getExtent()[0];
 #if !defined(WARPX_DIM_1D_Z)  // 2D, 3D, RZ, 1D_R
@@ -1239,7 +1241,7 @@ PhysicalParticleContainer::AddPlasma (PlasmaInjector& plasma_injector, int lev, 
 
     // Remove particles that are inside the embedded boundaries
 #ifdef AMREX_USE_EB
-    if (EB::enabled())
+    if (EB::enabled() && WarpX::eb_particle_boundary != ParticleBoundaryType::Transparent)
     {
         using warpx::fields::FieldType;
         auto & warpx = WarpX::GetInstance();

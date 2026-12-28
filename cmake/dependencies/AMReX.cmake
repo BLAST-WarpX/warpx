@@ -126,7 +126,9 @@ macro(find_amrex)
         # CUDA device LTO (AMReX_CUDA_LTO, set for WarpX_IPO below) only works
         # with relocatable device code: without RDC every translation unit is
         # already device linked on its own and AMReX errors out.
-        if(WarpX_ASCENT OR WarpX_SENSEI OR
+        # Ascent does not need RDC: WarpX calls only its host API, and a static
+        # Ascent is device linked via CUDA_RESOLVE_DEVICE_SYMBOLS (CMakeLists.txt).
+        if(WarpX_SENSEI OR
            (WarpX_IPO AND WarpX_COMPUTE STREQUAL CUDA))
             set(AMReX_GPU_RDC ON CACHE BOOL "" FORCE)
         else()

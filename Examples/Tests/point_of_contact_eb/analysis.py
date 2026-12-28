@@ -17,12 +17,11 @@ yt.funcs.mylog.setLevel(0)
 ts_scraping = OpenPMDTimeSeries("./diags/diag2/particles_at_eb/")
 
 it = ts_scraping.iterations
-step_scraped, delta, x, y, z, nx, ny, nz = ts_scraping.get_particle(
-    ["stepScraped", "deltaTimeScraped", "x", "y", "z", "nx", "ny", "nz"],
+step_scraped, delta, time_scraped, x, y, z, nx, ny, nz = ts_scraping.get_particle(
+    ["stepScraped", "deltaTimeScraped", "timeScraped", "x", "y", "z", "nx", "ny", "nz"],
     species="electron",
     iteration=it,
 )
-delta_reduced = delta[0] * 1e10
 
 # Analytical results calculated
 x_analytic = -0.1983
@@ -33,21 +32,34 @@ ny_analytic = 0.13
 nz_analytic = 0.0
 
 # result obtained by analysis of simulations
+dt = 1e-10
 step_ref = 3
-delta_reduced_ref = 0.59
+delta_ref = 0.59 * dt
+time_ref = (step_ref - 1) * dt + delta_ref
 
 print("NUMERICAL coordinates of the point of contact:")
 print(
-    "step_scraped=%d, time_stamp=%5.4f e-10, x=%5.4f, y=%5.4f, z=%5.4f, nx=%5.4f, ny=%5.4f, nz=%5.4f"
-    % (step_scraped[0], delta_reduced, x[0], y[0], z[0], nx[0], ny[0], nz[0])
+    "step_scraped=%d, delta_time_scraped=%9.3e, time_scraped=%10.4e, x=%5.4f, y=%5.4f, z=%5.4f, nx=%5.4f, ny=%5.4f, nz=%5.4f"
+    % (
+        step_scraped[0],
+        delta[0],
+        time_scraped[0],
+        x[0],
+        y[0],
+        z[0],
+        nx[0],
+        ny[0],
+        nz[0],
+    )
 )
 print("\n")
 print("ANALYTICAL coordinates of the point of contact:")
 print(
-    "step_scraped=%d, time_stamp=%5.4f e-10, x=%5.4f, y=%5.4f, z=%5.4f, nx=%5.4f, ny=%5.4f, nz=%5.4f"
+    "step_scraped=%d, delta_time_scraped=%9.3e, time_scraped=%10.4e, x=%5.4f, y=%5.4f, z=%5.4f, nx=%5.4f, ny=%5.4f, nz=%5.4f"
     % (
         step_ref,
-        delta_reduced_ref,
+        delta_ref,
+        time_ref,
         x_analytic,
         y_analytic,
         z_analytic,
@@ -65,7 +77,8 @@ print("tolerance for the time = " + str(tolerance_t * 100) + "%")
 print("tolerance for the normal components = " + str(tolerance_n * 100) + "%")
 
 diff_step = np.abs((step_scraped[0] - step_ref) / step_ref)
-diff_delta = np.abs((delta_reduced - delta_reduced_ref) / delta_reduced_ref)
+diff_delta = np.abs((delta[0] - delta_ref) / delta_ref)
+diff_time = np.abs((time_scraped[0] - time_ref) / time_ref)
 diff_x = np.abs((x[0] - x_analytic) / x_analytic)
 diff_y = np.abs((y[0] - y_analytic) / y_analytic)
 diff_nx = np.abs((nx[0] - nx_analytic) / nx_analytic)
@@ -83,6 +96,7 @@ assert (
     and (np.abs(z[0]) < 1e-8)
     and (diff_step < 1e-8)
     and (diff_delta < tolerance_t)
+    and (diff_time < tolerance_t)
     and (diff_nx < tolerance_n)
     and (diff_ny < tolerance_n)
     and (np.abs(nz) < 1e-8)

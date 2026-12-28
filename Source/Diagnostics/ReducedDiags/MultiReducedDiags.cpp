@@ -122,7 +122,12 @@ void MultiReducedDiags::ComputeDiags (int step)
     // loop over all reduced diags
     for (int i_rd = 0; i_rd < static_cast<int>(m_rd_names.size()); ++i_rd)
     {
-        m_multi_rd[i_rd] -> ComputeDiags(step);
+        // Time-integral diags add a contribution at every step,
+        // the others are only computed at their output intervals
+        if (m_multi_rd[i_rd]->IsTimeIntegral() || m_multi_rd[i_rd]->DoDiags(step))
+        {
+            m_multi_rd[i_rd] -> ComputeDiags(step);
+        }
     }
     // end loop over all reduced diags
 }
