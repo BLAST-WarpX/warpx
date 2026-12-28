@@ -437,14 +437,16 @@ FullDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
                 if (update_varnames) {
                     AddRZModesToOutputNames(std::string("B"+field_names[idir]), ncomp);
                 }
-            } else if ( m_varnames_fields[comp] == "j"+field_names[idir] ){
+            } else if ( m_varnames_fields[comp] == "j"+field_names[idir] or
+                        m_varnames_fields[comp] == "J"+field_names[idir] ){
                 m_all_field_functors[lev][comp] = std::make_unique<JFunctor>(idir, lev, m_crse_ratio,
                                                             false, deposit_current, ncomp);
                 deposit_current = false;
                 if (update_varnames) {
                     AddRZModesToOutputNames(std::string("j"+field_names[idir]), ncomp);
                 }
-            } else if ( m_varnames_fields[comp] == "j"+field_names[idir]+"_displacement" ){
+            } else if ( m_varnames_fields[comp] == "j"+field_names[idir]+"_displacement" or
+                        m_varnames_fields[comp] == "J"+field_names[idir]+"_displacement" ){
                 m_all_field_functors[lev][comp] = std::make_unique<JdispFunctor>(idir, lev, m_crse_ratio,
                                                             false, ncomp);
                 if (update_varnames) {
@@ -699,7 +701,7 @@ FullDiagnostics::AddRZModesToDiags (int lev)
 
     const std::array<std::string, 3> coord {"r", "theta", "z"};
 
-    // Er, Etheta, Ez, Br, Btheta, Bz, jr, jtheta, jz
+    // Er, Etheta, Ez, Br, Btheta, Bz, Jr, Jtheta, Jz
     // Each of them being a multi-component multifab
     int n_new_fields = 9;
     if (divE_requested) {
@@ -975,10 +977,12 @@ FullDiagnostics::InitializeFieldFunctors (int lev)
                 }
             } else if ( m_varnames[comp] == "B"+field_names[idir] ){
                 m_all_field_functors[lev][comp] = std::make_unique<CellCenterFunctor>(warpx.m_fields.get(FieldType::Bfield_aux, Direction{idir}, lev), lev, m_crse_ratio);
-            } else if ( m_varnames[comp] == "j"+field_names[idir] ){
+            } else if ( m_varnames[comp] == "j"+field_names[idir] or
+                        m_varnames[comp] == "J"+field_names[idir] ){
                 m_all_field_functors[lev][comp] = std::make_unique<JFunctor>(idir, lev, m_crse_ratio, true, deposit_current);
                 deposit_current = false;
-            } else if ( m_varnames[comp] == "j"+field_names[idir]+"_displacement" ) {
+            } else if ( m_varnames[comp] == "j"+field_names[idir]+"_displacement" or
+                        m_varnames[comp] == "J"+field_names[idir]+"_displacement" ) {
                     m_all_field_functors[lev][comp] = std::make_unique<JdispFunctor>(idir, lev, m_crse_ratio, true);
             } else if ( m_varnames[comp] == "A"+field_names[idir] ){
                 m_all_field_functors[lev][comp] = std::make_unique<CellCenterFunctor>(warpx.m_fields.get(FieldType::vector_potential_fp_nodal, Direction{idir}, lev), lev, m_crse_ratio);
