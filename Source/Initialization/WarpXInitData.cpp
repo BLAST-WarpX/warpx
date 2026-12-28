@@ -613,6 +613,9 @@ WarpX::PrintMainPICparameters ()
     else if (particle_pusher_algo == ParticlePusherAlgo::Boris){
       amrex::Print() << "Particle Pusher:      | Boris \n";
     }
+    else if (particle_pusher_algo == ParticlePusherAlgo::Blended){
+      amrex::Print() << "Particle Pusher:      | Blended \n";
+    }
     // Print type of charge deposition
     if (charge_deposition_algo == ChargeDepositionAlgo::Standard){
       amrex::Print() << "Charge Deposition:    | standard \n";

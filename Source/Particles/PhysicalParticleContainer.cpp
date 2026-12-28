@@ -329,10 +329,12 @@ PhysicalParticleContainer::PhysicalParticleContainer (AmrCore* amr_core, int isp
 #endif
     }
 
-    // Blended solver requires mu and alpha components
-    AddRealComp("mu_gc");
-    AddRealComp("alpha_p_gc");
-    AddRealComp("alpha_x_gc");
+    // Blended pusher requires mu and alpha components
+    if (WarpX::particle_pusher_algo == ParticlePusherAlgo::Blended) {
+        AddRealComp("mu_gc");
+        AddRealComp("alpha_p_gc");
+        AddRealComp("alpha_x_gc");
+    }
 
     // Read reflection models for absorbing boundaries; defaults to a zero
     pp_species_name.query("reflection_model_xlo(E)", m_boundary_conditions.reflection_model_xlo_str);
@@ -1179,7 +1181,7 @@ PhysicalParticleContainer::PushP (int lev, Real dt,
             ParticleReal* AMREX_RESTRICT mu_gc    = nullptr;
             ParticleReal* AMREX_RESTRICT alpha_p_gc = nullptr;
 
-            if (np > 0) {
+            if (WarpX::particle_pusher_algo == ParticlePusherAlgo::Blended) {
                 // Get mu and alpha_p
                 mu_gc    = pti.GetAttribs("mu_gc").dataPtr();
                 alpha_p_gc = pti.GetAttribs("alpha_p_gc").dataPtr();
@@ -1280,6 +1282,7 @@ PhysicalParticleContainer::PushP (int lev, Real dt,
 
                     // update alpha for blended momentum push
                     ComputeBlendedAlpha( alpha_p_gc[ip], Bxp, Byp, Bzp,
+                                         ux[ip], uy[ip], uz[ip],
                                          qp, mass, dt);
 
                     alpha_p_loc = alpha_p_gc[ip];
@@ -1535,6 +1538,7 @@ PhysicalParticleContainer::PushPX (WarpXParIter& pti,
                                 ux[ip], uy[ip], uz[ip], mass);
 
             ComputeBlendedAlpha( alpha_p_gc[ip], Bxp, Byp, Bzp,
+                                ux[ip], uy[ip], uz[ip],
                                 qp, mass, dt);
 
             alpha_p_loc = alpha_p_gc[ip];
@@ -1585,6 +1589,7 @@ PhysicalParticleContainer::PushPX (WarpXParIter& pti,
             if (ion_lev) { qp *= ion_lev[ip]; }
 
             ComputeBlendedAlpha( alpha_x_gc[ip], Bxp, Byp, Bzp,
+                                         ux[ip], uy[ip], uz[ip],
                                          qp, mass, position_dt);
             alpha_x_loc = alpha_x_gc[ip];
 

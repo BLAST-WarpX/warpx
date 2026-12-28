@@ -94,24 +94,23 @@ void UpdatePositionBlended ( amrex::ParticleReal& x, amrex::ParticleReal& y, amr
         const amrex::ParticleReal vE_y =  ExB_y * invB * invB;
         const amrex::ParticleReal vE_z =  ExB_z * invB * invB;
 
-        // Grad-B drift: v_gradB = (mu / (q B)) (B × ∇B) / B^2
+        // Grad-B drift: v_gradB = (mu / (gamma q)) (B × ∇B) / B^2
         const amrex::ParticleReal bXgradB_x = By*gradBz - Bz*gradBy;
         const amrex::ParticleReal bXgradB_y = Bz*gradBx - Bx*gradBz;
         const amrex::ParticleReal bXgradB_z = Bx*gradBy - By*gradBx;
 
-        const amrex::ParticleReal vgradB_x = (mu_gc * invB * invB / q) * bXgradB_x;
-        const amrex::ParticleReal vgradB_y = (mu_gc * invB * invB / q) * bXgradB_y;
-        const amrex::ParticleReal vgradB_z = (mu_gc * invB * invB / q) * bXgradB_z;
+        const amrex::ParticleReal vgradB_x = (mu_gc * inv_gamma * invB * invB / q) * bXgradB_x;
+        const amrex::ParticleReal vgradB_y = (mu_gc * inv_gamma * invB * invB / q) * bXgradB_y;
+        const amrex::ParticleReal vgradB_z = (mu_gc * inv_gamma * invB * invB / q) * bXgradB_z;
 
 
-        // Curvature drift: v_c = (γ^2 v_par^2)/((q/m) * Bmag) * (b × kappa)
+        // Curvature drift: v_c = (m u_par^2 / (gamma q B)) (b × kappa), with u_par = gamma v_par
         const amrex::ParticleReal bXkx = by*kappaz - bz*kappay;
         const amrex::ParticleReal bXky = bz*kappax - bx*kappaz;
         const amrex::ParticleReal bXkz = bx*kappay - by*kappax;
 
-        const amrex::ParticleReal coeff = m*(upar_x*upar_x + upar_y*upar_y + upar_z*upar_z) * invB / q;
+        const amrex::ParticleReal coeff = m*(upar_x*upar_x + upar_y*upar_y + upar_z*upar_z) * inv_gamma * invB / q;
 
-        // vcurv_x = (m * (inv_gamma*upar_x)*(inv_gamma*upar_x)  * invB / q * bXkx;
         const amrex::ParticleReal vcurv_x = coeff * bXkx;
         const amrex::ParticleReal vcurv_y = coeff * bXky;
         const amrex::ParticleReal vcurv_z = coeff * bXkz;

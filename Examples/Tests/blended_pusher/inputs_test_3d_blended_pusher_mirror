@@ -1,0 +1,70 @@
+# Electrons bouncing in a vacuum magnetic mirror, 60 degrees pitch at the midplane.
+# Bz = B0 (1 + (z^2 - r^2/2)/L^2), Br = -B0 r z/L^2, L = 0.067 m
+max_step = 1700
+amr.n_cell = 8 8 8
+amr.max_level = 0
+geometry.dims = 3
+geometry.prob_lo = -0.06 -0.06 -0.06
+geometry.prob_hi = 0.06 0.06 0.06
+boundary.field_lo = periodic periodic periodic
+boundary.field_hi = periodic periodic periodic
+
+# prescribed external field only; time step of 58 radians of cyclotron motion at B0
+algo.maxwell_solver = none
+algo.particle_pusher = blended
+algo.particle_shape = 1
+my_constants.B0 = 30.
+warpx.const_dt = 58.*m_e/(q_e*B0)
+
+particles.species_names = e10 e100 e1000
+
+e10.species_type = electron
+e10.injection_style = SingleParticle
+e10.single_particle_pos = 0. 0. 0.
+e10.single_particle_u = 0 0.1721670471 0.09940069097
+e10.single_particle_weight = 0.
+e10.do_not_deposit = 1
+e10.do_not_gather = 1
+
+e100.species_type = electron
+e100.injection_style = SingleParticle
+e100.single_particle_pos = 0. 0. 0.
+e100.single_particle_u = 0 0.5676839896 0.3277525042
+e100.single_particle_weight = 0.
+e100.do_not_deposit = 1
+e100.do_not_gather = 1
+
+e1000.species_type = electron
+e1000.injection_style = SingleParticle
+e1000.single_particle_pos = 0. 0. 0.
+e1000.single_particle_u = 0 2.409910834 1.391362669
+e1000.single_particle_weight = 0.
+e1000.do_not_deposit = 1
+e1000.do_not_gather = 1
+my_constants.L = 0.067
+
+particles.B_ext_particle_init_style = parse_B_ext_particle_function
+particles.Bx_external_particle_function(x,y,z,t) = "(-B0*x*z/L**2)"
+particles.By_external_particle_function(x,y,z,t) = "(-B0*y*z/L**2)"
+particles.Bz_external_particle_function(x,y,z,t) = "(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))"
+
+particles.gradB_ext_particle_init_style = parse_gradB_ext_particle_function
+particles.gradBx_external_particle_function(x,y,z,t) = "((B0/L**2)*(-z*(-B0*x*z/L**2)-x*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))/sqrt((-B0*x*z/L**2)**2+(-B0*y*z/L**2)**2+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))**2)"
+particles.gradBy_external_particle_function(x,y,z,t) = "((B0/L**2)*(-z*(-B0*y*z/L**2)-y*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))/sqrt((-B0*x*z/L**2)**2+(-B0*y*z/L**2)**2+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))**2)"
+particles.gradBz_external_particle_function(x,y,z,t) = "((B0/L**2)*(-x*(-B0*x*z/L**2)-y*(-B0*y*z/L**2)+2.*z*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))/sqrt((-B0*x*z/L**2)**2+(-B0*y*z/L**2)**2+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))**2)"
+
+particles.kappa_ext_particle_init_style = parse_kappa_ext_particle_function
+particles.kappax_external_particle_function(x,y,z,t) = "(((B0/L**2)*(-z*(-B0*x*z/L**2)-x*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))-(-B0*x*z/L**2)*(((-B0*x*z/L**2)*((B0/L**2)*(-z*(-B0*x*z/L**2)-x*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))+(-B0*y*z/L**2)*((B0/L**2)*(-z*(-B0*y*z/L**2)-y*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))*((B0/L**2)*(-x*(-B0*x*z/L**2)-y*(-B0*y*z/L**2)+2.*z*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2)))))/((-B0*x*z/L**2)**2+(-B0*y*z/L**2)**2+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))**2)))/((-B0*x*z/L**2)**2+(-B0*y*z/L**2)**2+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))**2)"
+particles.kappay_external_particle_function(x,y,z,t) = "(((B0/L**2)*(-z*(-B0*y*z/L**2)-y*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))-(-B0*y*z/L**2)*(((-B0*x*z/L**2)*((B0/L**2)*(-z*(-B0*x*z/L**2)-x*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))+(-B0*y*z/L**2)*((B0/L**2)*(-z*(-B0*y*z/L**2)-y*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))*((B0/L**2)*(-x*(-B0*x*z/L**2)-y*(-B0*y*z/L**2)+2.*z*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2)))))/((-B0*x*z/L**2)**2+(-B0*y*z/L**2)**2+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))**2)))/((-B0*x*z/L**2)**2+(-B0*y*z/L**2)**2+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))**2)"
+particles.kappaz_external_particle_function(x,y,z,t) = "(((B0/L**2)*(-x*(-B0*x*z/L**2)-y*(-B0*y*z/L**2)+2.*z*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))-(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))*(((-B0*x*z/L**2)*((B0/L**2)*(-z*(-B0*x*z/L**2)-x*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))+(-B0*y*z/L**2)*((B0/L**2)*(-z*(-B0*y*z/L**2)-y*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))))+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))*((B0/L**2)*(-x*(-B0*x*z/L**2)-y*(-B0*y*z/L**2)+2.*z*(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2)))))/((-B0*x*z/L**2)**2+(-B0*y*z/L**2)**2+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))**2)))/((-B0*x*z/L**2)**2+(-B0*y*z/L**2)**2+(B0*(1.+(z*z-0.5*(x*x+y*y))/L**2))**2)"
+
+warpx.reduced_diags_names = e10 e100 e1000
+e10.type = ParticleExtrema
+e10.species = e10
+e10.intervals = 1
+e100.type = ParticleExtrema
+e100.species = e100
+e100.intervals = 1
+e1000.type = ParticleExtrema
+e1000.species = e1000
+e1000.intervals = 1

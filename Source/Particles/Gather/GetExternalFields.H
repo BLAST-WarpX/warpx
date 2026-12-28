@@ -76,6 +76,24 @@ struct GetExternalEBField
         && m_kappatype == ExternalKappaInitType::None
         && !d_lattice_element_finder.m_initialized); }
 
+    /** Add the external E and B at particle i, for callers that do not need gradB and kappa */
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    void operator () (long i,
+                      amrex::ParticleReal& field_Ex,
+                      amrex::ParticleReal& field_Ey,
+                      amrex::ParticleReal& field_Ez,
+                      amrex::ParticleReal& field_Bx,
+                      amrex::ParticleReal& field_By,
+                      amrex::ParticleReal& field_Bz) const noexcept
+    {
+        using namespace amrex::literals;
+        amrex::ParticleReal gradBx = 0._prt, gradBy = 0._prt, gradBz = 0._prt;
+        amrex::ParticleReal kappax = 0._prt, kappay = 0._prt, kappaz = 0._prt;
+        (*this)(i, field_Ex, field_Ey, field_Ez, field_Bx, field_By, field_Bz,
+                gradBx, gradBy, gradBz, kappax, kappay, kappaz);
+    }
+
+    /** Add the external E and B at particle i, and set gradB and kappa for the blended pusher */
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
     void operator () (long i,
                       amrex::ParticleReal& field_Ex,

@@ -17,7 +17,9 @@
 #include "Pusher/UpdateMomentumBorisWithRadiationReaction.H"
 #include "Pusher/UpdateMomentumHigueraCary.H"
 #include "Pusher/UpdateMomentumVay.H"
-#include "Particles/Pusher/UpdateMomentumBlended.H"
+#include "Pusher/ComputeBlendedAlpha.H"
+#include "Pusher/ComputeBlendedMu.H"
+#include "Pusher/UpdateMomentumBlended.H"
 #include "RigidInjectedParticleContainer.H"
 #include "Utils/Parser/ParserUtils.H"
 #include "Utils/WarpXAlgorithmSelection.H"
@@ -381,12 +383,13 @@ RigidInjectedParticleContainer::PushP (int lev, Real dt,
             amrex::ParticleReal* const AMREX_RESTRICT uypp = attribs[PIdx::uy].dataPtr();
             amrex::ParticleReal* const AMREX_RESTRICT uzpp = attribs[PIdx::uz].dataPtr();
 
-            //grab alpha and mu for blended pusher
-            int const mu_gc_comp    = GetRealCompIndex("mu_gc");
-            int const alpha_gc_comp = GetRealCompIndex("alpha_gc");
-
-            ParticleReal* const AMREX_RESTRICT alpha_gc = attribs[alpha_gc_comp].dataPtr();
-            ParticleReal* const AMREX_RESTRICT mu_gc = attribs[mu_gc_comp].dataPtr();
+            // mu and alpha are only allocated for the blended pusher
+            ParticleReal* AMREX_RESTRICT mu_gc = nullptr;
+            ParticleReal* AMREX_RESTRICT alpha_p_gc = nullptr;
+            if (WarpX::particle_pusher_algo == ParticlePusherAlgo::Blended) {
+                mu_gc = pti.GetAttribs("mu_gc").dataPtr();
+                alpha_p_gc = pti.GetAttribs("alpha_p_gc").dataPtr();
+            }
 
             int* AMREX_RESTRICT ion_lev = nullptr;
             if (do_field_ionization) {
@@ -470,11 +473,16 @@ RigidInjectedParticleContainer::PushP (int lev, Real dt,
                                                Exp, Eyp, Ezp, Bxp,
                                                Byp, Bzp, qp, mass, dt);
                 } else if (pusher_algo == ParticlePusherAlgo::Blended) {
+                    ComputeBlendedMu( mu_gc[ip], Bxp, Byp, Bzp,
+                                      uxpp[ip], uypp[ip], uzpp[ip], mass);
+                    ComputeBlendedAlpha( alpha_p_gc[ip], Bxp, Byp, Bzp,
+                                         uxpp[ip], uypp[ip], uzpp[ip],
+                                         qp, mass, dt);
                     UpdateMomentumBlended( uxpp[ip], uypp[ip], uzpp[ip],
                                                Exp, Eyp, Ezp, Bxp,
                                                Byp, Bzp, qp, mass, dt,
                                                gradBx, gradBy, gradBz,
-                                               alpha_gc[ip], mu_gc[ip]);
+                                               alpha_p_gc[ip], mu_gc[ip]);
                 } else {
                     amrex::Abort("Unknown particle pusher");
                 }

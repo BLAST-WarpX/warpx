@@ -161,6 +161,23 @@ MultiParticleContainer::ReadParameters ()
                m_kappa_ext_particle_s.begin(),
                ::tolower);
 
+        // The blended pusher takes grad|B| and the field-line curvature from the user only:
+        // without them its drifts and mirror force are incomplete.
+        if (WarpX::particle_pusher_algo == ParticlePusherAlgo::Blended) {
+            if (m_gradB_ext_particle_s != "parse_gradb_ext_particle_function") {
+                ablastr::warn_manager::WMRecordWarning("Particles",
+                    "algo.particle_pusher = blended without particles.gradB_ext_particle_init_style: "
+                    "the grad-B drift and the mirror force correction are zero.",
+                    ablastr::warn_manager::WarnPriority::high);
+            }
+            if (m_kappa_ext_particle_s != "parse_kappa_ext_particle_function") {
+                ablastr::warn_manager::WMRecordWarning("Particles",
+                    "algo.particle_pusher = blended without particles.kappa_ext_particle_init_style: "
+                    "the curvature drift is zero.",
+                    ablastr::warn_manager::WarnPriority::high);
+            }
+        }
+
         // if the input string for B_ext_particle_s is
         // "parse_b_ext_particle_function" then the mathematical expression
         // for the Bx_, By_, Bz_external_particle_function(x,y,z)

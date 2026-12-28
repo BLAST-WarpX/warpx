@@ -15,7 +15,10 @@
 
 /** \brief Compute the magnetic moment mu of a particle for the
  *         Blended particle pusher given particle momenta and the values of
- *         magntic field at the particle location `Bx`, `By`, `Bz` */
+ *         magnetic field at the particle location `Bx`, `By`, `Bz`.
+ *         This is the relativistic adiabatic invariant p_perp^2/(2 m B), with
+ *         p_perp = m u_perp: the mirror force and grad-B drift are mu/gamma times
+ *         the field gradient terms. */
 AMREX_GPU_HOST_DEVICE AMREX_INLINE
 void ComputeBlendedMu(
     amrex::ParticleReal& mu_gc,
@@ -23,6 +26,7 @@ void ComputeBlendedMu(
     const amrex::ParticleReal ux, const amrex::ParticleReal uy, const amrex::ParticleReal uz,
     const amrex::ParticleReal m)
 {
+    using namespace amrex::literals;
 
     const amrex::ParticleReal B2   = Bx*Bx + By*By + Bz*Bz;
     // Limit B2 to threshold value B2min to avoid division by zero

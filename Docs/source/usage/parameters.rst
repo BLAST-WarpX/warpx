@@ -1950,6 +1950,16 @@ Applied to Particles
 The external fields defined with input parameters that start with ``warpx.B_ext_particle_init_`` or ``warpx.E_ext_particle_init_``
 are applied to the particles directly, at each timestep. As a results, these fields **cannot** be seen in the diagnostics that output the fields on the grid.
 
+* ``particles.gradB_ext_particle_init_style`` & ``particles.kappa_ext_particle_init_style`` (string) optional (default "none")
+    Only used with ``algo.particle_pusher = blended``. The gradient of the magnetic field magnitude, :math:`\nabla|B|`, and
+    the field-line curvature, :math:`\boldsymbol{\kappa} = (\boldsymbol{b}\cdot\nabla)\boldsymbol{b}` with :math:`\boldsymbol{b} = \boldsymbol{B}/|B|`,
+    at the particles. They are not computed from the magnetic field: without them, the corresponding drifts and the mirror force correction are zero.
+    The possible values are ``parse_gradB_ext_particle_function`` and ``parse_kappa_ext_particle_function``. The Cartesian components are then given by:
+
+        * ``particles.gradBx_external_particle_function(x,y,z,t)`` (and ``gradBy``, ``gradBz``), in T/m
+
+        * ``particles.kappax_external_particle_function(x,y,z,t)`` (and ``kappay``, ``kappaz``), in 1/m
+
 * ``particles.E_ext_particle_init_style`` & ``particles.B_ext_particle_init_style`` (string) optional (default "none")
     These parameters determine the type of the external electric and
     magnetic fields respectively that are applied directly to the particles at every timestep.
@@ -2544,6 +2554,8 @@ Particle push, charge and current deposition, field gathering
      - ``boris``: Boris pusher.
      - ``vay``: Vay pusher (see :cite:t:`param-Vaypop2008`)
      - ``higuera``: Higuera-Cary pusher (see :cite:t:`param-HigueraPOP2017`)
+     - ``blended``: interpolation between the Boris pusher and drift kinetics, for time steps larger than the cyclotron period (see :cite:t:`param-CohenNIMA2007`).
+       It applies to all species, and needs :math:`\nabla|B|` and the field-line curvature of the external field: see ``particles.gradB_ext_particle_init_style`` and ``particles.kappa_ext_particle_init_style``.
 
      If ``algo.particle_pusher`` is not specified, ``boris`` is the default.
 

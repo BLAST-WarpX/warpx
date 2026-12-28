@@ -1,0 +1,81 @@
+# Electron drifts in a toroidal field B = B0 R0/R (R0 = 0.1 m), whose axis is z.
+# Curvature drift (par*) and grad-B drift (perp*), both along z.
+max_step = 1200
+amr.n_cell = 8 8 8
+amr.max_level = 0
+geometry.dims = 3
+geometry.prob_lo = -0.2 -0.2 -0.2
+geometry.prob_hi = 0.2 0.2 0.2
+boundary.field_lo = periodic periodic periodic
+boundary.field_hi = periodic periodic periodic
+
+# prescribed external field only; time step of 58 radians of cyclotron motion at B0
+algo.maxwell_solver = none
+algo.particle_pusher = blended
+algo.particle_shape = 1
+my_constants.B0 = 30.
+warpx.const_dt = 58.*m_e/(q_e*B0)
+
+particles.species_names = par100 perp100 par1000 perp1000
+
+par100.species_type = electron
+par100.injection_style = SingleParticle
+par100.single_particle_pos = 0.1 0. 0.
+par100.single_particle_u = 0 0.6555050084 0
+par100.single_particle_weight = 0.
+par100.do_not_deposit = 1
+par100.do_not_gather = 1
+
+perp100.species_type = electron
+perp100.injection_style = SingleParticle
+perp100.single_particle_pos = 0.1 0. 0.
+perp100.single_particle_u = 0 0 0.6555050084
+perp100.single_particle_weight = 0.
+perp100.do_not_deposit = 1
+perp100.do_not_gather = 1
+
+par1000.species_type = electron
+par1000.injection_style = SingleParticle
+par1000.single_particle_pos = 0.1 0. 0.
+par1000.single_particle_u = 0 2.782725337 0
+par1000.single_particle_weight = 0.
+par1000.do_not_deposit = 1
+par1000.do_not_gather = 1
+
+perp1000.species_type = electron
+perp1000.injection_style = SingleParticle
+perp1000.single_particle_pos = 0.1 0. 0.
+perp1000.single_particle_u = 0 0 2.782725337
+perp1000.single_particle_weight = 0.
+perp1000.do_not_deposit = 1
+perp1000.do_not_gather = 1
+my_constants.R0 = 0.1
+
+particles.B_ext_particle_init_style = parse_B_ext_particle_function
+particles.Bx_external_particle_function(x,y,z,t) = "-B0*R0*y/(x*x+y*y)"
+particles.By_external_particle_function(x,y,z,t) = "B0*R0*x/(x*x+y*y)"
+particles.Bz_external_particle_function(x,y,z,t) = "0."
+
+particles.gradB_ext_particle_init_style = parse_gradB_ext_particle_function
+particles.gradBx_external_particle_function(x,y,z,t) = "-B0*R0*x/(x*x+y*y)**1.5"
+particles.gradBy_external_particle_function(x,y,z,t) = "-B0*R0*y/(x*x+y*y)**1.5"
+particles.gradBz_external_particle_function(x,y,z,t) = "0."
+
+particles.kappa_ext_particle_init_style = parse_kappa_ext_particle_function
+particles.kappax_external_particle_function(x,y,z,t) = "-x/(x*x+y*y)"
+particles.kappay_external_particle_function(x,y,z,t) = "-y/(x*x+y*y)"
+particles.kappaz_external_particle_function(x,y,z,t) = "0."
+
+warpx.reduced_diags_names = par100 perp100 par1000 perp1000
+par100.type = ParticleExtrema
+par100.species = par100
+par100.intervals = 1
+perp100.type = ParticleExtrema
+perp100.species = perp100
+perp100.intervals = 1
+par1000.type = ParticleExtrema
+par1000.species = par1000
+par1000.intervals = 1
+perp1000.type = ParticleExtrema
+perp1000.species = perp1000
+perp1000.intervals = 1
