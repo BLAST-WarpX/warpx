@@ -24,3 +24,14 @@ if(WarpX_EB)
         OFF  # dependency
     )
 endif()
+
+
+add_warpx_test(
+    test_2d_particle_domain_scrape_picmi  # name
+    2  # dims
+    2  # nprocs
+    inputs_test_2d_particle_domain_scrape_picmi.py  # inputs
+    "analysis_domain_scrape.py diags/diag1000003"  # analysis
+    "analysis_default_regression.py --path diags/diag1000003"  # checksum
+    OFF  # dependency
+)
