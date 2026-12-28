@@ -179,7 +179,7 @@ InverseBremsstrahlung::doCollisions (amrex::Real /*cur_time*/, amrex::Real dt, M
 
                 global_nuei_array(x,y,z) = total_nu;
 
-                amrex::Real global_omega_p_sq = global_omega_p_array(x,y,z)*global_omega_p_array(x,y,z);
+                amrex::Real const global_omega_p_sq = global_omega_p_array(x,y,z)*global_omega_p_array(x,y,z);
                 global_omega_p_array(x,y,z) = std::sqrt(global_omega_p_sq + electron_omega_sq);
 
                 // Share the ion susceptibility in proportion to each population's
