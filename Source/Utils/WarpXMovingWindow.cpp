@@ -467,21 +467,28 @@ WarpX::MoveWindow (const int step, bool move_j)
         const bool pml_rz_flag = false;
 #endif
 
+        // The cells that enter the domain are filled with the external grid fields,
+        // but only on levels that contain them
+        bool const has_ext_grid_fields = HasExternalGridFields(lev);
+
         // Shift each component of vector fields (E, B, j)
         for (int dim = 0; dim < 3; ++dim) {
+            amrex::Real const B_ext = has_ext_grid_fields ? m_p_ext_field_params->B_external_grid[dim] : 0.0_rt;
+            amrex::Real const E_ext = has_ext_grid_fields ? m_p_ext_field_params->E_external_grid[dim] : 0.0_rt;
+
             // Fine grid
             amrex::ParserExecutor<4> Bfield_parser;
             amrex::ParserExecutor<4> Efield_parser;
             bool use_Bparser = false;
             bool use_Eparser = false;
-            if (m_p_ext_field_params->B_ext_grid_type ==
+            if (has_ext_grid_fields && m_p_ext_field_params->B_ext_grid_type ==
                     ExternalFieldType::parse_ext_grid_function) {
                 use_Bparser = true;
                 if (dim == 0) { Bfield_parser = m_p_ext_field_params->Bxfield_parser->compile<4>(); }
                 if (dim == 1) { Bfield_parser = m_p_ext_field_params->Byfield_parser->compile<4>(); }
                 if (dim == 2) { Bfield_parser = m_p_ext_field_params->Bzfield_parser->compile<4>(); }
             }
-            if (m_p_ext_field_params->E_ext_grid_type ==
+            if (has_ext_grid_fields && m_p_ext_field_params->E_ext_grid_type ==
                     ExternalFieldType::parse_ext_grid_function) {
                 use_Eparser = true;
                 if (dim == 0) { Efield_parser = m_p_ext_field_params->Exfield_parser->compile<4>(); }
@@ -489,16 +496,16 @@ WarpX::MoveWindow (const int step, bool move_j)
                 if (dim == 2) { Efield_parser = m_p_ext_field_params->Ezfield_parser->compile<4>(); }
             }
             ::shiftMF(*m_fields.get(FieldType::Bfield_fp, Direction{dim}, lev), geom[lev], num_shift, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag,
-                m_p_ext_field_params->B_external_grid[dim], use_Bparser, Bfield_parser, t_new[lev]);
+                B_ext, use_Bparser, Bfield_parser, t_new[lev]);
             ::shiftMF(*m_fields.get(FieldType::Efield_fp, Direction{dim}, lev), geom[lev], num_shift, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag,
-                m_p_ext_field_params->E_external_grid[dim], use_Eparser, Efield_parser, t_new[lev]);
+                E_ext, use_Eparser, Efield_parser, t_new[lev]);
             if (fft_do_time_averaging) {
                 ablastr::fields::MultiLevelVectorField Efield_avg_fp = m_fields.get_mr_levels_alldirs(FieldType::Efield_avg_fp, finest_level);
                 ablastr::fields::MultiLevelVectorField Bfield_avg_fp = m_fields.get_mr_levels_alldirs(FieldType::Bfield_avg_fp, finest_level);
                 ::shiftMF(*Bfield_avg_fp[lev][dim], geom[lev], num_shift, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag,
-                    m_p_ext_field_params->B_external_grid[dim], use_Bparser, Bfield_parser, t_new[lev]);
+                    B_ext, use_Bparser, Bfield_parser, t_new[lev]);
                 ::shiftMF(*Efield_avg_fp[lev][dim], geom[lev], num_shift, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag,
-                   m_p_ext_field_params-> E_external_grid[dim], use_Eparser, Efield_parser, t_new[lev]);
+                    E_ext, use_Eparser, Efield_parser, t_new[lev]);
             }
             if (move_j) {
                 ::shiftMF(*m_fields.get(FieldType::current_fp, Direction{dim}, lev), geom[lev], num_shift, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag);
@@ -520,18 +527,18 @@ WarpX::MoveWindow (const int step, bool move_j)
             if (lev > 0) {
                 // coarse grid
                 ::shiftMF(*m_fields.get(FieldType::Bfield_cp, Direction{dim}, lev), geom[lev-1], num_shift_crse, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag,
-                    m_p_ext_field_params->B_external_grid[dim], use_Bparser, Bfield_parser, t_new[lev]);
+                    B_ext, use_Bparser, Bfield_parser, t_new[lev]);
                 ::shiftMF(*m_fields.get(FieldType::Efield_cp, Direction{dim}, lev), geom[lev-1], num_shift_crse, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag,
-                    m_p_ext_field_params->E_external_grid[dim], use_Eparser, Efield_parser, t_new[lev]);
+                    E_ext, use_Eparser, Efield_parser, t_new[lev]);
                 ::shiftMF(*m_fields.get(FieldType::Bfield_aux, Direction{dim}, lev), geom[lev], num_shift, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag);
                 ::shiftMF(*m_fields.get(FieldType::Efield_aux, Direction{dim}, lev), geom[lev], num_shift, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag);
                 if (fft_do_time_averaging) {
                     ablastr::fields::MultiLevelVectorField Efield_avg_cp = m_fields.get_mr_levels_alldirs(FieldType::Efield_avg_cp, finest_level, skip_lev0_coarse_patch);
                     ablastr::fields::MultiLevelVectorField Bfield_avg_cp = m_fields.get_mr_levels_alldirs(FieldType::Bfield_avg_cp, finest_level, skip_lev0_coarse_patch);
                     ::shiftMF(*Bfield_avg_cp[lev][dim], geom[lev-1], num_shift_crse, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag,
-                        m_p_ext_field_params->B_external_grid[dim], use_Bparser, Bfield_parser, t_new[lev]);
+                        B_ext, use_Bparser, Bfield_parser, t_new[lev]);
                     ::shiftMF(*Efield_avg_cp[lev][dim], geom[lev-1], num_shift_crse, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag,
-                        m_p_ext_field_params->E_external_grid[dim], use_Eparser, Efield_parser, t_new[lev]);
+                        E_ext, use_Eparser, Efield_parser, t_new[lev]);
                 }
                 if (move_j) {
                     ::shiftMF(*m_fields.get(FieldType::current_cp, Direction{dim}, lev), geom[lev-1], num_shift_crse, dir, m_safe_guard_cells, do_single_precision_comms, cost_lev, pml_rz_flag);

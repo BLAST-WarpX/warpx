@@ -975,11 +975,20 @@ WarpX::InitData ()
         is_any_boundary_pml, external_particle_field_used);
 }
 
+bool
+WarpX::HasExternalGridFields (int const lev) const
+{
+    return lev <= maxlevel_extEMfield_init ||
+        electromagnetic_solver_id == ElectromagneticSolverAlgo::None;
+}
+
 void
 WarpX::AddExternalFields (int const lev)
 {
     using ablastr::fields::Direction;
     using warpx::fields::FieldType;
+
+    if (!HasExternalGridFields(lev)) { return; }
 
     // FIXME: RZ multimode has more than one component for all these
     if (m_p_ext_field_params->E_ext_grid_type != ExternalFieldType::default_zero) {

@@ -1209,6 +1209,15 @@ private:
     void FillBoundaryB_avg (int lev, PatchType patch_type, amrex::IntVect ng);
     void FillBoundaryE_avg (int lev, PatchType patch_type, amrex::IntVect ng);
 
+    /** Whether E and B on the patches of this level contain the external grid fields
+     *
+     * With a Maxwell solver, particles on levels above maxlevel_extEMfield_init see the external
+     * fields of the parent grid, so the fine and coarse patch of these levels must not contain
+     * them. Without a Maxwell solver, particles only see the fine patch, which then needs the
+     * external fields on all levels.
+     */
+    [[nodiscard]] bool HasExternalGridFields (int lev) const;
+
     void AddExternalFields (int lev);
 
     /**
