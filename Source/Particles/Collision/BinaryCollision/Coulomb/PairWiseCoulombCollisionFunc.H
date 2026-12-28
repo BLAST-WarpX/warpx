@@ -64,6 +64,10 @@ public:
         m_CoulombLog = CoulombLog;
         m_exe.m_CoulombLog = m_CoulombLog;
 
+        const amrex::ParmParse pp_collisions("collisions");
+        pp_collisions.query("include_large_angle_scattering", m_exe.m_include_large_angle_scattering);
+        pp_collision_name.query("include_large_angle_scattering", m_exe.m_include_large_angle_scattering);
+
         std::string scattering_model_str = "BOBYLEV";
         pp_collision_name.query("cumulative_scattering_angle_model", scattering_model_str);
 
@@ -129,11 +133,12 @@ public:
                     soa_1, soa_2, n1, n2,
                     q1, q2, m1, m2,
                     dt, global_debye_length, m_scattering_model, m_CoulombLog,
-                    dV, engine, m_isSameSpecies, coll_idx);
+                    dV, engine, m_isSameSpecies, coll_idx, m_include_large_angle_scattering);
         }
 
         amrex::ParticleReal m_CoulombLog;
         CumulativeScatteringModel m_scattering_model;
+        bool m_include_large_angle_scattering = false;
         bool m_computeSpeciesDensities = true;
         bool m_need_product_data = false;
         bool m_isSameSpecies;
