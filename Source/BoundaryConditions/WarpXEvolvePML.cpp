@@ -275,17 +275,29 @@ WarpX::DampJPML (int lev, PatchType patch_type)
             auto const& pml_jyfab = pml_j[1]->array(mfi);
             auto const& pml_jzfab = pml_j[2]->array(mfi);
             const Real* sigma_cumsum_fac_j_x = sigba[mfi].sigma_cumsum_fac[0].data();
-            const Real* sigma_star_cumsum_fac_j_x = sigba[mfi].sigma_star_cumsum_fac[0].data();
 #if defined(WARPX_DIM_3D)
             const Real* sigma_cumsum_fac_j_y = sigba[mfi].sigma_cumsum_fac[1].data();
-            const Real* sigma_star_cumsum_fac_j_y = sigba[mfi].sigma_star_cumsum_fac[1].data();
             const Real* sigma_cumsum_fac_j_z = sigba[mfi].sigma_cumsum_fac[2].data();
-            const Real* sigma_star_cumsum_fac_j_z = sigba[mfi].sigma_star_cumsum_fac[2].data();
 #else
             const Real* sigma_cumsum_fac_j_y = nullptr;
-            const Real* sigma_star_cumsum_fac_j_y = nullptr;
             const Real* sigma_cumsum_fac_j_z = sigba[mfi].sigma_cumsum_fac[1].data();
-            const Real* sigma_star_cumsum_fac_j_z = sigba[mfi].sigma_star_cumsum_fac[1].data();
+#endif
+
+            // Along its own direction, each component of J is cell-centered on staggered
+            // grids, but nodal on collocated grids. Along the other directions, it is
+            // always nodal.
+            auto const parallel_fac = [&] (int icomp, int idim) -> const Real* {
+                return pml_j[icomp]->ixType().nodeCentered(idim) ?
+                    sigba[mfi].sigma_cumsum_fac[idim].data() :
+                    sigba[mfi].sigma_star_cumsum_fac[idim].data();
+            };
+            const Real* sigma_cumsum_fac_jx_x = parallel_fac(0, 0);
+#if defined(WARPX_DIM_3D)
+            const Real* sigma_cumsum_fac_jy_y = parallel_fac(1, 1);
+            const Real* sigma_cumsum_fac_jz_z = parallel_fac(2, 2);
+#else
+            const Real* sigma_cumsum_fac_jy_y = nullptr;
+            const Real* sigma_cumsum_fac_jz_z = parallel_fac(2, 1);
 #endif
 
             // Skip the field update if this gridpoint is inside the embedded boundary
@@ -311,36 +323,27 @@ WarpX::DampJPML (int lev, PatchType patch_type)
             int const z_lo = sigba[mfi].sigma_cumsum_fac[1].lo();
 #endif
 
-            int const xs_lo = sigba[mfi].sigma_star_cumsum_fac[0].lo();
-#if defined(WARPX_DIM_3D)
-            int const ys_lo = sigba[mfi].sigma_star_cumsum_fac[1].lo();
-            int const zs_lo = sigba[mfi].sigma_star_cumsum_fac[2].lo();
-#else
-            int const ys_lo = 0;
-            int const zs_lo = sigba[mfi].sigma_star_cumsum_fac[1].lo();
-#endif
-
             amrex::ParallelFor( tjx, tjy, tjz,
                 [=] AMREX_GPU_DEVICE (int i, int j, int k) {
                     if (update_Ex_arr && update_Ex_arr(i, j, k) == 0) { return; }
 
-                    damp_jx_pml(i, j, k, pml_jxfab, sigma_star_cumsum_fac_j_x,
+                    damp_jx_pml(i, j, k, pml_jxfab, sigma_cumsum_fac_jx_x,
                                 sigma_cumsum_fac_j_y, sigma_cumsum_fac_j_z,
-                                xs_lo,y_lo, z_lo);
+                                x_lo, y_lo, z_lo);
                 },
                 [=] AMREX_GPU_DEVICE (int i, int j, int k) {
                     if (update_Ey_arr && update_Ey_arr(i, j, k) == 0) { return; }
 
                     damp_jy_pml(i, j, k, pml_jyfab, sigma_cumsum_fac_j_x,
-                                sigma_star_cumsum_fac_j_y, sigma_cumsum_fac_j_z,
-                                x_lo,ys_lo, z_lo);
+                                sigma_cumsum_fac_jy_y, sigma_cumsum_fac_j_z,
+                                x_lo, y_lo, z_lo);
                 },
                 [=] AMREX_GPU_DEVICE (int i, int j, int k) {
                     if (update_Ez_arr && update_Ez_arr(i, j, k) == 0) { return; }
 
                     damp_jz_pml(i, j, k, pml_jzfab, sigma_cumsum_fac_j_x,
-                                sigma_cumsum_fac_j_y, sigma_star_cumsum_fac_j_z,
-                                x_lo,y_lo, zs_lo);
+                                sigma_cumsum_fac_j_y, sigma_cumsum_fac_jz_z,
+                                x_lo, y_lo, z_lo);
                 }
             );
         }
