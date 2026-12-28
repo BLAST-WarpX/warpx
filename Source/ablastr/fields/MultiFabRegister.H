@@ -15,6 +15,7 @@
 #include <AMReX_MultiFab.H>
 #include <AMReX_REAL.H>
 #include <AMReX_Vector.H>
+#include <AMReX_iMultiFab.H>
 
 #include <array>
 #include <cstddef>
@@ -26,6 +27,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 
@@ -245,18 +247,48 @@ namespace ablastr::fields
     */
     using ConstMultiLevelVectorField = amrex::Vector<ConstVectorField>;
 
-    /** A class to control the lifetime and properties of a MultiFab (field).
+    /** A scalar integer field (an iMultiFab), e.g., flags or masks
+     */
+    using iScalarField = amrex::iMultiFab*;
+
+    /** A read-only scalar integer field (an iMultiFab)
+     */
+    using ConstiScalarField = amrex::iMultiFab const *;
+
+    /** A vector integer field of three iMultiFab
+     */
+    using iVectorField = std::array<amrex::iMultiFab *, 3>;
+
+    /** A read-only vector integer field of three iMultiFab
+     */
+    using ConstiVectorField = std::array<amrex::iMultiFab const *, 3>;
+
+    /** A multi-level scalar integer field
+     */
+    using MultiLeveliScalarField = amrex::Vector<iScalarField>;
+
+    /** A read-only multi-level scalar integer field
+     */
+    using ConstMultiLeveliScalarField = amrex::Vector<ConstiScalarField>;
+
+    /** A multi-level vector integer field
+     */
+    using MultiLeveliVectorField = amrex::Vector<iVectorField>;
+
+    /** A read-only multi-level vector integer field
+     */
+    using ConstMultiLeveliVectorField = amrex::Vector<ConstiVectorField>;
+
+    /** A class to control the lifetime and properties of a MultiFab or iMultiFab (field).
      *
-     * This class is used to own the lifetime of an amrex::MultiFab and to store
-     * associated information around it regarding unique naming, scalar/vector/tensor
-     * properties, aliasing, load balancing, etc.
+     * This class is used to own the lifetime of an amrex::MultiFab or amrex::iMultiFab
+     * and to store associated information around it regarding unique naming,
+     * scalar/vector/tensor properties, aliasing, load balancing, etc.
      */
     struct MultiFabOwner
     {
-        // TODO: also add iMultiFab via std::variant
-
         /** owned (i)MultiFab */
-        amrex::MultiFab m_mf;
+        std::variant<amrex::MultiFab, amrex::iMultiFab> m_mf;
 
         /** Components (base vector directions) of this MultiFab */
         std::optional<Direction> m_dir = std::nullopt;
@@ -288,12 +320,22 @@ namespace ablastr::fields
         AMREX_INLINE
         bool
         is_alias () const { return !m_owner.empty(); }
+
+        /** Is this an integer field (iMultiFab)? */
+        AMREX_INLINE
+        bool
+        is_imultifab () const { return std::holds_alternative<amrex::iMultiFab>(m_mf); }
     };
 
-    /** This is a register of fields aka amrex::MultiFabs.
+    /** This is a register of fields aka amrex::MultiFabs and amrex::iMultiFabs.
      *
      * This is owned by a simulation instance. All used fields should be registered here.
      * Internally, this contains @see MultiFabOwner values.
+     *
+     * MultiFabs and iMultiFabs share one set of names: a name (with its direction and
+     * MR level) can be registered only once, either as a MultiFab or as an iMultiFab.
+     * Functions with an "i" prefix (ialloc_init, iget, ...) create and return iMultiFabs.
+     * Functions that only need the name (has, erase, ...) work for both.
      */
     struct MultiFabRegister
     {
@@ -400,6 +442,101 @@ namespace ablastr::fields
             );
         }
 
+        /** Allocate and optionally initialize an iMultiFab (integer field)
+         *
+         * This registers a new iMultiFab under a unique name, allocates it and
+         * optionally assigns it an initial value.
+         *
+         * @param name a unique name for this field
+         * @param level the MR level to represent
+         * @param ba the list of boxes to cover the field
+         * @param dm the distribution mapping for load balancing with MPI
+         * @param ncomp the number of components of the field (all with the same staggering)
+         * @param ngrow the number of guard (ghost, halo) cells
+         * @param initial_value the optional initial value
+         * @param remake follow the default domain decomposition of the simulation
+         * @param redistribute_on_remake redistribute on @see amrex::AmrCore::RemakeLevel
+         * @param checkpoint_restart whether to include in checkpoint/restart
+         * @return pointer to newly allocated iMultiFab
+         */
+        template<typename T>
+        amrex::iMultiFab*
+        ialloc_init (
+            T name,
+            int level,
+            amrex::BoxArray const & ba,
+            amrex::DistributionMapping const & dm,
+            int ncomp,
+            amrex::IntVect const & ngrow,
+            std::optional<int const> initial_value = std::nullopt,
+            bool remake = true,
+            bool redistribute_on_remake = true,
+            bool checkpoint_restart = false
+        )
+        {
+            return internal_ialloc_init(
+                getExtractedName(std::move(name)),
+                level,
+                ba,
+                dm,
+                ncomp,
+                ngrow,
+                initial_value,
+                remake,
+                redistribute_on_remake,
+                checkpoint_restart
+            );
+        }
+
+        /** Allocate and optionally initialize an iMultiFab (integer field)
+         *
+         * This registers a new iMultiFab under a unique name, allocates it and
+         * optionally assigns it an initial value.
+         *
+         * @param name a unique name for this field
+         * @param dir the field component for vector fields ("direction" of the unit vector)
+         * @param level the MR level to represent
+         * @param ba the list of boxes to cover the field
+         * @param dm the distribution mapping for load balancing with MPI
+         * @param ncomp the number of components of the field (all with the same staggering)
+         * @param ngrow the number of guard (ghost, halo) cells
+         * @param initial_value the optional initial value
+         * @param remake follow the default domain decomposition of the simulation
+         * @param redistribute_on_remake redistribute on @see amrex::AmrCore::RemakeLevel
+         * @param checkpoint_restart whether to include in checkpoint/restart
+         * @return pointer to newly allocated iMultiFab
+         */
+        template<typename T>
+        amrex::iMultiFab*
+        ialloc_init (
+            T name,
+            Direction dir,
+            int level,
+            amrex::BoxArray const & ba,
+            amrex::DistributionMapping const & dm,
+            int ncomp,
+            amrex::IntVect const & ngrow,
+            std::optional<int const> initial_value = std::nullopt,
+            bool remake = true,
+            bool redistribute_on_remake = true,
+            bool checkpoint_restart = false
+        )
+        {
+            return internal_ialloc_init(
+                getExtractedName(std::move(name)),
+                dir,
+                level,
+                ba,
+                dm,
+                ncomp,
+                ngrow,
+                initial_value,
+                remake,
+                redistribute_on_remake,
+                checkpoint_restart
+            );
+        }
+
         /** Create an alias of a MultiFab (field)
          *
          * Registers a new name for an existing MultiFab (field) and optionally assigning
@@ -459,7 +596,69 @@ namespace ablastr::fields
             );
         }
 
-        /** Check if a scalar MultiFab (field) is registered.
+        /** Create an alias of an iMultiFab (integer field)
+         *
+         * Registers a new name for an existing iMultiFab (integer field) and optionally assigning
+         * a value.
+         *
+         * @param new_name new name
+         * @param alias_name owner name to alias
+         * @param level the MR level to represent
+         * @param initial_value the optional value to assign
+         * @return the newly aliased iMultiFab
+         */
+        template<typename N, typename A>
+        amrex::iMultiFab*
+        ialias_init (
+            N new_name,
+            A alias_name,
+            int level,
+            std::optional<int const> initial_value = std::nullopt
+        )
+        {
+            return internal_ialias_init(
+                getExtractedName(std::move(new_name)),
+                getExtractedName(std::move(alias_name)),
+                level,
+                initial_value
+            );
+        }
+
+        /** Create an alias of an iMultiFab (integer field)
+         *
+         * Registers a new name for an existing iMultiFab (integer field) and optionally assigning
+         * a value.
+         *
+         * @param new_name new name
+         * @param alias_name owner name to alias
+         * @param dir the field component for vector fields ("direction" of the unit vector) both in the alias and aliased
+         * @param level the MR level to represent
+         * @param initial_value the optional value to assign
+         * @return the newly aliased iMultiFab
+         */
+        template<typename N, typename A>
+        amrex::iMultiFab*
+        ialias_init (
+            N new_name,
+            A alias_name,
+            Direction dir,
+            int level,
+            std::optional<int const> initial_value = std::nullopt
+        )
+        {
+            return internal_ialias_init(
+                getExtractedName(std::move(new_name)),
+                getExtractedName(std::move(alias_name)),
+                dir,
+                level,
+                initial_value
+            );
+        }
+
+        /** Check if a scalar MultiFab or iMultiFab (field) is registered.
+         *
+         * Since names are unique across MultiFabs and iMultiFabs, use
+         * @see is_imultifab to find out which of the two a field is.
          *
          * @param name the name to check if registered
          * @param level the MR level to check
@@ -478,7 +677,7 @@ namespace ablastr::fields
             );
         }
 
-        /** Check if a MultiFab that is part of a vector/tensor field is registered.
+        /** Check if a MultiFab or iMultiFab that is part of a vector/tensor field is registered.
          *
          * @param name the name to check if registered
          * @param dir the field component for vector fields ("direction" of the unit vector)
@@ -500,7 +699,7 @@ namespace ablastr::fields
             );
         }
 
-        /** Check if a MultiFab vector field is registered.
+        /** Check if a MultiFab or iMultiFab vector field is registered.
          *
          * @param name the name to check if registered
          * @param level the MR level to check
@@ -519,9 +718,54 @@ namespace ablastr::fields
             );
         }
 
-        /** Return a scalar MultiFab (field).
+        /** Check if a registered scalar field is an iMultiFab (integer field).
          *
          * This throws a runtime error if the requested field is not present.
+         *
+         * @param name the name of the field
+         * @param level the MR level
+         * @return true for an iMultiFab, false for a MultiFab
+         */
+        template<typename T>
+        [[nodiscard]] bool
+        is_imultifab (
+            T name,
+            int level
+        ) const
+        {
+            return internal_is_imultifab(
+                getExtractedName(std::move(name)),
+                level
+            );
+        }
+
+        /** Check if a registered field that is part of a vector/tensor field is an iMultiFab (integer field).
+         *
+         * This throws a runtime error if the requested field is not present.
+         *
+         * @param name the name of the field
+         * @param dir the field component for vector fields ("direction" of the unit vector)
+         * @param level the MR level
+         * @return true for an iMultiFab, false for a MultiFab
+         */
+        template<typename T>
+        [[nodiscard]] bool
+        is_imultifab (
+            T name,
+            Direction dir,
+            int level
+        ) const
+        {
+            return internal_is_imultifab(
+                getExtractedName(std::move(name)),
+                dir,
+                level
+            );
+        }
+
+        /** Return a scalar MultiFab (field).
+         *
+         * This throws a runtime error if the requested field is not present or is an iMultiFab.
          *
          * @param name the name of the field
          * @param level the MR level
@@ -542,7 +786,7 @@ namespace ablastr::fields
 
         /** Return a MultiFab that is part of a vector/tensor field.
          *
-         * This throws a runtime error if the requested field is not present.
+         * This throws a runtime error if the requested field is not present or is an iMultiFab.
          *
          * @param name the name of the field
          * @param dir the field component for vector fields ("direction" of the unit vector)
@@ -566,7 +810,7 @@ namespace ablastr::fields
 
         /** Return a scalar MultiFab (field).
          *
-         * This throws a runtime error if the requested field is not present.
+         * This throws a runtime error if the requested field is not present or is an iMultiFab.
          *
          * @param name the name of the field
          * @param level the MR level
@@ -587,7 +831,7 @@ namespace ablastr::fields
 
         /** Return a MultiFab that is part of a vector/tensor field.
          *
-         * This throws a runtime error if the requested field is not present.
+         * This throws a runtime error if the requested field is not present or is an iMultiFab.
          *
          * @param name the name of the field
          * @param dir the field component for vector fields ("direction" of the unit vector)
@@ -603,6 +847,96 @@ namespace ablastr::fields
         ) const
         {
             return internal_get(
+                getExtractedName(std::move(name)),
+                dir,
+                level
+            );
+        }
+
+        /** Return a scalar iMultiFab (integer field).
+         *
+         * This throws a runtime error if the requested field is not present or is a MultiFab.
+         *
+         * @param name the name of the field
+         * @param level the MR level
+         * @return a non-owning pointer to the iMultiFab (integer field)
+         */
+        template<typename T>
+        [[nodiscard]] amrex::iMultiFab*
+        iget (
+            T name,
+            int level
+        )
+        {
+            return internal_iget(
+                getExtractedName(std::move(name)),
+                level
+            );
+        }
+
+        /** Return an iMultiFab that is part of a vector/tensor integer field.
+         *
+         * This throws a runtime error if the requested field is not present or is a MultiFab.
+         *
+         * @param name the name of the field
+         * @param dir the field component for vector fields ("direction" of the unit vector)
+         * @param level the MR level
+         * @return a non-owning pointer to the iMultiFab (integer field)
+         */
+        template<typename T>
+        [[nodiscard]] amrex::iMultiFab*
+        iget (
+            T name,
+            Direction dir,
+            int level
+        )
+        {
+            return internal_iget(
+                getExtractedName(std::move(name)),
+                dir,
+                level
+            );
+        }
+
+        /** Return a scalar iMultiFab (integer field).
+         *
+         * This throws a runtime error if the requested field is not present or is a MultiFab.
+         *
+         * @param name the name of the field
+         * @param level the MR level
+         * @return a non-owning pointer to the iMultiFab (integer field)
+         */
+        template<typename T>
+        [[nodiscard]] amrex::iMultiFab const *
+        iget (
+            T name,
+            int level
+        ) const
+        {
+            return internal_iget(
+                getExtractedName(std::move(name)),
+                level
+            );
+        }
+
+        /** Return an iMultiFab that is part of a vector/tensor integer field.
+         *
+         * This throws a runtime error if the requested field is not present or is a MultiFab.
+         *
+         * @param name the name of the field
+         * @param dir the field component for vector fields ("direction" of the unit vector)
+         * @param level the MR level
+         * @return a non-owning pointer to the iMultiFab (integer field)
+         */
+        template<typename T>
+        [[nodiscard]] amrex::iMultiFab const *
+        iget (
+            T name,
+            Direction dir,
+            int level
+        ) const
+        {
+            return internal_iget(
                 getExtractedName(std::move(name)),
                 dir,
                 level
@@ -649,6 +983,46 @@ namespace ablastr::fields
         }
         //@}
 
+        /** Return the iMultiFab of a scalar integer field on all MR levels.
+         *
+         * This throws a runtime error if the requested field is not present or is a MultiFab.
+         *
+         * @param name the name of the field
+         * @param finest_level the highest MR level to return
+         * @param skip_level_0 return a nullptr for level 0
+         * @return non-owning pointers to the iMultiFab (integer field) on all levels
+         */
+        //@{
+        template<typename T>
+        [[nodiscard]] MultiLeveliScalarField
+        iget_mr_levels (
+            T name,
+            int finest_level,
+            bool skip_level_0=false
+        )
+        {
+            return internal_iget_mr_levels(
+                getExtractedName(std::move(name)),
+                finest_level,
+                skip_level_0
+            );
+        }
+        template<typename T>
+        [[nodiscard]] ConstMultiLeveliScalarField
+        iget_mr_levels (
+            T name,
+            int finest_level,
+            bool skip_level_0=false
+        ) const
+        {
+            return internal_iget_mr_levels(
+                getExtractedName(std::move(name)),
+                finest_level,
+                skip_level_0
+            );
+        }
+        //@}
+
         /** title
          *
          * Same as get above, but returns all levels for a name.
@@ -678,6 +1052,41 @@ namespace ablastr::fields
         ) const
         {
             return internal_get_alldirs(
+                getExtractedName(std::move(name)),
+                level
+            );
+        }
+        //@}
+
+        /** Return all components of a vector integer field.
+         *
+         * Same as iget above, but returns all directions for a name.
+         *
+         * @param name the name of the field
+         * @param level the MR level
+         * @return non-owning pointers to all components of a vector integer field
+         */
+        //@{
+        template<typename T>
+        [[nodiscard]] iVectorField
+        iget_alldirs  (
+            T name,
+            int level
+        )
+        {
+            return internal_iget_alldirs(
+                getExtractedName(std::move(name)),
+                level
+            );
+        }
+        template<typename T>
+        [[nodiscard]] ConstiVectorField
+        iget_alldirs  (
+            T name,
+            int level
+        ) const
+        {
+            return internal_iget_alldirs(
                 getExtractedName(std::move(name)),
                 level
             );
@@ -725,14 +1134,57 @@ namespace ablastr::fields
         }
         //@}
 
+        /** Return a vector integer field on all MR levels.
+         *
+         * Out loop: MR levels.
+         * Inner loop: directions (components).
+         *
+         * @param name the name of the field
+         * @param finest_level the highest MR level to return
+         * @param skip_level_0 return a nullptr for level 0
+         * @return non-owning pointers to all components of a vector integer field on all MR levels
+         */
+        //@{
+        template<typename T>
+        [[nodiscard]] MultiLeveliVectorField
+        iget_mr_levels_alldirs (
+            T name,
+            int finest_level,
+            bool skip_level_0=false
+        )
+        {
+            return internal_iget_mr_levels_alldirs(
+                getExtractedName(std::move(name)),
+                finest_level,
+                skip_level_0
+            );
+        }
+        template<typename T>
+        [[nodiscard]] ConstMultiLeveliVectorField
+        iget_mr_levels_alldirs (
+            T name,
+            int finest_level,
+            bool skip_level_0=false
+        ) const
+        {
+            return internal_iget_mr_levels_alldirs(
+                getExtractedName(std::move(name)),
+                finest_level,
+                skip_level_0
+            );
+        }
+        //@}
+
         /** List the internal names of all registered fields.
+         *
+         * This includes both MultiFabs and iMultiFabs.
          *
          * @return all currently allocated and registered fields
          */
         [[nodiscard]] std::vector<std::string>
         list () const;
 
-        /** Deallocate and remove a scalar field.
+        /** Deallocate and remove a scalar field (MultiFab or iMultiFab).
          *
          * @param name the name of the field
          * @param level the MR level
@@ -747,7 +1199,7 @@ namespace ablastr::fields
             internal_erase(getExtractedName(std::move(name)), level);
         }
 
-        /** Deallocate and remove a vector field component.
+        /** Deallocate and remove a vector field component (MultiFab or iMultiFab).
          *
          * @param name the name of the field
          * @param dir the field component for vector fields ("direction" of the unit vector)
@@ -764,11 +1216,11 @@ namespace ablastr::fields
             internal_erase(getExtractedName(name), dir, level);
         }
 
-        /** Erase all MultiFabs on a specific MR level.
+        /** Erase all MultiFabs and iMultiFabs on a specific MR level.
          *
-         * Calls @see erase for all MultiFabs on a specific level.
+         * Calls @see erase for all (i)MultiFabs on a specific level.
          *
-         * @param level the MR level to erase all MultiFabs from
+         * @param level the MR level to erase all (i)MultiFabs from
          */
         void
         clear_level (
@@ -903,6 +1355,50 @@ namespace ablastr::fields
             std::optional<amrex::Real const> initial_value = std::nullopt
         );
 
+        amrex::iMultiFab*
+        internal_ialloc_init (
+            std::string const & name,
+            int level,
+            amrex::BoxArray const & ba,
+            amrex::DistributionMapping const & dm,
+            int ncomp,
+            amrex::IntVect const & ngrow,
+            std::optional<int const> initial_value = std::nullopt,
+            bool remake = true,
+            bool redistribute_on_remake = true,
+            bool checkpoint_restart = false
+        );
+        amrex::iMultiFab*
+        internal_ialloc_init (
+            std::string const & name,
+            Direction dir,
+            int level,
+            amrex::BoxArray const & ba,
+            amrex::DistributionMapping const & dm,
+            int ncomp,
+            amrex::IntVect const & ngrow,
+            std::optional<int const> initial_value = std::nullopt,
+            bool remake = true,
+            bool redistribute_on_remake = true,
+            bool checkpoint_restart = false
+        );
+
+        amrex::iMultiFab*
+        internal_ialias_init (
+            std::string const & new_name,
+            std::string const & alias_name,
+            int level,
+            std::optional<int const> initial_value = std::nullopt
+        );
+        amrex::iMultiFab*
+        internal_ialias_init (
+            std::string const & new_name,
+            std::string const & alias_name,
+            Direction dir,
+            int level,
+            std::optional<int const> initial_value = std::nullopt
+        );
+
         [[nodiscard]] bool
         internal_has (
             std::string const & name,
@@ -917,6 +1413,18 @@ namespace ablastr::fields
         [[nodiscard]] bool
         internal_has_vector (
             std::string const & name,
+            int level
+        ) const;
+
+        [[nodiscard]] bool
+        internal_is_imultifab (
+            std::string const & name,
+            int level
+        ) const;
+        [[nodiscard]] bool
+        internal_is_imultifab (
+            std::string const & name,
+            Direction dir,
             int level
         ) const;
 
@@ -972,6 +1480,63 @@ namespace ablastr::fields
         );
         [[nodiscard]] ConstMultiLevelVectorField
         internal_get_mr_levels_alldirs (
+            std::string const & name,
+            int finest_level,
+            bool skip_level_0
+        ) const;
+
+        [[nodiscard]] amrex::iMultiFab *
+        internal_iget (
+            std::string const & name,
+            int level
+        );
+        [[nodiscard]] amrex::iMultiFab const *
+        internal_iget (
+            std::string const & name,
+            int level
+        ) const;
+        [[nodiscard]] amrex::iMultiFab *
+        internal_iget (
+            std::string const & name,
+            Direction dir,
+            int level
+        );
+        [[nodiscard]] amrex::iMultiFab const *
+        internal_iget (
+            std::string const & name,
+            Direction dir,
+            int level
+        ) const;
+        [[nodiscard]] MultiLeveliScalarField
+        internal_iget_mr_levels (
+            std::string const & name,
+            int finest_level,
+            bool skip_level_0
+        );
+        [[nodiscard]] ConstMultiLeveliScalarField
+        internal_iget_mr_levels (
+            std::string const & name,
+            int finest_level,
+            bool skip_level_0
+        ) const;
+        [[nodiscard]] iVectorField
+        internal_iget_alldirs (
+            std::string const & name,
+            int level
+        );
+        [[nodiscard]] ConstiVectorField
+        internal_iget_alldirs (
+            std::string const & name,
+            int level
+        ) const;
+        [[nodiscard]] MultiLeveliVectorField
+        internal_iget_mr_levels_alldirs (
+            std::string const & name,
+            int finest_level,
+            bool skip_level_0
+        );
+        [[nodiscard]] ConstMultiLeveliVectorField
+        internal_iget_mr_levels_alldirs (
             std::string const & name,
             int finest_level,
             bool skip_level_0
