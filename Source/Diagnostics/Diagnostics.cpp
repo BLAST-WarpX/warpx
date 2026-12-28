@@ -2,6 +2,7 @@
 
 #include "Diagnostics/ComputeDiagFunctors/ComputeDiagFunctor.H"
 #include "ComputeDiagFunctors/BackTransformParticleFunctor.H"
+#include "ComputeDiagFunctors/PressureHeatFluxFunctor.H"
 #include "Diagnostics/FlushFormats/FlushFormat.H"
 #include "Diagnostics/ParticleDiag/ParticleDiag.H"
 #include "FlushFormats/FlushFormatCatalyst.H"
@@ -359,6 +360,14 @@ Diagnostics::BaseReadParameters ()
 
             WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
                 utils::algorithms::is_in(m_all_species_names, species),
+                "Input error: string " + var + " in " + m_diag_name
+                + ".fields_to_plot does not match any species");
+        }
+
+        // Pressure tensor and heat flux components, e.g. Pxy_<species_name> or Qz_<species_name>
+        if (auto const pq = PressureHeatFluxFunctor::ParseName(var)) {
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                utils::algorithms::is_in(m_all_species_names, pq->species),
                 "Input error: string " + var + " in " + m_diag_name
                 + ".fields_to_plot does not match any species");
         }
