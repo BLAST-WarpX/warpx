@@ -2329,7 +2329,7 @@ WarpXParticleContainer::GetDebyeLength (int lev)
  * \param lev Level of box that contains particles
  */
 void
-WarpXParticleContainer::AddNuei(amrex::MultiFab & species_nuei,
+WarpXParticleContainer::AddNuei(amrex::MultiFab & species_nuei, int icomp,
                                 WarpXParticleContainer const & electron_species, int lev)
 {
     using ablastr::fields::Direction;
@@ -2452,7 +2452,7 @@ WarpXParticleContainer::AddNuei(amrex::MultiFab & species_nuei,
                                                 (12.0_rt*std::pow(MathConst::pi, 1.5_rt)*std::pow(PhysConst::epsilon_0*PhysConst::m_e, 2._rt));
 
                 amrex::Real const nuei_local = nuei_factor*ni*Zi*Zi*Clog/std::pow(VTe, 3._rt); // [Hz]
-                nuei_array(i,j,k) += nuei_local;
+                nuei_array(i,j,k,icomp) += nuei_local;
 
             });
     }
@@ -2537,7 +2537,7 @@ WarpXParticleContainer::GetNumberDensity (int lev)
 }
 
 void
-WarpXParticleContainer::AddPlasmaFrequency (int lev, amrex::MultiFab & plasma_frequency)
+WarpXParticleContainer::AddPlasmaFrequency (int lev, amrex::MultiFab & plasma_frequency, int icomp)
 {
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(m_mass*m_charge != 0.,
         "The plasma frequency can not be calculated for a massless or neutral species.");
@@ -2566,7 +2566,8 @@ WarpXParticleContainer::AddPlasmaFrequency (int lev, amrex::MultiFab & plasma_fr
                 // plasma frequency squared
                 amrex::Real const ompegap_sq = Aconst*N;
 
-                omegap_array(i,j,k) = std::sqrt(omegap_array(i,j,k)*omegap_array(i,j,k) + ompegap_sq);
+                amrex::Real const omega_p_sum = omegap_array(i,j,k,icomp);
+                omegap_array(i,j,k,icomp) = std::sqrt(omega_p_sum*omega_p_sum + ompegap_sq);
 
             });
     }

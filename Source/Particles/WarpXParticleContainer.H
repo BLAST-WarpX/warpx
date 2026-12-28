@@ -460,14 +460,14 @@ public:
     {}
 
     void DepositTotalNGPTemperature (int lev);
-    void AddNuei(amrex::MultiFab & species_nuei,
+    void AddNuei(amrex::MultiFab & species_nuei, int icomp,
                  WarpXParticleContainer const & electron_species, int lev);
     std::unique_ptr<amrex::MultiFab> GetDebyeLength (int lev);
 
     void DepositNumberDensity (amrex::MultiFab* number_density, int lev);
     std::unique_ptr<amrex::MultiFab> GetNumberDensity (int lev);
 
-    void AddPlasmaFrequency (int lev, amrex::MultiFab & plasma_frequency);
+    void AddPlasmaFrequency (int lev, amrex::MultiFab & plasma_frequency, int icomp=0);
 
     void DepositMassMatrices (WarpXParIter& pti,
                         const RealVector& wp,
