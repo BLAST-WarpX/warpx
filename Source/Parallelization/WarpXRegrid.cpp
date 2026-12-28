@@ -410,7 +410,8 @@ WarpX::RescaleCosts (int step)
         return;
     }
 
-    AMREX_ALWAYS_ASSERT(costs.size() == finest_level + 1);
+    // costs has an entry for every allowed level, also for those that do not exist
+    AMREX_ALWAYS_ASSERT(costs.size() > finest_level);
 
     for (int lev = 0; lev <= finest_level; ++lev)
     {
