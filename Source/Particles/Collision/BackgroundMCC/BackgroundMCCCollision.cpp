@@ -7,28 +7,40 @@
 #include "BackgroundMCCCollision.H"
 
 #include "ImpactIonization.H"
-#include "Particles/Algorithms/KineticEnergy.H"
+#include "Particles/Collision/BinaryCollision/BinaryCollisionUtils.H"
+#include "Particles/Collision/BinaryCollision/TwoProductUtil.H"
 #include "Particles/ParticleCreation/FilterCopyTransform.H"
 #include "Particles/ParticleCreation/SmartCopy.H"
 #include "Utils/Parser/ParserUtils.H"
 #include "Utils/TextMsg.H"
 #include "Utils/ParticleUtils.H"
-#include "Utils/WarpXProfilerWrapper.H"
+#include "Utils/ScatteringUtils.H"
+#include "Utils/WarpXAlgorithmSelection.H"
 #include "WarpX.H"
 
+#include <ablastr/profiler/ProfilerWrapper.H>
 #include <AMReX_ParmParse.H>
 #include <AMReX_REAL.H>
 #include <AMReX_Vector.H>
 
 #include <string>
 
+#include <iostream>
+
 BackgroundMCCCollision::BackgroundMCCCollision (std::string const& collision_name)
     : CollisionBase(collision_name)
 {
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(m_species_names.size() == 1,
-                                     "Background MCC must have exactly one species.");
+    // WARPX_ALWAYS_ASSERT_WITH_MESSAGE(m_species_names.size() == 1,
+    //                                  "Background MCC must have exactly one species.");
 
     const amrex::ParmParse pp_collision_name(collision_name);
+
+    std::string ionization_kinematics = "equal_energy";
+        pp_collision_name.query("ionization_kinematics", ionization_kinematics);
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            ionization_kinematics == "equal_energy" || ionization_kinematics == "rudd",
+            collision_name + ".ionization_kinematics must be either equal_energy or rudd");
+        m_use_rudd_ionization_kinematics = (ionization_kinematics == "rudd");
 
     amrex::ParticleReal background_density = 0;
     if (utils::parser::queryWithParser(pp_collision_name, "background_density", background_density)) {
@@ -86,38 +98,12 @@ BackgroundMCCCollision::BackgroundMCCCollision (std::string const& collision_nam
     utils::parser::queryWithParser(
         pp_collision_name, "background_mass", m_background_mass);
 
-    // query for a list of collision processes
-    // these could be elastic, excitation, charge_exchange, back, etc.
-    amrex::Vector<std::string> scattering_process_names;
-    pp_collision_name.queryarr("scattering_processes", scattering_process_names);
+    // Parse the list of scattering processes (these could be elastic,
+    // excitation, charge_exchange, etc.) and create a vector of
+    // ScatteringProcess objects from each scattering process name.
+    amrex::Vector<ScatteringProcess> scattering_processes = BinaryCollisionUtils::parse_scattering_processes(collision_name);
 
-    // create a vector of ScatteringProcess objects from each scattering
-    // process name
-    for (const auto& scattering_process : scattering_process_names) {
-        const std::string kw_cross_section = scattering_process + "_cross_section";
-        std::string cross_section_file;
-        pp_collision_name.query(kw_cross_section.c_str(), cross_section_file);
-
-        amrex::ParticleReal energy = 0.0;
-        // if the scattering process is excitation or ionization get the
-        // energy associated with that process
-        if (scattering_process.find("excitation") != std::string::npos ||
-            scattering_process.find("ionization") != std::string::npos) {
-            const std::string kw_energy = scattering_process + "_energy";
-            utils::parser::getWithParser(
-                pp_collision_name, kw_energy.c_str(), energy);
-        }
-        // if the scattering process is forward scattering get the energy
-        // associated with the process if it is given (this allows forward
-        // scattering to be used both with and without a fixed energy loss)
-        else if (scattering_process.find("forward") != std::string::npos) {
-            const std::string kw_energy = scattering_process + "_energy";
-            utils::parser::queryWithParser(
-                pp_collision_name, kw_energy.c_str(), energy);
-        }
-
-        ScatteringProcess process(scattering_process, cross_section_file, energy);
-
+    for (auto& process : scattering_processes) {
         WARPX_ALWAYS_ASSERT_WITH_MESSAGE(process.type() != ScatteringProcessType::INVALID,
                                          "Cannot add an unknown scattering process type");
 
@@ -127,14 +113,27 @@ BackgroundMCCCollision::BackgroundMCCCollision (std::string const& collision_nam
         // the maximum collision frequency with the same function used for
         // particle conserving processes
         if (process.type() == ScatteringProcessType::IONIZATION) {
-            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!ionization_flag,
-                                             "Background MCC only supports a single ionization process");
+            // WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!ionization_flag,
+            //                                  "Background MCC only supports a single ionization process");
             ionization_flag = true;
 
-            std::string secondary_species;
-            pp_collision_name.get("ionization_species", secondary_species);
-            m_species_names.push_back(secondary_species);
+            std::string ion_species;
+            pp_collision_name.get("ionization_species", ion_species);
+            m_species_names.push_back(ion_species);
 
+            
+            std::string electron_species = m_species_names[0];
+
+            // revision to support additional electron species for ionization
+            if (!pp_collision_name.query(
+                    "ionization_electron_species", electron_species))
+            {
+                // By default, place the secondary electron in the
+                // same species as the incident electron.
+                pp_collision_name.query(
+                    "electron_species", electron_species);
+            }
+            m_species_names.push_back(electron_species);
             m_ionization_processes.push_back(std::move(process));
         } else {
             m_scattering_processes.push_back(std::move(process));
@@ -206,10 +205,7 @@ BackgroundMCCCollision::get_nu_max(amrex::Vector<ScatteringProcess> const& mcc_p
               * std::sqrt(2.0_prt / m_mass1 * PhysConst::q_e)
               * sigma_E * std::sqrt(E)
               );
-        if (nu > nu_max) {
-            nu_max = nu;
-        }
-
+        nu_max = std::max(nu_max, nu);
         E+=E_step;
     }
     return nu_max;
@@ -218,20 +214,28 @@ BackgroundMCCCollision::get_nu_max(amrex::Vector<ScatteringProcess> const& mcc_p
 void
 BackgroundMCCCollision::doCollisions (amrex::Real cur_time, amrex::Real dt, MultiParticleContainer* mypc)
 {
-    WARPX_PROFILE("BackgroundMCCCollision::doCollisions()");
+    ABLASTR_PROFILE("BackgroundMCCCollision::doCollisions()");
     using namespace amrex::literals;
 
     auto& species1 = mypc->GetParticleContainerFromName(m_species_names[0]);
-    // this is a very ugly hack to have species2 be a reference and be
+    // this is a very ugly hack to have species2 and species3 be a reference and be
     // defined in the scope of doCollisions
+    // species2: ion species
     auto& species2 = (
-                      (m_species_names.size() == 2) ?
+                      (m_species_names.size() > 1) ?
                       mypc->GetParticleContainerFromName(m_species_names[1]) :
                       mypc->GetParticleContainerFromName(m_species_names[0])
                       );
 
+    // species3: electron species
+    auto& species3 = (
+                      (m_species_names.size() > 1) ?
+                      mypc->GetParticleContainerFromName(m_species_names[2]) :
+                      mypc->GetParticleContainerFromName(m_species_names[0])
+                      );
+
     if (!init_flag) {
-        m_mass1 = species1.getMass();
+        m_mass1 = species1.getMass(); //secondary
 
         // calculate maximum collision frequency without ionization
         m_nu_max = get_nu_max(m_scattering_processes);
@@ -277,7 +281,7 @@ BackgroundMCCCollision::doCollisions (amrex::Real cur_time, amrex::Real dt, Mult
         }
 
         amrex::Print() << Utils::TextMsg::Info(
-            "Setting up Monte-Carlo collisions for " + m_species_names[0] + " with:\n"
+            "Setting up Monte-Carlo collisions for " + m_species_names[0] + " and " + m_species_names[1] + " with:\n"
             + "     total non-ionization collision probability: "
             + std::to_string(m_total_collision_prob)
             + "\n     total ionization collision probability: "
@@ -317,7 +321,7 @@ BackgroundMCCCollision::doCollisions (amrex::Real cur_time, amrex::Real dt, Mult
 
         // secondly perform ionization through the SmartCopyFactory if needed
         if (ionization_flag) {
-            doBackgroundIonization(lev, cost, species1, species2, cur_time);
+            doBackgroundIonization(lev, cost, species1, species2, species3, cur_time);
         }
     }
 }
@@ -349,9 +353,6 @@ void BackgroundMCCCollision::doBackgroundCollisionsWithinTile
     auto const m = m_mass1;
     auto const M = m_background_mass;
 
-    // precalculate often used value
-    auto const mc2 = m*PhysConst::c2;
-
     // we need particle positions in order to calculate the local density
     // and temperature
     auto GetPosition = GetParticlePosition<PIdx>(pti);
@@ -365,11 +366,14 @@ void BackgroundMCCCollision::doBackgroundCollisionsWithinTile
     amrex::ParallelForRNG(np,
                           [=] AMREX_GPU_HOST_DEVICE (long ip, amrex::RandomEngine const& engine)
                           {
+                              
                               // determine if this particle should collide
                               if (amrex::Random(engine) > total_collision_prob) { return; }
 
+                              // The background density and temperature parsers take Cartesian
+                              // coordinates as arguments, in all geometries.
                               amrex::ParticleReal x, y, z;
-                              GetPosition.AsStored(ip, x, y, z);
+                              GetPosition(ip, x, y, z);
 
                               const amrex::ParticleReal n_a = n_a_func(x, y, z, t);
                               const amrex::ParticleReal T_a = T_a_func(x, y, z, t);
@@ -377,7 +381,6 @@ void BackgroundMCCCollision::doBackgroundCollisionsWithinTile
                               amrex::ParticleReal v_coll, v_coll2, sigma_E, nu_i = 0;
                               double gamma, E_coll;
                               amrex::ParticleReal ua_x, ua_y, ua_z, vx, vy, vz;
-                              amrex::ParticleReal uCOM_x, uCOM_y, uCOM_z;
                               const amrex::ParticleReal col_select = amrex::Random(engine);
 
                               // get velocities of gas particles from a Maxwellian distribution
@@ -399,7 +402,7 @@ void BackgroundMCCCollision::doBackgroundCollisionsWithinTile
                               v_coll = std::sqrt(v_coll2);
 
                               // calculate the collision energy in eV
-                              ParticleUtils::getCollisionEnergy(v_coll2, m, M, gamma, E_coll);
+                              ParticleUtils::getCollisionEnergy(v_coll2, m, M, gamma, E_coll); 
 
                               // loop through all collision pathways
                               for (int i = 0; i < process_count; i++) {
@@ -414,59 +417,33 @@ void BackgroundMCCCollision::doBackgroundCollisionsWithinTile
                                   // check if this collision should be performed
                                   if (col_select > nu_i) { continue; }
 
-                                  // charge exchange is implemented as a simple swap of the projectile
-                                  // and target velocities which doesn't require any of the Lorentz
-                                  // transformations below; note that if the projectile and target
-                                  // have the same mass this is identical to back scattering
-                                  if (scattering_process.m_type == ScatteringProcessType::TWOPRODUCT_REACTION) {
-                                      ux[ip] = ua_x;
-                                      uy[ip] = ua_y;
-                                      uz[ip] = ua_z;
-                                      break;
-                                  }
+                                  // At this point the given particle has been chosen for a
+                                  // collision with a background-gas particle of velocity
+                                  // (ua_x, ua_y, ua_z). Compute the post-collision momentum of
+                                  // the projectile using conservation of energy and momentum.
+                                  // The angular distribution in the center-of-mass frame is set
+                                  // by the process's scattering angle model, and any inelastic
+                                  // energy loss is passed as the (released) reaction energy.
+                                  // The background particle is treated as a reservoir: its recoil
+                                  // is computed as the second product but discarded.
+                                  amrex::ParticleReal u1x_out, u1y_out, u1z_out;
+                                  amrex::ParticleReal u2x_out, u2y_out, u2z_out;
+                                  TwoProductComputeProductMomenta(
+                                      ux[ip], uy[ip], uz[ip], m,
+                                      ua_x, ua_y, ua_z, M,
+                                      u1x_out, u1y_out, u1z_out, m,
+                                      u2x_out, u2y_out, u2z_out, M,
+                                      -scattering_process.m_energy_penalty*PhysConst::q_e, // *released* energy (negative sign) converted from eV to Joules
+                                      scattering_process.m_scattering_angle_model, // angular distribution of the products in the center-of-mass frame
+                                      ScatteringUtils::AnisotropicCoefficientTable{}, // pass empty table because Legendre-based anisotropic scattering is unsupported for background MCC
+                                      /*energy_range_status=*/nullptr,
+                                      engine);
 
-                                  // At this point the given particle has been chosen for a collision
-                                  // and so we perform the needed calculations to transform to the
-                                  // COM frame.
-                                  uCOM_x = static_cast<amrex::ParticleReal>(m * vx / (gamma * m + M));
-                                  uCOM_y = static_cast<amrex::ParticleReal>(m * vy / (gamma * m + M));
-                                  uCOM_z = static_cast<amrex::ParticleReal>(m * vz / (gamma * m + M));
-
-                                  // subtract any energy penalty of the collision from the
-                                  // projectile energy
-                                  if (scattering_process.m_energy_penalty > 0.0_prt) {
-                                      constexpr auto eV = PhysConst::q_e;
-                                      E_coll = (Algorithms::KineticEnergy<double>(vx, vy, vz, m) - scattering_process.m_energy_penalty*eV);
-                                      const auto scale_fac = static_cast<amrex::ParticleReal>(
-                                        std::sqrt(E_coll * (E_coll + 2.0_prt*mc2) * PhysConst::inv_c2) / m / v_coll);
-                                      vx *= scale_fac;
-                                      vy *= scale_fac;
-                                      vz *= scale_fac;
-                                  }
-
-                                  // transform to COM frame
-                                  ParticleUtils::doLorentzTransform(vx, vy, vz, uCOM_x, uCOM_y, uCOM_z);
-
-                                  if ((scattering_process.m_type == ScatteringProcessType::ELASTIC)
-                                      || (scattering_process.m_type == ScatteringProcessType::EXCITATION)) {
-                                      ParticleUtils::RandomizeVelocity(
-                                          vx, vy, vz, sqrt(vx*vx + vy*vy + vz*vz), engine
-                                      );
-                                  }
-                                  else if (scattering_process.m_type == ScatteringProcessType::BACK) {
-                                      // elastic scattering with cos(chi) = -1 (i.e. 180 degrees)
-                                      vx *= -1.0_prt;
-                                      vy *= -1.0_prt;
-                                      vz *= -1.0_prt;
-                                  }
-
-                                  // transform back to scattering frame
-                                  ParticleUtils::doLorentzTransform(vx, vy, vz, -uCOM_x, -uCOM_y, -uCOM_z);
-
-                                  // update particle velocity with new components in labframe
-                                  ux[ip] = vx + ua_x;
-                                  uy[ip] = vy + ua_y;
-                                  uz[ip] = vz + ua_z;
+                                  // update projectile velocity with new components in labframe
+                                  // (the background-gas recoil u2*_out is discarded)
+                                  ux[ip] = u1x_out;
+                                  uy[ip] = u1y_out;
+                                  uz[ip] = u1z_out;
                                   break;
                               }
                           }
@@ -476,15 +453,16 @@ void BackgroundMCCCollision::doBackgroundCollisionsWithinTile
 
 void BackgroundMCCCollision::doBackgroundIonization
 ( int lev, amrex::LayoutData<amrex::Real>* cost,
-  WarpXParticleContainer& species1, WarpXParticleContainer& species2, amrex::Real t)
+  WarpXParticleContainer& incident_species, WarpXParticleContainer& ion_species, WarpXParticleContainer& elec_species, amrex::Real t)
 {
-    WARPX_PROFILE("BackgroundMCCCollision::doBackgroundIonization()");
+    ABLASTR_PROFILE("BackgroundMCCCollision::doBackgroundIonization()");
 
-    const SmartCopyFactory copy_factory_elec(species1, species1);
-    const SmartCopyFactory copy_factory_ion(species1, species2);
+    const SmartCopyFactory copy_factory_elec(incident_species, elec_species);
+    const SmartCopyFactory copy_factory_ion(incident_species, ion_species);
     const auto CopyElec = copy_factory_elec.getSmartCopy();
     const auto CopyIon = copy_factory_ion.getSmartCopy();
 
+    // m_mass1: mass of the incident species
     const auto Filter = ImpactIonizationFilterFunc(
                                                    m_ionization_processes[0],
                                                    m_mass1, m_total_collision_prob_ioniz,
@@ -496,7 +474,7 @@ void BackgroundMCCCollision::doBackgroundIonization
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
-    for (WarpXParIter pti(species1, lev); pti.isValid(); ++pti) {
+    for (WarpXParIter pti(incident_species, lev); pti.isValid(); ++pti) {
 
         if (cost && WarpX::load_balance_costs_update_algo == LoadBalanceCostsUpdateAlgo::Timers)
         {
@@ -504,22 +482,25 @@ void BackgroundMCCCollision::doBackgroundIonization
         }
         auto wt = static_cast<amrex::Real>(amrex::second());
 
-        auto& elec_tile = species1.ParticlesAt(lev, pti);
-        auto& ion_tile = species2.ParticlesAt(lev, pti);
+        auto& incident_tile = incident_species.ParticlesAt(lev, pti);
+        auto& elec_tile = elec_species.ParticlesAt(lev, pti);
+        auto& ion_tile = ion_species.ParticlesAt(lev, pti);
 
         const auto np_elec = elec_tile.numParticles();
         const auto np_ion = ion_tile.numParticles();
 
         auto Transform = ImpactIonizationTransformFunc(
-                                                       m_ionization_processes[0].getEnergyPenalty(),
-                                                       m_mass1, sqrt_kb_m, m_background_temperature_func, t
-                                                       );
+                                                        m_ionization_processes[0].getEnergyPenalty(),
+                                                        m_mass1, sqrt_kb_m, m_background_temperature_func, t,
+                                                        m_use_rudd_ionization_kinematics // Revised for Rudd kinematics
+                                                        );
 
-        const auto num_added = filterCopyTransformParticles<1>(species1, species2,
-                                                               elec_tile, ion_tile, elec_tile, np_elec, np_ion,
+        const auto num_added = filterCopyTransformParticles<1>(elec_species, ion_species,
+                                                               elec_tile, ion_tile, incident_tile, np_elec, np_ion,
                                                                Filter, CopyElec, CopyIon, Transform
                                                                );
 
+        // still need to get an elec_tile for the electrons? not sure where they get the elec tile...
         setNewParticleIDs(elec_tile, np_elec, num_added);
         setNewParticleIDs(ion_tile, np_ion, num_added);
 
