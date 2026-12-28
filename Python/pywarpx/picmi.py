@@ -3496,13 +3496,18 @@ class InverseBremsstrahlungCollisions(CollisionBase):
     def collision_initialize_inputs(self):
         collision = pywarpx.Collisions.newcollision(self.name)
         collision.type = "inverse_bremsstrahlung"
-        collision.photon_species = [
-            photon_species.name for photon_species in self.photon_species
-        ]
-        collision.electron_species = [
-            electron_species.name for electron_species in self.electron_species
-        ]
-        collision.ion_species = [ion_species.name for ion_species in self.ion_species]
+        if self.photon_species is not None:
+            collision.photon_species = [
+                photon_species.name for photon_species in self.photon_species
+            ]
+        if self.electron_species is not None:
+            collision.electron_species = [
+                electron_species.name for electron_species in self.electron_species
+            ]
+        if self.ion_species is not None:
+            collision.ion_species = [
+                ion_species.name for ion_species in self.ion_species
+            ]
         collision.energy_fraction = self.energy_fraction
         collision.ndt_supercycle = self.ndt_supercycle
         collision.ndt_subcycle = self.ndt_subcycle
