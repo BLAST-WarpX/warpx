@@ -1,0 +1,26 @@
+{
+  "electrons": {
+    "particle_momentum_x": 2.4822174917498635e-20,
+    "particle_momentum_y": 3.057994667785056e-20,
+    "particle_momentum_z": 2.461002209367056e-20,
+    "particle_position_x": 3265.294714930802,
+    "particle_position_y": 817.6702023869732,
+    "particle_weight": 1.6266002256212372e+16
+  },
+  "ions": {
+    "particle_momentum_x": 7.783722717350137e-20,
+    "particle_momentum_y": 7.828237791989325e-20,
+    "particle_momentum_z": 7.701397997028398e-20,
+    "particle_position_x": 3265.452363141773,
+    "particle_position_y": 816.0275728138479,
+    "particle_weight": 1.6266002256212372e+16
+  },
+  "lev=0": {
+    "Bx": 0.0021665561996917974,
+    "By": 0.005598259350533532,
+    "Bz": 0.0022826467858840104,
+    "Ex": 1873497.409980551,
+    "Ey": 62749030.56401846,
+    "Ez": 2154253.140889014
+  }
+}
