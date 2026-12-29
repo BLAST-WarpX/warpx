@@ -9,10 +9,19 @@
 
 #include "EmbeddedBoundary/ParserIF.H"
 #include "Fields.H"
+#include "Particles/MultiParticleContainer.H"
+#include "Particles/Pusher/GetAndSetPosition.H"
+#include "Particles/Pusher/UpdatePosition.H"
+#include "Particles/WarpXParticleContainer.H"
 #include "Utils/Parser/ParserUtils.H"
 #include "Utils/TextMsg.H"
 #include "WarpX.H"
 
+#include <ablastr/particles/NodalFieldGather.H>
+#include <ablastr/profiler/ProfilerWrapper.H>
+#include <ablastr/utils/Communication.H>
+
+#include <AMReX_Algorithm.H>
 #include <AMReX_Array4.H>
 #include <AMReX_Box.H>
 #include <AMReX_BoxArray.H>
@@ -24,6 +33,9 @@
 #include <AMReX_MFParallelFor.H>
 #include <AMReX_MultiFab.H>
 #include <AMReX_ParmParse.H>
+#include <AMReX_Particle.H>
+#include <AMReX_ParticleTransformation.H>
+#include <AMReX_ParticleUtil.H>
 #include <AMReX_REAL.H>
 #include <AMReX_Vector.H>
 
@@ -34,6 +46,10 @@
 #   include <AMReX_EBFabFactory.H>
 #   include <AMReX_EB2_IndexSpace_STL.H>
 #   include <AMReX_EB_STL_utils.H>
+#endif
+
+#ifdef AMREX_USE_OMP
+#   include <omp.h>
 #endif
 
 #include <algorithm>
@@ -48,6 +64,68 @@ using namespace amrex::literals;
 
 namespace
 {
+    /** Interpolate the nodal signed-distance function at a Cartesian particle position. */
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::Real
+    InterpSignedDistance (
+        amrex::ParticleReal const xp,
+        amrex::ParticleReal const yp,
+        amrex::ParticleReal const zp,
+        amrex::Array4<amrex::Real const> const& sdf,
+        amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& plo,
+        amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& dxi) noexcept
+    {
+        int i = 0, j = 0, k = 0;
+        amrex::Real W[AMREX_SPACEDIM][2];
+        ablastr::particles::compute_weights<amrex::IndexType::NODE>(
+            xp, yp, zp, plo, dxi, i, j, k, W);
+        return ablastr::particles::interp_field_nodal(i, j, k, W, sdf);
+    }
+
+    /** Reflect a Cartesian particle position back into the domain,
+     *  across the non-periodic domain boundaries that it is outside of. */
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    void
+    ReflectIntoDomain (
+        amrex::ParticleReal& xp,
+        amrex::ParticleReal& yp,
+        amrex::ParticleReal& zp,
+        amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& plo,
+        amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& phi,
+        amrex::GpuArray<int, AMREX_SPACEDIM> const& is_periodic) noexcept
+    {
+        auto const reflect = [&] (amrex::ParticleReal& x, int const idim)
+        {
+            if (is_periodic[idim]) { return; }
+            if (x < plo[idim]) {
+                x = 2.0_prt*plo[idim] - x;
+            } else if (x > phi[idim]) {
+                x = 2.0_prt*phi[idim] - x;
+            }
+        };
+#if defined(WARPX_DIM_RZ)
+        amrex::ParticleReal const r = std::sqrt(xp*xp + yp*yp);
+        amrex::ParticleReal r_reflected = r;
+        reflect(r_reflected, 0);
+        if (r_reflected != r) {
+            if (r > 0.0_prt) {
+                xp *= r_reflected/r;
+                yp *= r_reflected/r;
+            } else {
+                xp = r_reflected;
+            }
+        }
+#else
+        reflect(xp, 0);
+#   if defined(WARPX_DIM_3D)
+        reflect(yp, 1);
+#   else
+        amrex::ignore_unused(yp);
+#   endif
+#endif
+        reflect(zp, WARPX_ZINDEX);
+    }
+
     void
     AssertPermittivityFunctionValues (
         amrex::MultiFab const& epsilon,
@@ -217,6 +295,9 @@ DielectricMaterials::ReadParameters ()
         "Dielectric materials are currently implemented only for 2D XZ, RZ, and 3D.");
 #endif
 
+    pp_dielectrics.query("absorb_particles", m_absorb_particles);
+    pp_dielectrics.query("accumulate_surface_charge", m_accumulate_surface_charge);
+
     m_materials.clear();
     m_materials.reserve(names.size());
     for (auto const& name : names) {
@@ -309,6 +390,23 @@ DielectricMaterials::AllocLevelData (
         FieldType::dielectric_signed_distance, lev, nodal_ba, dm, 1, ng_sdf, 0.0_rt);
     warpx.GetMultiFabRegister().alloc_init(
         FieldType::dielectric_mask, lev, nodal_ba, dm, 1, ng_sdf, 0.0_rt);
+
+    if (m_absorb_particles && m_accumulate_surface_charge) {
+        // The surface charge is added to rho before the Poisson solve,
+        // so it uses the same staggering, components and guard cells as rho.
+        // It persists across time steps, so it must be redistributed and checkpointed.
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            warpx.GetMultiFabRegister().has(FieldType::rho_fp, lev),
+            "Dielectric materials require rho_fp to be allocated before the surface charge.");
+        amrex::MultiFab const* rho = warpx.GetMultiFabRegister().get(FieldType::rho_fp, lev);
+        bool const remake = true;
+        bool const redistribute_on_remake = true;
+        bool const checkpoint_restart = true;
+        warpx.GetMultiFabRegister().alloc_init(
+            FieldType::dielectric_surface_charge, lev, rho->boxArray(), dm,
+            WarpX::ncomps, rho->nGrowVect(), 0.0_rt,
+            remake, redistribute_on_remake, checkpoint_restart);
+    }
 }
 
 void
@@ -316,42 +414,253 @@ DielectricMaterials::InitData (WarpX& warpx)
 {
     if (!hasDielectrics()) { return; }
 
+    for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
+        InitLevelData(warpx, lev);
+    }
+}
+
+void
+DielectricMaterials::InitLevelData (WarpX& warpx, int const lev)
+{
+    if (!hasDielectrics()) { return; }
+
     using warpx::fields::FieldType;
     auto& fields = warpx.GetMultiFabRegister();
 
-    for (int lev = 0; lev <= warpx.finestLevel(); ++lev) {
-        auto& sdf = *fields.get(FieldType::dielectric_signed_distance, lev);
-        auto& material_id = *fields.get(FieldType::dielectric_mask, lev);
-        auto& epsilon = *fields.get(FieldType::dielectric_epsilon, lev);
-        amrex::Geometry const& geom = warpx.Geom(lev);
+    auto& sdf = *fields.get(FieldType::dielectric_signed_distance, lev);
+    auto& material_id = *fields.get(FieldType::dielectric_mask, lev);
+    auto& epsilon = *fields.get(FieldType::dielectric_epsilon, lev);
+    amrex::Geometry const& geom = warpx.Geom(lev);
 
-        sdf.setVal(0.0_rt);
-        material_id.setVal(0.0_rt);
-        epsilon.setVal(1.0_rt);
+    sdf.setVal(0.0_rt);
+    material_id.setVal(0.0_rt);
+    epsilon.setVal(1.0_rt);
 
-        int object_id = 1;
-        for (auto const& material : m_materials) {
-            amrex::MultiFab object_sdf(
-                sdf.boxArray(), sdf.DistributionMap(), 1, sdf.nGrowVect());
+    int object_id = 1;
+    for (auto const& material : m_materials) {
+        amrex::MultiFab object_sdf(
+            sdf.boxArray(), sdf.DistributionMap(), 1, sdf.nGrowVect());
 
-            if (material.shape_type == ShapeType::ImplicitFunction) {
-                FillParserSignedDistance(object_sdf, material, geom);
-            } else {
-                FillSTLSignedDistance(object_sdf, material, geom);
-            }
-
-            MergeSignedDistanceAndMask(sdf, material_id, object_sdf, object_id);
-            // Derive epsilon from the same object signed distance as the mask, so that the
-            // geometry is built only once per material and the mask and epsilon agree.
-            SetMaterialPermittivity(epsilon, object_sdf, material, geom);
-            amrex::Gpu::streamSynchronize();
-            ++object_id;
+        if (material.shape_type == ShapeType::ImplicitFunction) {
+            FillParserSignedDistance(object_sdf, material, geom);
+        } else {
+            FillSTLSignedDistance(object_sdf, material, geom);
         }
 
-        sdf.FillBoundary(geom.periodicity());
-        material_id.FillBoundary(geom.periodicity());
-        epsilon.FillBoundary(geom.periodicity());
+        MergeSignedDistanceAndMask(sdf, material_id, object_sdf, object_id);
+        // Derive epsilon from the same object signed distance as the mask, so that the
+        // geometry is built only once per material and the mask and epsilon agree.
+        SetMaterialPermittivity(epsilon, object_sdf, material, geom);
+        amrex::Gpu::streamSynchronize();
+        ++object_id;
     }
+
+    sdf.FillBoundary(geom.periodicity());
+    material_id.FillBoundary(geom.periodicity());
+    epsilon.FillBoundary(geom.periodicity());
+}
+
+void
+DielectricMaterials::ScrapeParticles (MultiParticleContainer& mpc, WarpX& warpx)
+{
+    if (!absorbsParticles()) { return; }
+
+    ABLASTR_PROFILE("DielectricMaterials::ScrapeParticles");
+
+    using warpx::fields::FieldType;
+    using PTDType = WarpXParticleContainer::ParticleTileType::ParticleTileDataType;
+
+    // Mesh refinement is not supported yet (see the WarpX constructor)
+    int const lev = 0;
+
+    auto& fields = warpx.GetMultiFabRegister();
+    amrex::MultiFab const& sdf = *fields.get(FieldType::dielectric_signed_distance, lev);
+
+    // Charge deposited by the particles absorbed during this call
+    std::unique_ptr<amrex::MultiFab> new_charge;
+    if (m_accumulate_surface_charge) {
+        amrex::MultiFab const& surface_charge =
+            *fields.get(FieldType::dielectric_surface_charge, lev);
+        new_charge = std::make_unique<amrex::MultiFab>(
+            surface_charge.boxArray(), surface_charge.DistributionMap(),
+            surface_charge.nComp(), surface_charge.nGrowVect());
+        new_charge->setVal(0.0_rt);
+    }
+
+    amrex::Geometry const& geom = warpx.Geom(lev);
+    auto const plo = geom.ProbLoArray();
+    auto const phi = geom.ProbHiArray();
+    auto const is_periodic = geom.isPeriodicArray();
+    auto const dxi = geom.InvCellSizeArray();
+    amrex::Real const dt = warpx.getdt(lev);
+
+    for (int ispecies = 0; ispecies < mpc.nSpecies(); ++ispecies)
+    {
+        auto& pc = mpc.GetParticleContainer(ispecies);
+        amrex::ParticleReal const mass = pc.getMass();
+        bool const deposit = m_accumulate_surface_charge && !pc.do_not_deposit;
+        bool const do_ionization = pc.DoFieldIonization() != 0;
+
+        // The absorbed particles are moved back to where they crossed the dielectric surface,
+        // which can be several cells outside of the tile that owns them (the time step is not
+        // limited by the particle speed). Before depositing their charge, they are therefore
+        // collected in a temporary container and redistributed.
+        auto absorbed = pc.make_alike();
+        if (deposit) {
+            absorbed.SetArena(pc.arena());
+            // Define the tiles serially, since this modifies the container's map of tiles
+            for (WarpXParIter pti(pc, lev); pti.isValid(); ++pti) {
+                absorbed.DefineAndReturnParticleTile(lev, pti);
+            }
+        }
+
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+        for (WarpXParIter pti(pc, lev); pti.isValid(); ++pti)
+        {
+            auto& ptile = pti.GetParticleTile();
+            auto const np = static_cast<int>(ptile.numParticles());
+            if (np == 0) { continue; }
+
+            auto const getPosition = GetParticlePosition<PIdx>(pti);
+            auto const setPosition = SetParticlePosition<PIdx>(pti);
+            auto const sdf_arr = sdf.const_array(pti);
+
+            // Move the particles that are inside a dielectric material to the end of the tile.
+            // Particles already flagged for removal (e.g. by a conductor EB) are left alone.
+            int const num_outside = amrex::partitionParticles(ptile,
+                [=] AMREX_GPU_HOST_DEVICE (PTDType const& ptd, int const ip) -> bool
+                {
+                    if (!amrex::ParticleIDWrapper{ptd.m_idcpu[ip]}.is_valid()) { return true; }
+                    amrex::ParticleReal xp, yp, zp;
+                    getPosition(ip, xp, yp, zp);
+                    return InterpSignedDistance(xp, yp, zp, sdf_arr, plo, dxi) >= 0.0_rt;
+                });
+            int const num_inside = np - num_outside;
+            if (num_inside == 0) { continue; }
+
+            // Move the absorbed particles back along their trajectory,
+            // to the point where they crossed the dielectric surface.
+            auto const ptd = ptile.getParticleTileData();
+            amrex::ParallelFor(num_inside, [=] AMREX_GPU_DEVICE (int const ii) noexcept
+            {
+                int const ip = num_outside + ii;
+                amrex::ParticleReal xp, yp, zp;
+                getPosition(ip, xp, yp, zp);
+                amrex::ParticleReal const ux = ptd.m_rdata[PIdx::ux][ip];
+                amrex::ParticleReal const uy = ptd.m_rdata[PIdx::uy][ip];
+                amrex::ParticleReal const uz = ptd.m_rdata[PIdx::uz][ip];
+
+                // Signed distance at the position the particle had a fraction dt_frac of
+                // the time step before its current position.
+                // A particle reflected at a domain boundary during this time step has
+                // a reflected velocity: moving it back crosses that boundary, and the
+                // position is reflected back into the domain to follow its actual trajectory.
+                auto const sdf_before = [=] (amrex::Real const dt_frac) -> amrex::Real
+                {
+                    amrex::ParticleReal x = xp, y = yp, z = zp;
+                    UpdatePosition(x, y, z, ux, uy, uz, -dt_frac*dt, mass);
+                    ReflectIntoDomain(x, y, z, plo, phi, is_periodic);
+                    return InterpSignedDistance(x, y, z, sdf_arr, plo, dxi);
+                };
+
+                // A particle that was already inside at the start of the step has
+                // no crossing point; its charge is deposited at its current position.
+                amrex::Real dt_fraction = 0.0_rt;
+                if (sdf_before(1.0_rt) >= 0.0_rt) {
+                    dt_fraction = amrex::bisect(0.0_rt, 1.0_rt, sdf_before);
+                }
+
+                UpdatePosition(xp, yp, zp, ux, uy, uz, -dt_fraction*dt, mass);
+                ReflectIntoDomain(xp, yp, zp, plo, phi, is_periodic);
+                setPosition(ip, xp, yp, zp);
+            });
+
+            if (deposit) {
+                auto& absorbed_tile = absorbed.ParticlesAt(lev, pti);
+                absorbed_tile.resize(num_inside);
+                amrex::copyParticles(absorbed_tile, ptile, num_outside, 0, num_inside);
+            }
+
+            // Remove the absorbed particles
+            amrex::Gpu::streamSynchronize();
+            ptile.resize(num_outside);
+        }
+
+        if (!deposit) { continue; }
+
+        absorbed.Redistribute();
+
+        // Temporarily append the absorbed particles to the tiles of pc that now own them,
+        // so that they are deposited with the same algorithm as the rest of the charge.
+        // This is done serially, since defining tiles modifies the container's map of tiles.
+        for (auto& [key, absorbed_tile] : absorbed.GetParticles(lev)) {
+            auto const num_absorbed = static_cast<int>(absorbed_tile.numParticles());
+            if (num_absorbed == 0) { continue; }
+            auto& ptile = pc.DefineAndReturnParticleTile(lev, key.first, key.second);
+            auto const np = static_cast<int>(ptile.numParticles());
+            ptile.resize(np + num_absorbed);
+            amrex::copyParticles(ptile, absorbed_tile, 0, np, num_absorbed);
+        }
+
+        auto const& absorbed_tiles = absorbed.GetParticles(lev);
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+        {
+#ifdef AMREX_USE_OMP
+        int const thread_num = omp_get_thread_num();
+#else
+        int const thread_num = 0;
+#endif
+        for (WarpXParIter pti(pc, lev); pti.isValid(); ++pti)
+        {
+            auto const it = absorbed_tiles.find(std::make_pair(pti.index(), pti.LocalTileIndex()));
+            if (it == absorbed_tiles.end()) { continue; }
+            auto const num_absorbed = static_cast<long>(it->second.numParticles());
+            if (num_absorbed == 0) { continue; }
+
+            auto& ptile = pti.GetParticleTile();
+            auto const offset = static_cast<long>(ptile.numParticles()) - num_absorbed;
+
+            int const* ion_lev = nullptr;
+            if (do_ionization) {
+                ion_lev = pti.GetiAttribs("ionizationLevel").dataPtr();
+            }
+            pc.DepositCharge(pti, pti.GetAttribs(PIdx::w), ion_lev, new_charge.get(), 0,
+                             offset, num_absorbed, thread_num, lev, lev);
+
+            // Remove the absorbed particles again
+            amrex::Gpu::streamSynchronize();
+            ptile.resize(offset);
+        }
+        }
+    }
+
+    if (new_charge) {
+        ablastr::utils::communication::SumBoundary(
+            *new_charge, 0, new_charge->nComp(), new_charge->nGrowVect(),
+            new_charge->nGrowVect(), WarpX::do_single_precision_comms, geom.periodicity());
+        // Apply the boundary conditions and the volume scaling, as is done for rho
+        warpx.FinalizeRhoOnLevel(lev, new_charge.get(), PatchType::fine);
+        amrex::MultiFab& surface_charge = *fields.get(FieldType::dielectric_surface_charge, lev);
+        amrex::MultiFab::Add(
+            surface_charge, *new_charge, 0, 0, surface_charge.nComp(), surface_charge.nGrowVect());
+    }
+}
+
+void
+DielectricMaterials::AddSurfaceCharge (WarpX& warpx, amrex::MultiFab& rho, int const lev) const
+{
+    if (!absorbsParticles() || !m_accumulate_surface_charge) { return; }
+
+    using warpx::fields::FieldType;
+
+    amrex::MultiFab const& surface_charge =
+        *warpx.GetMultiFabRegister().get(FieldType::dielectric_surface_charge, lev);
+    amrex::MultiFab::Add(
+        rho, surface_charge, 0, 0, surface_charge.nComp(), surface_charge.nGrowVect());
 }
 
 void
