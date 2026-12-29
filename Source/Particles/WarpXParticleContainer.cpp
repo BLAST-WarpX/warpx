@@ -662,6 +662,7 @@ WarpXParticleContainer::DepositCurrent (WarpXParIter& pti,
             auto ptd = ptile.getParticleTileData();
 
             const int ntiles = numTilesInBox(box, true, bin_size);
+            const bool implicit_push = (push_type == PushType::Implicit);
 
             // Only bin the particles [offset, offset+np_to_deposit): the bin permutation then
             // indexes from offset, like GetPosition and the particle attributes in the kernel.
@@ -672,6 +673,12 @@ WarpXParticleContainer::DepositCurrent (WarpXParIter& pti,
                         Box tbox;
                         auto iv = getParticleCell(a_ptd, static_cast<int>(ip + offset),
                                                   plo, dxi, domain);
+                        if (implicit_push) {
+                            // Trial positions out of bounds are detected (and not deposited)
+                            // by the deposition; keep their bin index valid until then
+                            iv.max(box.smallEnd());
+                            iv.min(box.bigEnd());
+                        }
                         AMREX_ASSERT(box.contains(iv));
                         auto tid = getTileIndex(iv, box, true, bin_size, tbox);
                         return static_cast<unsigned int>(tid);
@@ -694,9 +701,64 @@ WarpXParticleContainer::DepositCurrent (WarpXParIter& pti,
 
         // Now pick current deposition algorithm
         if (push_type == PushType::Implicit) {
-            amrex::Abort("Cannot do shared memory deposition with implicit algorithm");
+            const int threads_per_block = WarpX::shared_mem_current_tpb;
+
+            if (WarpX::current_deposition_algo == CurrentDepositionAlgo::Vay) {
+                WARPX_ABORT_WITH_MESSAGE(
+                    "The Vay algorithm cannot be used with implicit algorithm.");
+            }
+            else if (WarpX::current_deposition_algo == CurrentDepositionAlgo::Villasenor) {
+                ABLASTR_PROFILE_VAR_START(villasenor_current_dep_kernel);
+                amrex::AnyCTO(
+                    amrex::TypeList<amrex::CompileTimeOptions<1,2,3,4>>{}, {WarpX::nox},
+                    [&](auto depos_order) {
+                        doChargeConservingDepositionSharedShapeNImplicit<
+                            depos_order.value, CurrentDepositionAlgo::Villasenor>(
+                            xp_n_data, yp_n_data, zp_n_data, GetPosition, wp.dataPtr() + offset,
+                            uxp_n_data, uyp_n_data, uzp_n_data, uxp.dataPtr() + offset,
+                            uyp.dataPtr() + offset, uzp.dataPtr() + offset, ion_lev_offset,
+                            jx_fab, jy_fab, jz_fab, dt, dinv, xyzmin, domain_double, do_cropping,
+                            lo, q, WarpX::n_rz_azimuthal_modes,
+                            implicit_nodal_lo, implicit_nodal_hi, position_error_count_ptr,
+                            bins, box, max_tbox_size, threads_per_block, bin_size);
+                    });
+                ABLASTR_PROFILE_VAR_STOP(villasenor_current_dep_kernel);
+            }
+            else if (WarpX::current_deposition_algo == CurrentDepositionAlgo::Esirkepov) {
+                ABLASTR_PROFILE_VAR_START(esirkepov_current_dep_kernel);
+                amrex::AnyCTO(
+                    amrex::TypeList<amrex::CompileTimeOptions<1,2,3,4>>{}, {WarpX::nox},
+                    [&](auto depos_order) {
+                        doChargeConservingDepositionSharedShapeNImplicit<
+                            depos_order.value, CurrentDepositionAlgo::Esirkepov>(
+                            xp_n_data, yp_n_data, zp_n_data, GetPosition, wp.dataPtr() + offset,
+                            uxp_n_data, uyp_n_data, uzp_n_data, uxp.dataPtr() + offset,
+                            uyp.dataPtr() + offset, uzp.dataPtr() + offset, ion_lev_offset,
+                            jx_fab, jy_fab, jz_fab, dt, dinv, xyzmin, domain_double, do_cropping,
+                            lo, q, WarpX::n_rz_azimuthal_modes,
+                            implicit_nodal_lo, implicit_nodal_hi, position_error_count_ptr,
+                            bins, box, max_tbox_size, threads_per_block, bin_size);
+                    });
+                ABLASTR_PROFILE_VAR_STOP(esirkepov_current_dep_kernel);
+            }
+            else {
+                ABLASTR_PROFILE_VAR_START(direct_current_dep_kernel);
+                amrex::AnyCTO(
+                    amrex::TypeList<amrex::CompileTimeOptions<1,2,3,4>>{}, {WarpX::nox},
+                    [&](auto depos_order) {
+                        doDepositionSharedShapeNImplicit<depos_order.value>(
+                            xp_n_data, yp_n_data, zp_n_data, GetPosition, wp.dataPtr() + offset,
+                            uxp_n_data, uyp_n_data, uzp_n_data, uxp.dataPtr() + offset,
+                            uyp.dataPtr() + offset, uzp.dataPtr() + offset, ion_lev_offset,
+                            jx_fab, jy_fab, jz_fab, dinv, xyzmin, lo, q,
+                            WarpX::n_rz_azimuthal_modes,
+                            implicit_nodal_lo, implicit_nodal_hi, position_error_count_ptr,
+                            bins, box, max_tbox_size, threads_per_block, bin_size);
+                    });
+                ABLASTR_PROFILE_VAR_STOP(direct_current_dep_kernel);
+            }
         }
-        if (WarpX::current_deposition_algo == CurrentDepositionAlgo::Vay) {
+        else if (WarpX::current_deposition_algo == CurrentDepositionAlgo::Vay) {
             ABLASTR_PROFILE_VAR_START(vay_current_dep_kernel);
 
             const int threads_per_block = WarpX::shared_mem_current_tpb;
