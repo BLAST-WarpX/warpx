@@ -1,38 +1,65 @@
 {
   "ions1": {
-    "particle_momentum_x": 3.4560250376850097e-22,
-    "particle_momentum_y": 3.4560250376850097e-22,
-    "particle_momentum_z": 3.4560250376850097e-22,
-    "particle_position_x": 0.0006978687364339552,
-    "particle_position_y": 0.0006978687364339552,
-    "particle_position_z": 0.0006978687364339552,
+    "particle_momentum_x": 3.459741552224749e-22,
+    "particle_momentum_y": 3.459741552224749e-22,
+    "particle_momentum_z": 3.459741552224749e-22,
+    "particle_position_x": 0.0006982811199292829,
+    "particle_position_y": 0.0006982811199292829,
+    "particle_position_z": 0.0006982811199292829,
     "particle_weight": 4.0
   },
   "ions2": {
-    "particle_momentum_x": 9.111625195044356e-22,
+    "particle_momentum_x": 9.147741971025627e-22,
     "particle_momentum_y": 0.0,
     "particle_momentum_z": 0.0,
-    "particle_position_x": 0.40001313565957697,
+    "particle_position_x": 0.4000098461963144,
     "particle_position_y": 0.4,
     "particle_position_z": 0.0,
     "particle_weight": 4.0
   },
   "ions3": {
-    "particle_momentum_x": 6.943047768731401e-22,
-    "particle_momentum_y": 6.943047768731401e-22,
-    "particle_momentum_z": 6.943047768731401e-22,
-    "particle_position_x": 0.00034979386053368515,
-    "particle_position_y": 0.00034979386053368515,
-    "particle_position_z": 0.00034979386053368515,
+    "particle_momentum_x": 6.941146278104282e-22,
+    "particle_momentum_y": 6.941146278104282e-22,
+    "particle_momentum_z": 6.941146278104282e-22,
+    "particle_position_x": 0.0003497411918051429,
+    "particle_position_y": 0.0003497411918051429,
+    "particle_position_z": 0.0003497411918051429,
     "particle_weight": 4.0
   },
   "ions4": {
-    "particle_momentum_x": 1.8496124486397767e-21,
+    "particle_momentum_x": 1.8473755136577105e-21,
     "particle_momentum_y": 0.0,
     "particle_momentum_z": 0.0,
-    "particle_position_x": 0.4000005258500421,
+    "particle_position_x": 0.4000010324931099,
     "particle_position_y": 0.4,
     "particle_position_z": 0.0,
+    "particle_weight": 4.0
+  },
+  "ions5": {
+    "particle_momentum_x": 3.454169281968074e-22,
+    "particle_momentum_y": 3.454169281968074e-22,
+    "particle_momentum_z": 3.454169281968074e-22,
+    "particle_position_x": 0.0006976627670526349,
+    "particle_position_y": 0.0006976627670526349,
+    "particle_position_z": 0.0006976627670526349,
+    "particle_weight": 4.0
+  },
+  "ions6": {
+    "particle_momentum_x": 3.4603243727819387e-22,
+    "particle_momentum_y": 3.4603243727819387e-22,
+    "particle_momentum_z": 3.4603243727819387e-22,
+    "particle_position_x": 0.0006983457985686506,
+    "particle_position_y": 0.0006983457985686506,
+    "particle_position_z": 0.0006983457985686506,
+    "particle_weight": 4.0
+  },
+  "ions7": {
+    "particle_momentum_x": 6.943063606624358e-22,
+    "particle_momentum_y": 6.943063606624358e-22,
+    "particle_momentum_z": 6.943063606624358e-22,
+    "particle_position_x": 0.0003497942909342317,
+    "particle_position_y": 0.0003497942909342317,
+    "particle_position_z": 0.0003497942909342317,
     "particle_weight": 4.0
   },
   "lev=0": {

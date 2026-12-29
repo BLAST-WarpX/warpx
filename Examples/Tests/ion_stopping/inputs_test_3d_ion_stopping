@@ -16,7 +16,7 @@ boundary.particle_hi = periodic periodic periodic
 algo.particle_shape = 1
 warpx.cfl = 0.7
 
-particles.species_names = ions1 ions2 ions3 ions4
+particles.species_names = ions1 ions2 ions3 ions4 ions5 ions6 ions7
 
 ions1.species_type = proton
 ions1.injection_style = "MultipleParticles"
@@ -64,7 +64,44 @@ ions4.multiple_particles_uz = 0. 0. 0. 0.
 ions4.multiple_particles_weight = 1. 1. 1. 1.
 ions4.do_not_deposit = 1
 
-collisions.collision_names = stopping_on_electrons_constant stopping_on_electrons_parsed stopping_on_ions_constant stopping_on_ions_parsed
+# ions5: same as ions1, but stopping with a fixed (user supplied) Coulomb logarithm
+ions5.species_type = proton
+ions5.injection_style = "MultipleParticles"
+ions5.multiple_particles_pos_x = 0. 0. 0. 0.
+ions5.multiple_particles_pos_y = 0. 0. 0. 0.
+ions5.multiple_particles_pos_z = 0. 0. 0. 0.
+ions5.multiple_particles_ux = max_ion_velocity12 0. 0. max_ion_velocity12/2.
+ions5.multiple_particles_uy = 0. max_ion_velocity12 0. max_ion_velocity12/2.
+ions5.multiple_particles_uz = 0. 0. -max_ion_velocity12 -max_ion_velocity12/2.
+ions5.multiple_particles_weight = 1. 1. 1. 1.
+ions5.do_not_deposit = 1
+
+# ions6: same as ions1, but stopping with the full Chandrasekhar energy relaxation rate
+ions6.species_type = proton
+ions6.injection_style = "MultipleParticles"
+ions6.multiple_particles_pos_x = 0. 0. 0. 0.
+ions6.multiple_particles_pos_y = 0. 0. 0. 0.
+ions6.multiple_particles_pos_z = 0. 0. 0. 0.
+ions6.multiple_particles_ux = max_ion_velocity12 0. 0. max_ion_velocity12/2.
+ions6.multiple_particles_uy = 0. max_ion_velocity12 0. max_ion_velocity12/2.
+ions6.multiple_particles_uz = 0. 0. -max_ion_velocity12 -max_ion_velocity12/2.
+ions6.multiple_particles_weight = 1. 1. 1. 1.
+ions6.do_not_deposit = 1
+
+# ions7: same as ions3, but stopping on hot background ions with the Chandrasekhar rate
+ions7.charge = q_e
+ions7.mass = 4*m_p
+ions7.injection_style = "MultipleParticles"
+ions7.multiple_particles_pos_x = 0. 0. 0. 0.
+ions7.multiple_particles_pos_y = 0. 0. 0. 0.
+ions7.multiple_particles_pos_z = 0. 0. 0. 0.
+ions7.multiple_particles_ux = max_ion_velocity34 0. 0. max_ion_velocity34/2.
+ions7.multiple_particles_uy = 0. max_ion_velocity34 0. max_ion_velocity34/2.
+ions7.multiple_particles_uz = 0. 0. -max_ion_velocity34 -max_ion_velocity34/2.
+ions7.multiple_particles_weight = 1. 1. 1. 1.
+ions7.do_not_deposit = 1
+
+collisions.collision_names = stopping_on_electrons_constant stopping_on_electrons_parsed stopping_on_ions_constant stopping_on_ions_parsed stopping_on_electrons_fixed_log stopping_on_electrons_chandrasekhar stopping_on_ions_chandrasekhar
 
 stopping_on_electrons_constant.type = background_stopping
 stopping_on_electrons_constant.species = ions1
@@ -94,6 +131,31 @@ stopping_on_ions_parsed.background_mass = m_p
 stopping_on_ions_parsed.background_charge_state = 1.
 stopping_on_ions_parsed.background_density(x,y,z,t) = if(x>0,1.e20,1.e21)
 stopping_on_ions_parsed.background_temperature(x,y,z,t) = if(y>0,0.05,0.10)*q_e/kb
+
+stopping_on_electrons_fixed_log.type = background_stopping
+stopping_on_electrons_fixed_log.species = ions5
+stopping_on_electrons_fixed_log.background_type = electrons
+stopping_on_electrons_fixed_log.background_mass = m_e
+stopping_on_electrons_fixed_log.background_density = 1.e20
+stopping_on_electrons_fixed_log.background_temperature = 1.*q_e/kb # Kelvin
+stopping_on_electrons_fixed_log.CoulombLog = 10.
+
+stopping_on_electrons_chandrasekhar.type = background_stopping
+stopping_on_electrons_chandrasekhar.species = ions6
+stopping_on_electrons_chandrasekhar.background_type = electrons
+stopping_on_electrons_chandrasekhar.background_mass = m_e
+stopping_on_electrons_chandrasekhar.background_density = 1.e20
+stopping_on_electrons_chandrasekhar.background_temperature = 1.*q_e/kb # Kelvin
+stopping_on_electrons_chandrasekhar.use_chandrasekhar = 1
+
+stopping_on_ions_chandrasekhar.type = background_stopping
+stopping_on_ions_chandrasekhar.species = ions7
+stopping_on_ions_chandrasekhar.background_type = ions
+stopping_on_ions_chandrasekhar.background_mass = m_p
+stopping_on_ions_chandrasekhar.background_charge_state = 1.
+stopping_on_ions_chandrasekhar.background_density = 1.e20
+stopping_on_ions_chandrasekhar.background_temperature = 20.*q_e/kb # Kelvin
+stopping_on_ions_chandrasekhar.use_chandrasekhar = 1
 
 diagnostics.diags_names = diag1
 diag1.diag_type = Full
