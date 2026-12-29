@@ -5027,24 +5027,63 @@ In-situ capabilities can be used by turning on Sensei or Ascent (provided they a
 .. pp:param:: <diag_name>.fields_to_plot
     :type: list of ``strings``
     :optional:
+    :default: ``J E B``
 
-    Fields written to output.
-    Possible scalar fields: ``part_per_cell``, ``rho``, ``phi``, ``F``, ``part_per_grid``, ``proc_num``, ``divE``, ``divB``, ``eb_covered``, ``dielectric_epsilon``, ``rho_<species_name>``, ``T_<species_name>``, and ``part_per_cell_<species_name>``, where ``<species_name>`` must match the name of one of the available particle species.
-    ``T_<species_name>`` is the temperature in eV (valid for relativistic velocities, consistent with the Maxwell-Juttner distribution).
-    With the hybrid-PIC solver (:pp:param:`algo.maxwell_solver` = ``hybrid``), the scalar fields ``Te`` (electron temperature in K: implied by the electron-pressure closure, or the evolved state variable when :pp:param:`hybrid_pic_model.solve_electron_energy_equation` is on) and ``Pe`` (electron pressure in Pa, as used in the Ohm's-law E-field solve) are also available.
-    With :pp:param:`<species_name>.do_temperature_deposition`, the per-direction temperatures ``Tx_<species_name>``, ``Ty_<species_name>`` and ``Tz_<species_name>`` (``Tr_``, ``Tt_`` and ``Tz_`` in RZ and RCYLINDER, ``Tr_``, ``Tt_`` and ``Tp_`` in RSPHERE) are also available, in K.
-    In openPMD output, all of these temperatures carry the temperature unit dimension. ``T_<species_name>`` is still written in eV, but with ``unitSI`` = :math:`q_e/k_B`, so readers that apply ``unitSI`` (e.g., openPMD-viewer) return it in K. Plotfile readers (e.g., yt) return ``T_<species_name>`` in eV.
-    ``eb_covered`` is a number between 0 and 1 that indicates the fraction of the cell that is covered by the embedded boundary.
-    Note that ``phi`` will only be written out when ``do_electrostatic==labframe``.
-    Also, note that for :pp:param:`<diag_name>.diag_type = BackTransformed`, the only scalar field currently supported is ``rho``.
-    Possible vector field components in Cartesian geometry: ``Ex`` ``Ey`` ``Ez`` ``Bx`` ``By`` ``Bz`` ``jx`` ``jy`` ``jz``.
-    Possible vector field components in RZ and RCYLINDER geometry: ``Er`` ``Et`` ``Ez`` ``Br`` ``Bt`` ``Bz`` ``jr`` ``jt`` ``jz``.
-    Possible vector field components in RSPHERE geometry: ``Er`` ``Et`` ``Ep`` ``Br`` ``Bt`` ``Bp`` ``jr`` ``jt`` ``jp``.
-    Any MultiFab added to the internal registry can also be included in the list.
-    The default :pp:param:`<diag_name>.fields_to_plot` is to write all possible field components for the geometry.
-    When the special value ``none`` is specified, no fields are written out.
-    Note that the fields are averaged on the cell centers before they are written to file.
-    Otherwise, we reconstruct a 2D Cartesian slice of the fields for output at :math:`\theta=0`.
+    Fields written to output. For all of the fields, the data is interpolated to be cell-centered. The fields deposited from the particles is done with nearest grid point weighting, except as noted.
+    The available fields are as follows:
+
+    * ``A`` The three vector potential components, depending on the geometry. Cartesian (Ax, Ay, Az), cylindrical (Ar, At, Az), and spherical (Ar, At, Ap). They can also be specified individually. Only valid when :pp:param:`warpx.do_electrostatic` = ``labframe-electromagnetostatic``.
+
+    * ``B`` The three magnetic field components, depending on the geometry. Cartesian (Bx, By, Bz), cylindrical (Br, Bt, Bz), and spherical (Br, Bt, Bp). They can also be specified individually.
+
+    * ``dielectric_epsilon``, ``dielectric_signed_distance`` ``dielectric_mask`` The dielectric material properties. Only valid with :pp:param:`warpx.do_electrostatic` is ``labframe`` or ``labframe-electromagnetostatic``.
+
+    * ``divE`` Divergence of E
+
+    * ``divB`` Divergence of B
+
+    * ``eb_covered`` The fraction of each cell covered by an embedded boundary
+
+    * ``E`` The three electric field components, depending on the geometry. Cartesian (Ex, Ey, Ez), cylindrical (Er, Et, Ez), and spherical (Er, Et, Ep). They can also be specified individually.
+
+    * ``F`` Factor used with electric divergence cleaning, when :pp:param:`warpx.do_dive_cleaning` = 1
+
+    * ``G`` Factor used with magnetic divergence cleaning, when :pp:param:`warpx.do_divb_cleaning` = 1
+
+    * ``J`` The three current density components, depending on the geometry. Cartesian (Jx, Jy, Jz), cylindrical (Jr, Jt, Jz), and spherical (Jr, Jt, Jp). They can also be specified individually. Note that the individual components can also be specified with a lower case "j", for example "jx".
+
+    * ``J_displacement`` The three displacement current density components, depending on the geometry. Cartesian (Jx_displacement, Jy_displacement, Jz_displacement), cylindrical (Jr_displacement, Jt_displacement, Jz_displacement), and spherical (Jr_displacement, Jt_displacement, Jp_displacement). They can also be specified individually. Note that the individual components can also be specified with a lower case "j", for example "jx_displacement". Only available when :pp:param:`algo.maxwell_solver` = ``hybrid``.
+
+    * ``none`` No fields are written out. This clears the default values.
+
+    * ``part_per_cell`` Number of simulation particles per cell
+
+    * ``part_per_cell_<species_name>`` Number of simulation particles per cell for the specified species
+
+    * ``part_per_grid`` Number of simulation particles per grid (that number is put into each cell of the grid)
+
+    * ``Pe`` Electron pressure in Pa, as used in the Ohm's-law E-field solve. Only available when :pp:param:`algo.maxwell_solver` = ``hybrid``.
+
+    * ``phi`` Electrostatic potential. When :pp:param:`warpx.do_electrostatic` is one of the lab-frame options, the calculated potential is written out. Otherwise, the divergence of the electric field is used to create an effective charge density that is then put into the Poisson equation and solved for the potential.
+
+    * ``proc_num`` Processor number that each cell is in
+
+    * ``rho`` Total charge density, summed over all species. The deposition is done using the value of :pp:param:`algo.particle_shape`.
+
+    * ``rho_<species_name>`` Charge density of the specified species The deposition is done using the value of :pp:param:`algo.particle_shape`.
+
+    * ``T_<species_name>`` Temperature of the specified species (valid for relativistic velocities, consistent with the Maxwell-Juttner distribution). In openPMD output, the temperatures carry the temperature unit dimension. It is still written in eV, but with ``unitSI`` = :math:`q_e/k_B`, so readers that apply ``unitSI`` (e.g., openPMD-viewer) return it in K. Plotfile readers (e.g., yt) return ``T_<species_name>`` in eV.
+
+    * ``Te`` The electron temperature in K, implied by the electron-pressure closure, or the evolved state variable when :pp:param:`hybrid_pic_model.solve_electron_energy_equation` is on.
+
+    * ``Tx_<species_name>``, ``Ty_<species_name>``, ``Tz_<species_name>`` in Cartesian, ``Tr_``, ``Tt_`` and ``Tz_`` in cylinderical, ``Tr_``, ``Tt_`` and ``Tp_`` in spherical The direction dependent temperature. The deposition is done using the value of :pp:param:`algo.particle_shape`. Only available with :pp:param:`<species_name>.do_temperature_deposition`.
+
+    Any MultiFab added to the internal registry can also be written out.
+
+    With cylinderical and when :pp:param:`warpx.n_rz_azimuthal_modes` > 1,
+    the fields written out is a reconstructed 2D Cartesian slice of the fields at :math:`\theta=0`.
+
+    With :pp:param:`<diag_name>.diag_type = BackTransformed`, the only fields available are ``rho``, ``J``, ``E``, and ``B`` (and their individual components).
 
 .. pp:param:: <diag_name>.additional_fields_to_plot
     :type: list of ``strings``
