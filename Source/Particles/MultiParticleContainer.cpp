@@ -33,6 +33,7 @@
 #include "SpeciesPhysicalProperties.H"
 #include "Utils/Algorithms/IsIn.H"
 #include "Utils/Parser/ParserUtils.H"
+#include "Utils/ParticleUtils.H"
 #include "Utils/TextMsg.H"
 #include "Utils/WarpXAlgorithmSelection.H"
 #include "Utils/WarpXUtil.H"
@@ -90,7 +91,6 @@ namespace
     {
         Array4< amrex::Real const > Ex, Ey, Ez, Bx, By, Bz;
     };
-
 
     void MFItInfoCheckTiling(const WarpXParticleContainer& /*pc_src*/) noexcept
     {}
@@ -159,6 +159,8 @@ MultiParticleContainer::MultiParticleContainer (AmrCore* amr_core)
 
     // Setup particle collisions
     collisionhandler = std::make_unique<CollisionHandler>(this);
+
+    InitSecondaryEmissionBoundaryBuffer();
 
 }
 
@@ -342,6 +344,9 @@ MultiParticleContainer::ReadParameters ()
             }
 
             species_types.resize(nspecies, PCTypes::Physical);
+            m_secondary_emission_product_species.resize(nspecies, -1);
+            m_secondary_emission_yield.resize(nspecies, 0.0_rt);
+            m_secondary_emission_energy_eV.resize(nspecies, 0.0_rt);
 
             // Get rigid-injected species
             std::vector<std::string> rigid_injected_species;
@@ -383,6 +388,27 @@ MultiParticleContainer::ReadParameters ()
 
                 if (name_is_in_photon_species || species_type_is_photon  ){
                     species_types[spec_index] = PCTypes::Photon;
+                }
+
+                std::string secondary_emission_product_name;
+                if (pp_species.query(
+                        "secondary_emission_product_species", secondary_emission_product_name)) {
+                    m_secondary_emission_product_species[spec_index] = getSpeciesID(
+                        secondary_emission_product_name);
+                    pp_species.get(
+                        "secondary_emission_yield",
+                        m_secondary_emission_yield[spec_index]);
+                    utils::parser::getWithParser(
+                        pp_species,
+                        "secondary_emission_energy_eV",
+                        m_secondary_emission_energy_eV[spec_index]);
+                    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                        m_secondary_emission_yield[spec_index] >= 0.0_rt,
+                        name + ".secondary_emission_yield must be non-negative");
+                    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                        m_secondary_emission_energy_eV[spec_index] >= 0.0_rt,
+                        name + ".secondary_emission_energy_eV must be non-negative");
+                    m_do_secondary_emission = true;
                 }
             }
         }
