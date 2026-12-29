@@ -151,4 +151,5 @@ Performance Considerations
 The Cascade Lake CPUs on SUNRISE can incur a substantial performance penalty when processing subnormal floating-point numbers.
 This was observed in an RZ PSATD laser-emission benchmark (see `issue #7626 <https://github.com/BLAST-WarpX/warpx/issues/7626>`__).
 The build and run scripts above do not enable fast-math or change the floating-point environment.
+See :ref:`usage-fast-math` for details on flush-to-zero (FTZ) and denormals-are-zero (DAZ).
 Changing the handling of subnormal values is not yet systematically validated across WarpX use cases; verify numerical correctness and convergence against a reference run before using such optimizations.
