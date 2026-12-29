@@ -11,7 +11,7 @@
 
 """
 This script tests the solenoid lattice element.
-The input file sends three electrons through two solenoids.
+The input file sends three electrons through two solenoids with overlapping fringe fields.
 The final positions and momenta are compared to trajectories that are integrated in the
 exact magnetic field of cylindrical current sheets, while the element uses an expansion in the radius.
 """
@@ -27,7 +27,7 @@ from scipy.special import ellipe, ellipk
 yt.funcs.mylog.setLevel(50)
 
 # Start and end of the field, field in the center [T], length and radius of the coil [m], as in the inputs file
-solenoids = [(-0.1, 0.5, 0.015, 0.1, 0.025), (0.6, 1.2, -0.01, 0.06, 0.03)]
+solenoids = [(-0.1, 0.5, 0.015, 0.1, 0.025), (0.15, 0.81, -0.01, 0.06, 0.03)]
 
 # Points and weights to integrate over the length of the coil
 points, weights = np.polynomial.legendre.leggauss(40)

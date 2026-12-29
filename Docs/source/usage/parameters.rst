@@ -3182,7 +3182,7 @@ Accelerator Lattice
 Several accelerator lattice elements can be defined as described below.
 The elements are defined relative to the ``z`` axis and in the lab frame, starting at ``z = 0``.
 They are described using a simplified MAD like syntax.
-Note that elements of the same type, including their fringe fields, cannot overlap each other.
+The fields of elements that overlap, e.g., of their fringe fields, are added.
 The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries.
 
 .. pp:param:: lattice.elements
@@ -3252,7 +3252,6 @@ The accelerator lattice is not supported in the RCYLINDER and RSPHERE geometries
 
           where :math:`z` is relative to the center of the element.
           The fringe fields extend beyond the ends of the element and do not change the location of other elements.
-          They can overlap with elements of other types, but not yet with the fields of other ``sol`` elements.
           The field is zero beyond the fringe fields and for :math:`r \geq R`.
           This element is not supported in 2D (XZ).
           This requires these additional parameters:

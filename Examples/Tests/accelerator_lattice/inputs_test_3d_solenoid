@@ -29,7 +29,7 @@ electron.multiple_particles_uy = 0.0 0.0 -0.004
 electron.multiple_particles_uz = 1.0 1.0 1.0  # gamma*beta
 electron.multiple_particles_weight = 1.0 1.0 1.0
 
-# The fringe field of the first solenoid starts before z = 0
+# The fringe fields of the solenoids overlap, and the first one starts before z = 0
 lattice.elements = drift1 sol1 drift2 sol2
 
 drift1.type = drift
@@ -42,13 +42,12 @@ sol1.coil_radius = 0.025
 sol1.nonlinear_terms = 3
 
 drift2.type = drift
-drift2.ds = 0.62
+drift2.ds = 0.2
 
 sol2.type = sol
 sol2.ds = 0.06
 sol2.bscale = -0.01
 sol2.coil_radius = 0.03
-sol2.fringe_length = 0.27
 
 # Diagnostics
 diagnostics.diags_names = diag1

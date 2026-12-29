@@ -18,14 +18,12 @@
 #include <AMReX_REAL.H>
 
 #include <algorithm>
-#include <cmath>
-#include <limits>
 #include <string>
 #include <vector>
 
 namespace
 {
-    /** \brief Read in an element of the given type and add it at the end of its table
+    /** \brief Read in an element of the given type and add it to its table
      *
      * @param[inout] table the elements of this type
      * @param[in] element_name the name of the element in the inputs
@@ -40,27 +38,6 @@ namespace
         element.ReadInputs(pp_element, z_location);
         table.push_back(element_name, element);
     }
-
-    /** \brief Abort if the fields of elements of the same type overlap or are not in order along z
-     *
-     * The element finder only finds one element of each type at a given location.
-     *
-     * @param[in] table the elements of this type
-     */
-    template <typename T_Element>
-    void CheckFieldOverlap (LatticeElementTable<T_Element> const & table)
-    {
-        for (int i = 1; i < table.size(); ++i) {
-            amrex::ParticleReal const end = table[i-1].field_end();
-            amrex::ParticleReal const start = table[i].field_start();
-            // Fields that touch each other can overlap by the round-off of the summed-up lengths
-            amrex::ParticleReal const tolerance = 100 * std::numeric_limits<amrex::ParticleReal>::epsilon()
-                * std::max(std::abs(start), std::abs(end));
-            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(start >= end - tolerance,
-                "The fields of the lattice elements " + table.names()[i-1] + " and " + table.names()[i]
-                + " overlap, including their fringe fields. This is not supported yet for elements of the same type.");
-        }
-    }
 }
 
 
@@ -74,8 +51,6 @@ AcceleratorLattice::AcceleratorLattice ()
     /* Get the inputs for and initialize all of the lattice element types */
     amrex::ParticleReal z_location = 0._prt;
     ReadLattice("lattice", z_location);
-
-    CheckFieldOverlap(m_sol);
 
 #else
 
@@ -153,42 +128,4 @@ AcceleratorLattice::ReadLattice (std::string const & root_name, amrex::ParticleR
     }
 
     open_lines.pop_back();
-}
-
-void
-AcceleratorLattice::InitElementFinder (
-    int const lev, amrex::Real const gamma_boost,
-    const amrex::Vector<amrex::Real>& time,
-    amrex::BoxArray const & ba, amrex::DistributionMapping const & dm)
-{
-    if (m_lattice_defined) {
-        if (lev >= static_cast<int>(m_element_finder.size())) {
-            m_element_finder.resize(lev + 1);
-        }
-        m_element_finder[lev] = std::make_unique<amrex::LayoutData<LatticeElementFinder>>(ba, dm);
-        for (amrex::MFIter mfi(*m_element_finder[lev]); mfi.isValid(); ++mfi)
-        {
-            (*m_element_finder[lev])[mfi].InitElementFinder(lev, gamma_boost, time, mfi, *this);
-        }
-    }
-}
-
-void
-AcceleratorLattice::UpdateElementFinder (int const lev, const amrex::Vector<amrex::Real>& time) // NOLINT(readability-make-member-function-const)
-{                                                       // Technically clang-tidy is correct because
-                                                        // m_element_finder holds unique_ptrs, not const*.
-    if (m_lattice_defined) {
-        for (amrex::MFIter mfi(*m_element_finder[lev]); mfi.isValid(); ++mfi)
-        {
-            (*m_element_finder[lev])[mfi].UpdateIndices(lev, mfi, *this, time);
-        }
-    }
-}
-
-LatticeElementFinderDevice
-AcceleratorLattice::GetFinderDeviceInstance (WarpXParIter const& a_pti, int const a_offset, amrex::Real const time,
-                                             amrex::Real const push_t_start, amrex::Real const push_t_end) const
-{
-    const LatticeElementFinder & finder = (*m_element_finder[a_pti.GetLevel()])[a_pti];
-    return finder.GetFinderDeviceInstance(a_pti, a_offset, *this, time, push_t_start, push_t_end);
 }

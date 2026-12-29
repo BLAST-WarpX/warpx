@@ -29,7 +29,8 @@ line1.type = line
 line1.elements = drift1 quad1
 
 line2.type = line
-line2.elements = drift2 quad2
+# two quadrupoles that touch each other
+line2.elements = drift2 quad2 quad2
 
 drift1.type = drift
 drift1.ds = 0.2
@@ -42,7 +43,7 @@ drift2.type = drift
 drift2.ds = 0.6
 
 quad2.type = quad
-quad2.ds = 0.4
+quad2.ds = 0.2
 quad2.dEdx = -1.e4
 
 # Diagnostics
