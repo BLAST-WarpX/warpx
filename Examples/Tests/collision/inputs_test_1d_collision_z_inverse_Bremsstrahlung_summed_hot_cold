@@ -1,0 +1,23 @@
+FILE = inputs_test_1d_collision_z_inverse_Bremsstrahlung_summed_split
+
+# This variant gives the split electron populations different temperatures and
+# adds a second photon beam with a different transverse direction and energy. It
+# is important because it exercises the per-population absorption weighting while
+# still checking that multiple photon species contribute consistently to the
+# same cell-centered energy and momentum budgets.
+
+particles.species_names = electrons electrons2 ions1 ions2 photons photons2
+electrons2.momentum_function_ux(x,y,z) = 0.008*sin(2*pi*z/dz)
+warpx.const_dt = 5.e-16
+
+# Harder beam with a different transverse direction, but the same z projection.
+photons2.species_type = photon
+photons2.do_not_push = 1
+photons2.injection_style = NUniformPerCell
+photons2.num_particles_per_cell_each_dim = 1
+photons2.profile = constant
+photons2.density = 2.e-3*n
+photons2.momentum_distribution_type = constant
+photons2.ux = -0.016/3
+photons2.uy = 0.008/3
+photons2.uz = -0.016/3

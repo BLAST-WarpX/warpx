@@ -1,0 +1,9 @@
+FILE = inputs_test_1d_collision_z_inverse_Bremsstrahlung_summed_split
+
+# This variant lists the electron and ion species in the reverse order used by
+# the base split-population test. It is important because the summed inverse-
+# Bremsstrahlung rates and the distribution of absorbed energy and momentum
+# should be independent of species ordering in the input file.
+
+ib.electron_species = electrons2 electrons
+ib.ion_species = ions2 ions1

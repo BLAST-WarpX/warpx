@@ -1,0 +1,84 @@
+# This inverse-Bremsstrahlung regression test uses one uniform cell population per
+# species; nothing moves during the step, so the expected changes come only from
+# photon absorption and the subsequent energy and momentum redistribution. It is
+# important because it checks the summed electron-ion pair rates, including the
+# different ion charge states, and verifies conservation of the absorbed photon
+# energy and momentum across electrons and ions.
+max_step = 1
+amr.n_cell = 8
+amr.max_level = 0
+amr.blocking_factor = 4
+geometry.dims = 1
+geometry.prob_lo = 0.
+geometry.prob_hi = 1.e-7
+boundary.field_lo = periodic
+boundary.field_hi = periodic
+algo.maxwell_solver = none
+algo.particle_shape = 1
+warpx.const_dt = 1.e-15
+
+particles.species_names = electrons ions1 ions2 photons
+my_constants.n = 1.e30
+# Two opposite momenta in each cell give a known temperature and a pair
+# that can absorb energy without changing its total momentum.
+my_constants.dz = 1.e-7/8
+electrons.species_type = electron
+electrons.do_not_deposit = 1
+electrons.do_not_push = 1
+electrons.injection_style = NUniformPerCell
+electrons.num_particles_per_cell_each_dim = 2
+electrons.profile = constant
+electrons.density = n
+electrons.momentum_distribution_type = parse_momentum_function
+electrons.momentum_function_ux(x,y,z) = 0.004*sin(2*pi*z/dz)
+electrons.momentum_function_uy(x,y,z) = 0
+electrons.momentum_function_uz(x,y,z) = 0
+
+# Equal densities but charges 1 and 2: collision frequencies are in a 1:4 ratio.
+# Co-directed drift makes recoil a measurable part of the energy budget.
+ions1.mass = 100*m_e
+ions1.charge = q_e
+ions1.do_not_deposit = 1
+ions1.do_not_push = 1
+ions1.injection_style = NUniformPerCell
+ions1.num_particles_per_cell_each_dim = 1
+ions1.profile = constant
+ions1.density = n
+ions1.momentum_distribution_type = constant
+ions1.uz = -0.005
+
+ions2.mass = 100*m_e
+ions2.charge = 2*q_e
+ions2.do_not_deposit = 1
+ions2.do_not_push = 1
+ions2.injection_style = NUniformPerCell
+ions2.num_particles_per_cell_each_dim = 1
+ions2.profile = constant
+ions2.density = n
+ions2.momentum_distribution_type = constant
+ions2.uz = -0.005
+
+photons.species_type = photon
+photons.do_not_push = 1
+photons.injection_style = NUniformPerCell
+photons.num_particles_per_cell_each_dim = 1
+photons.profile = constant
+photons.density = 1.e-3*n
+photons.momentum_distribution_type = constant
+photons.ux = 0.001/3
+photons.uy = 0.002/3
+photons.uz = -0.002/3
+
+collisions.collision_names = ib
+ib.type = inverse_bremsstrahlung
+
+warpx.reduced_diags_names = particle_energy particle_momentum particle_number
+particle_energy.type = ParticleEnergy
+particle_energy.intervals = 1
+particle_energy.precision = 18
+particle_momentum.type = ParticleMomentum
+particle_momentum.intervals = 1
+particle_momentum.precision = 18
+particle_number.type = ParticleNumber
+particle_number.intervals = 1
+particle_number.precision = 18

@@ -3484,10 +3484,17 @@ class InverseBremsstrahlungCollisions(CollisionBase):
     inherit that functionality.
     """
 
-    species: list[Species] = Field(
-        min_length=2,
-        max_length=2,
-        description="The species involved in the collision. Must be of length 2. The photon species must be given first, followed by the electron species.",
+    photon_species: list[Species] | None = Field(
+        default=None,
+        description="The photon species involved in the collision. If not specified, will be all photon species.",
+    )
+    electron_species: list[Species] | None = Field(
+        default=None,
+        description="The electron species involved in the collision. If not specified, will be all electron species.",
+    )
+    ion_species: list[Species] | None = Field(
+        default=None,
+        description="The ion species involved in the collision. If not specified, will be all ion species.",
     )
     energy_fraction: float | None = Field(
         default=None,
@@ -3512,7 +3519,18 @@ class InverseBremsstrahlungCollisions(CollisionBase):
     def collision_initialize_inputs(self):
         collision = pywarpx.Collisions.newcollision(self.name)
         collision.type = "inverse_bremsstrahlung"
-        collision.species = [species.name for species in self.species]
+        if self.photon_species is not None:
+            collision.photon_species = [
+                photon_species.name for photon_species in self.photon_species
+            ]
+        if self.electron_species is not None:
+            collision.electron_species = [
+                electron_species.name for electron_species in self.electron_species
+            ]
+        if self.ion_species is not None:
+            collision.ion_species = [
+                ion_species.name for ion_species in self.ion_species
+            ]
         collision.energy_fraction = self.energy_fraction
         collision.ndt_supercycle = self.ndt_supercycle
         collision.ndt_subcycle = self.ndt_subcycle

@@ -29,7 +29,7 @@ class InverseBremsstrahlung final
     using index_type = ParticleBins::index_type;
 
 public:
-    InverseBremsstrahlung (std::string const& collision_name, MultiParticleContainer const* mypc);
+    InverseBremsstrahlung (std::string const& collision_name, MultiParticleContainer const * mypc);
 
     ~InverseBremsstrahlung () override = default;
 
@@ -38,31 +38,35 @@ public:
     InverseBremsstrahlung ( InverseBremsstrahlung&& )                  = delete;
     InverseBremsstrahlung& operator= ( InverseBremsstrahlung&& )       = delete;
 
+    void AllocData () override;
+
     /** \brief Perform the collisions
      *
      * @param cur_time Current time
      * @param dt Time step size
      * @param mypc Container of species involved
-     *
      */
     void doCollisions (amrex::Real cur_time, amrex::Real dt, MultiParticleContainer* mypc) override;
 
-    /** \brief Perform inverse Bremsstrahlung within the tile
-     *
-     * @param dt time step size
-     * @param lev refinement lev
-     * @param mfi the MFIter for the tile
-     * @param photons the photons particle container
-     * @param electrons the electrons particle container
-     *
-     */
-    void doInverseBremsstrahlungWithinTile (amrex::Real dt, int lev, amrex::MFIter const& mfi,
-                                            WarpXParticleContainer& photons,
-                                            WarpXParticleContainer& electrons) const;
+    /** Remove photon weight and tally total transfer and the recipient species' shares. */
+    void handlePhotonAbsorption (amrex::Real dt, int lev, WarpXParticleContainer & photons,
+                                 amrex::MultiFab const & rates, amrex::MultiFab & shares) const;
+
+    /** Apply one ion species' impulse and accumulate its kinetic energy change. */
+    void distributeMomentumToIons (int lev, WarpXParticleContainer & ions, amrex::MultiFab const & shares,
+                                   int momentum_comp, amrex::MultiFab & recoil) const;
+
+    /** Apply one electron species' share of the energy remaining after ion recoil. */
+    void distributeEnergyToElectrons (int lev, WarpXParticleContainer & electrons, amrex::MultiFab const & shares,
+                                      int energy_comp, amrex::MultiFab const & recoil) const;
 
     [[nodiscard]] bool uses_global_debye_length () const override { return true; }
 
 private:
+
+    amrex::Vector<std::string> m_photon_names;
+    amrex::Vector<std::string> m_electron_names;
+    amrex::Vector<std::string> m_ion_names;
 
     amrex::ParticleReal m_energy_fraction = 0.05;
 
