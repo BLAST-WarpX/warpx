@@ -106,6 +106,7 @@ class CMakeBuild(build_ext):
             "-DPython_FIND_STRATEGY=LOCATION",
             "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=" + os.path.join(extdir, "pywarpx"),
             "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=" + extdir,
+            "-DCMAKE_PYTHON_OUTPUT_DIRECTORY=" + extdir,
             "-DWarpX_DIMS=" + dims,
             "-DWarpX_APP:BOOL=OFF",
             ## variants
@@ -177,11 +178,14 @@ class CMakeBuild(build_ext):
             cmake_args.append("-DCCACHE_PROGRAM=" + WARPX_CCACHE_PROGRAM)
 
         if sys.platform == "darwin":
-            cmake_args.append("-DCMAKE_INSTALL_RPATH=@loader_path")
+            cmake_args.append(
+                "-DCMAKE_INSTALL_RPATH=@loader_path;@loader_path/../../pywarpx"
+            )
         else:
             # values: linux*, aix, freebsd, ...
             #   just as well win32 & cygwin (although Windows has no RPaths)
-            cmake_args.append("-DCMAKE_INSTALL_RPATH=$ORIGIN")
+            #   amrex/space*d/ modules: the AMReX library is in pywarpx/
+            cmake_args.append("-DCMAKE_INSTALL_RPATH=$ORIGIN;$ORIGIN/../../pywarpx")
 
         cfg = "Debug" if self.debug else "Release"
         build_args = ["--config", cfg]
