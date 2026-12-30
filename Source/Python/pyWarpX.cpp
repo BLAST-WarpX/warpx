@@ -55,6 +55,17 @@ NB_MODULE(PYWARPX_MODULE_NAME, m) {
     auto amr = nb::module_::import_("amrex.space2d");
 #endif
 
+    // nanobind shares types only between modules that were built with the same Python ABI, a
+    // compatible nanobind version and C++ standard library. Otherwise, it would abort the
+    // Python interpreter below.
+    if (!nb::type<amrex::IntVect>().is_valid()) {
+        throw nb::import_error(
+            "The installed pyAMReX (amrex) was built with an incompatible Python ABI, version of "
+            "nanobind or C++ standard library. Build pyAMReX and WarpX with the same "
+            "pyAMReX_PYTHON_ABI and WarpX_PYTHON_ABI, nanobind version and compiler."
+        );
+    }
+
     m.attr("__doc__") = R"pbdoc(
             warpx_pybind
             --------------

@@ -515,6 +515,7 @@ CMake Option                  Default & Values                               Des
 ``WarpX_pyamrex_repo``        ``https://github.com/AMReX-Codes/pyamrex.git`` Repository URI to pull and build pyAMReX from
 ``WarpX_pyamrex_branch``      *we set and maintain a compatible commit*      Repository branch for ``WarpX_pyamrex_repo``
 ``WarpX_pyamrex_internal``    **ON**/OFF                                     Needs a pre-installed pyAMReX library if set to ``OFF``
+``WarpX_PYTHON_ABI``          **STABLE**/VERSION                             Python bindings for Python 3.12+ or only for this Python version
 ``WarpX_PYTHON_IPO``          **ON**/OFF                                     Build Python w/ interprocedural/link optimization (IPO/LTO)
 ``WarpX_nanobind_src``        *None*                                         Path to nanobind source directory (preferred if set)
 ``WarpX_nanobind_repo``       ``https://github.com/wjakob/nanobind.git``     Repository URI to pull and build nanobind from
@@ -577,6 +578,7 @@ Environment Variable          Default & Values                             Descr
 ``WARPX_PICSAR_INTERNAL``     **ON**/OFF                                   Needs a pre-installed PICSAR library if set to ``OFF``
 ``WARPX_PYAMREX_SRC``         *None*                                       Absolute path to pyAMReX source directory (preferred if set)
 ``WARPX_PYAMREX_INTERNAL``    **ON**/OFF                                   Needs a pre-installed pyAMReX library if set to ``OFF``
+``WARPX_PYTHON_ABI``          **STABLE**/VERSION                           Python bindings for Python 3.12+ or only for this Python version
 ``WARPX_PYTHON_IPO``          **ON**/OFF                                   Build Python w/ interprocedural/link optimization (IPO/LTO)
 ``WARPX_NANOBIND_SRC``        *None*                                       Absolute path to nanobind source directory (preferred if set)
 ``WARPX_NANOBIND_INTERNAL``   **ON**/OFF                                   Needs a pre-installed nanobind library if set to ``OFF``

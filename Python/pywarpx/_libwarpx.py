@@ -130,10 +130,11 @@ class LibWarpX:
                 self.dim = 3
 
             self.Config = self.libwarpx_so.Config
-        except ImportError:
+        except ImportError as e:
             raise Exception(
-                f"Dimensionality '{self.geometry_dim}' was not compiled in this Python install. Please recompile with -DWarpX_DIMS={_dims}"
-            )
+                f"Could not load the WarpX module for dimensionality '{self.geometry_dim}': {e}\n"
+                f"If it was not compiled in this Python install, please recompile with -DWarpX_DIMS={_dims}"
+            ) from e
 
         self.__version__ = self.libwarpx_so.__version__
 

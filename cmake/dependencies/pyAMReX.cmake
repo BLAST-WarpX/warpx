@@ -39,6 +39,10 @@ function(find_pyamrex)
     if(WarpX_pyamrex_internal OR WarpX_pyamrex_src)
         set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 
+        # shared types need the same Python ABI
+        set(pyAMReX_PYTHON_ABI ${WarpX_PYTHON_ABI} CACHE STRING
+            "Python ABI of the pyAMReX bindings" FORCE)
+
         # save compile time
         set(pyAMReX_CODES "WarpX" CACHE INTERNAL "Fine-tune the pre-compiled particle containers for downstream codes")
 
@@ -67,6 +71,11 @@ function(find_pyamrex)
         # TODO: MPI control
         find_package(pyAMReX ${pyamrex_version} CONFIG REQUIRED COMPONENTS CODES_WarpX)
         message(STATUS "pyAMReX: Found version '${pyAMReX_VERSION}'")
+        # nanobind shares types only between modules with the same Python ABI
+        if(NOT pyAMReX_PYTHON_ABI STREQUAL WarpX_PYTHON_ABI)
+            message(FATAL_ERROR "The installed pyAMReX uses pyAMReX_PYTHON_ABI='${pyAMReX_PYTHON_ABI}', "
+                "but WarpX_PYTHON_ABI is '${WarpX_PYTHON_ABI}'. Use the same value for both.")
+        endif()
     endif()
 endfunction()
 

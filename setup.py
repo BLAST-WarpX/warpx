@@ -57,7 +57,7 @@ class CopyPreBuild(build):
 
 class CMakeExtension(Extension):
     def __init__(self, name, sourcedir=""):
-        Extension.__init__(self, name, sources=[])
+        Extension.__init__(self, name, sources=[], py_limited_api=bool(PY_LIMITED_API))
         self.sourcedir = os.path.abspath(sourcedir)
 
 
@@ -120,6 +120,7 @@ class CMakeBuild(build_ext):
             "-DWarpX_FFT:BOOL=" + WARPX_FFT,
             "-DWarpX_PYTHON:BOOL=ON",
             "-DWarpX_PYTHON_IPO:BOOL=" + WARPX_PYTHON_IPO,
+            "-DWarpX_PYTHON_ABI=" + WARPX_PYTHON_ABI,
             "-DWarpX_QED:BOOL=" + WARPX_QED,
             "-DWarpX_QED_TABLE_GEN:BOOL=" + WARPX_QED_TABLE_GEN,
             ## dependency control (developers & package managers)
@@ -225,6 +226,17 @@ PYWARPX_LIB_DIR = os.environ.get("PYWARPX_LIB_DIR")
 WARPX_PYTHON_IPO = os.environ.get("WARPX_PYTHON_IPO", "ON")
 
 env = os.environ.copy()
+
+# Python ABI of the extension modules (see CMake option WarpX_PYTHON_ABI)
+#   STABLE:  one wheel for Python 3.12 and newer
+#   VERSION: only for the Python version of the build
+WARPX_PYTHON_ABI = env.pop("WARPX_PYTHON_ABI", "STABLE").upper()
+#   STABLE is not available for free-threaded Python and WebAssembly (Pyodide)
+is_wasm = sysconfig.get_platform().startswith("emscripten")
+if is_wasm or sysconfig.get_config_var("Py_GIL_DISABLED"):
+    WARPX_PYTHON_ABI = "VERSION"
+PY_LIMITED_API = "cp312" if WARPX_PYTHON_ABI == "STABLE" else False
+
 # ... build WarpX libraries with CMake
 #   note: changed default for SHARED, MPI, TESTING and EXAMPLES
 #   note: we use all-uppercase variable names for environment control to be
@@ -347,6 +359,7 @@ setup(
     # CMake: self-built as extension module
     ext_modules=cxx_modules,
     cmdclass=cmdclass,
+    options={"bdist_wheel": {"py_limited_api": PY_LIMITED_API}},
     # scripts=['warpx_1d', 'warpx_2d', 'warpx_rz', 'warpx_3d'],
     zip_safe=False,
     python_requires=">=3.12",
