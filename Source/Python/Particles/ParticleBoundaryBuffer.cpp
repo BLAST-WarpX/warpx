@@ -20,22 +20,22 @@ namespace warpx {
     };
 }
 
-void init_BoundaryBufferParIter (py::module& m)
+void init_BoundaryBufferParIter (nb::module_& m)
 {
-    py::class_<
+    nb::class_<
         warpx::BoundaryBufferParIter,
         amrex::ParIterSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>
     >(m, "BoundaryBufferParIter")
-        .def(py::init<amrex::ParIterSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>::ContainerType&, int>(),
-            py::arg("particle_container"), py::arg("level")
+        .def(nb::init<amrex::ParIterSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>::ContainerType&, int>(),
+            nb::arg("particle_container"), nb::arg("level")
         )
     ;
 }
 
-void init_ParticleBoundaryBuffer (py::module& m)
+void init_ParticleBoundaryBuffer (nb::module_& m)
 {
-    py::class_<ParticleBoundaryBuffer>(m, "ParticleBoundaryBuffer")
-        .def(py::init<>())
+    nb::class_<ParticleBoundaryBuffer>(m, "ParticleBoundaryBuffer")
+        .def(nb::init<>())
         .def("clear_particles",
             [](ParticleBoundaryBuffer& pbb) { pbb.clearParticles(); }
         )
@@ -44,8 +44,8 @@ void init_ParticleBoundaryBuffer (py::module& m)
             const std::string species_name, int boundary) {
                 return &pbb.getParticleBuffer(species_name, boundary);
             },
-            py::arg("species_name"), py::arg("boundary"),
-            py::return_value_policy::reference_internal
+            nb::arg("species_name"), nb::arg("boundary"),
+            nb::rv_policy::reference_internal
         )
         .def("get_num_particles_in_container",
             [](ParticleBoundaryBuffer& pbb,
@@ -53,7 +53,7 @@ void init_ParticleBoundaryBuffer (py::module& m)
             {
                 return pbb.getNumParticlesInContainer(species_name, boundary, local);
             },
-            py::arg("species_name"), py::arg("boundary"), py::arg("local")=true
+            nb::arg("species_name"), nb::arg("boundary"), nb::arg("local")=true
         )
     ;
 }

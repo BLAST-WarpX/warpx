@@ -11,7 +11,7 @@ function(find_pyamrex)
         include(FetchContent)
     endif()
 
-    # transitive control for AMReX & pybind11 superbuild
+    # transitive control for AMReX & nanobind superbuild
     #   note: if we do superbuilds, we want the same AMReX commit for
     #           AMReX->ABLASTR->WarpX and
     #           AMReX->pyAMReX->pyWarpX
@@ -19,8 +19,8 @@ function(find_pyamrex)
     #         ABLASTR.cmake
     set(pyAMReX_amrex_internal ${WarpX_amrex_internal} CACHE BOOL
         "Download & build AMReX" FORCE)
-    set(pyAMReX_pybind11_internal ${WarpX_pybind11_internal} CACHE BOOL
-        "Download & build AMReX" FORCE)
+    set(pyAMReX_nanobind_internal ${WarpX_nanobind_internal} CACHE BOOL
+        "Download & build nanobind" FORCE)
 
     if(WarpX_amrex_src)
         set(pyAMReX_amrex_src ${WarpX_amrex_src} CACHE PATH

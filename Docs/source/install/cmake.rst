@@ -516,10 +516,10 @@ CMake Option                  Default & Values                               Des
 ``WarpX_pyamrex_branch``      *we set and maintain a compatible commit*      Repository branch for ``WarpX_pyamrex_repo``
 ``WarpX_pyamrex_internal``    **ON**/OFF                                     Needs a pre-installed pyAMReX library if set to ``OFF``
 ``WarpX_PYTHON_IPO``          **ON**/OFF                                     Build Python w/ interprocedural/link optimization (IPO/LTO)
-``WarpX_pybind11_src``        *None*                                         Path to pybind11 source directory (preferred if set)
-``WarpX_pybind11_repo``       ``https://github.com/pybind/pybind11.git``     Repository URI to pull and build pybind11 from
-``WarpX_pybind11_branch``     *we set and maintain a compatible commit*      Repository branch for ``WarpX_pybind11_repo``
-``WarpX_pybind11_internal``   **ON**/OFF                                     Needs a pre-installed pybind11 library if set to ``OFF``
+``WarpX_nanobind_src``        *None*                                         Path to nanobind source directory (preferred if set)
+``WarpX_nanobind_repo``       ``https://github.com/wjakob/nanobind.git``     Repository URI to pull and build nanobind from
+``WarpX_nanobind_branch``     *we set and maintain a compatible commit*      Repository branch for ``WarpX_nanobind_repo``
+``WarpX_nanobind_internal``   **ON**/OFF                                     Needs a pre-installed nanobind library if set to ``OFF``
 ``WarpX_TEST_CLEANUP``        ON/**OFF**                                     Clean up automated test directories
 ``WarpX_TEST_DEBUGGER``       ON/**OFF**                                     Run automated tests without AMReX signal handling (to attach debuggers)
 ``WarpX_TEST_FPETRAP``        ON/**OFF**                                     Run automated tests with FPE-trapping runtime parameters
@@ -578,8 +578,8 @@ Environment Variable          Default & Values                             Descr
 ``WARPX_PYAMREX_SRC``         *None*                                       Absolute path to pyAMReX source directory (preferred if set)
 ``WARPX_PYAMREX_INTERNAL``    **ON**/OFF                                   Needs a pre-installed pyAMReX library if set to ``OFF``
 ``WARPX_PYTHON_IPO``          **ON**/OFF                                   Build Python w/ interprocedural/link optimization (IPO/LTO)
-``WARPX_PYBIND11_SRC``        *None*                                       Absolute path to pybind11 source directory (preferred if set)
-``WARPX_PYBIND11_INTERNAL``   **ON**/OFF                                   Needs a pre-installed pybind11 library if set to ``OFF``
+``WARPX_NANOBIND_SRC``        *None*                                       Absolute path to nanobind source directory (preferred if set)
+``WARPX_NANOBIND_INTERNAL``   **ON**/OFF                                   Needs a pre-installed nanobind library if set to ``OFF``
 ``WARPX_CCACHE_PROGRAM``      First found ``ccache`` executable.           Set to ``NO`` to disable CCache.
 ``PYWARPX_LIB_DIR``           *None*                                       If set, search for pre-built WarpX C++ libraries (see below)
 ============================= ============================================ ================================================================

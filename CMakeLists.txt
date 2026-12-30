@@ -250,15 +250,15 @@ endif()
 
 # Python
 if(WarpX_PYTHON)
-    find_package(Python 3.8 COMPONENTS Interpreter Development.Module REQUIRED)
+    find_package(Python 3.10 COMPONENTS Interpreter Development.Module REQUIRED)
 
     # default installation directories: Python
     warpx_set_default_install_dirs_python()
 
-    # pybind11
-    #   builds pybind11 from git (default), form local source or
+    # nanobind
+    #   builds nanobind from git (default), from local source or
     #   finds an existing install
-    include(${WarpX_SOURCE_DIR}/cmake/dependencies/pybind11.cmake)
+    include(${WarpX_SOURCE_DIR}/cmake/dependencies/nanobind.cmake)
 
     # pyAMReX
     include(${WarpX_SOURCE_DIR}/cmake/dependencies/pyAMReX.cmake)
@@ -364,7 +364,11 @@ foreach(D IN LISTS WarpX_DIMS)
 
     # build Python module (this is always a shared library)
     if(WarpX_PYTHON)
-        add_library(pyWarpX_${SD} MODULE Source/Python/pyWarpX.cpp)
+        #   NOMINSIZE: keep the optimization level of the build type
+        nanobind_add_module(pyWarpX_${SD}
+            NB_STATIC NB_SUPPRESS_WARNINGS NOMINSIZE
+            Source/Python/pyWarpX.cpp
+        )
         add_library(WarpX::pyWarpX_${SD} ALIAS pyWarpX_${SD})
         target_link_libraries(pyWarpX_${SD} PUBLIC lib_${SD})
         set(_BUILDINFO_SRC pyWarpX_${SD})
@@ -372,11 +376,11 @@ foreach(D IN LISTS WarpX_DIMS)
 
         # set Python module properties
         set_target_properties(pyWarpX_${SD} PROPERTIES
-            # hide symbols for combining multiple pybind11 modules downstream & for
+            # hide symbols for combining multiple nanobind modules downstream & for
             # reduced binary size
             CXX_VISIBILITY_PRESET "hidden"
             CUDA_VISIBILITY_PRESET "hidden"
-            # name of the pybind-generated python module, which is wrapped in another
+            # historical name of the python module, which is wrapped in another
             # fluffy front-end modules, so we can extend it with pure Python
             ARCHIVE_OUTPUT_NAME warpx_pybind_${SD}
             LIBRARY_OUTPUT_NAME warpx_pybind_${SD}
@@ -424,11 +428,6 @@ foreach(D IN LISTS WarpX_DIMS)
         if(EMSCRIPTEN)
             set_target_properties(pyWarpX_${SD} PROPERTIES
                 PREFIX "")
-        else()
-            pybind11_extension(pyWarpX_${SD})
-        endif()
-        if(NOT MSVC AND NOT ${CMAKE_BUILD_TYPE} MATCHES Debug|RelWithDebInfo)
-            pybind11_strip(pyWarpX_${SD})
         endif()
     endif()
 
@@ -515,6 +514,12 @@ if(WarpX_QED_TOOLS)
     add_subdirectory(Tools/QedTablesUtils)
 endif()
 
+# CI passes strict warning flags through CXXFLAGS, which also reach the nanobind
+# runtime library. Do not fail on warnings in this third-party code.
+if(TARGET nanobind-static AND NOT MSVC)
+    target_compile_options(nanobind-static PRIVATE -Wno-error)
+endif()
+
 # Interprocedural optimization (IPO) / Link-Time Optimization (LTO)
 if(WarpX_IPO)
     warpx_enable_IPO("${_ALL_TARGETS}")
@@ -552,14 +557,11 @@ foreach(D IN LISTS WarpX_DIMS)
     endif()
 
     if(WarpX_PYTHON)
-        target_link_libraries(pyWarpX_${SD} PRIVATE pybind11::module pybind11::windows_extras)
         if(WarpX_PYTHON_IPO)
             if(DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
                 warpx_enable_IPO(pyWarpX_${SD})
             else()
-                # conditionally defined target in pybind11
-                # https://github.com/pybind/pybind11/blob/v3.0.0/tools/pybind11Common.cmake#L420-L426
-                target_link_libraries(pyWarpX_${SD} PRIVATE pybind11::lto)
+                warpx_enable_IPO_default(pyWarpX_${SD})
             endif()
         endif()
     endif()

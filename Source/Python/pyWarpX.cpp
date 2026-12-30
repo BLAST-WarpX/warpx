@@ -35,27 +35,27 @@
 
 
 // forward declarations of exposed classes
-void init_BoundaryBufferParIter (py::module&);
-void init_Config (py::module&);
-void init_ImplicitSolver (py::module&);
-void init_MultiParticleContainer (py::module&);
-void init_MultiFabRegister (py::module&);
-void init_ParticleBoundaryBuffer (py::module&);
-void init_WarpXParIter (py::module&);
-void init_WarpXParticleContainer (py::module&);
-void init_WarpX(py::module&);
+void init_BoundaryBufferParIter (nb::module_&);
+void init_Config (nb::module_&);
+void init_ImplicitSolver (nb::module_&);
+void init_MultiParticleContainer (nb::module_&);
+void init_MultiFabRegister (nb::module_&);
+void init_ParticleBoundaryBuffer (nb::module_&);
+void init_WarpXParIter (nb::module_&);
+void init_WarpXParticleContainer (nb::module_&);
+void init_WarpX(nb::module_&);
 
-PYBIND11_MODULE(PYWARPX_MODULE_NAME, m) {
+NB_MODULE(PYWARPX_MODULE_NAME, m) {
     // make sure AMReX types are known
 #if defined(WARPX_DIM_3D)
-    auto amr = py::module::import("amrex.space3d");
+    auto amr = nb::module_::import_("amrex.space3d");
 #elif defined(WARPX_DIM_1D_Z) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
-    auto amr = py::module::import("amrex.space1d");
+    auto amr = nb::module_::import_("amrex.space1d");
 #else
-    auto amr = py::module::import("amrex.space2d");
+    auto amr = nb::module_::import_("amrex.space2d");
 #endif
 
-    m.doc() = R"pbdoc(
+    m.attr("__doc__") = R"pbdoc(
             warpx_pybind
             --------------
             .. currentmodule:: warpx_pybind_(1d|2d|3d|rz|rcylinder|rsphere)
@@ -74,7 +74,7 @@ PYBIND11_MODULE(PYWARPX_MODULE_NAME, m) {
     init_MultiParticleContainer(m);
     init_ImplicitSolver(m);
     init_WarpX(m);
-    init_Config(m);  // must come after init_WarpX
+    init_Config(m);
 
     // expose our amrex module
     m.attr("amr") = amr;
@@ -100,9 +100,9 @@ PYBIND11_MODULE(PYWARPX_MODULE_NAME, m) {
     m.attr("__license__") = "BSD-3-Clause-LBNL";
 
     // TODO broken numpy if not at least v1.15.0: raise warning
-    // auto numpy = py::module::import("numpy");
+    // auto numpy = nb::module_::import_("numpy");
     // auto npversion = numpy.attr("__version__");
-    // std::cout << "numpy version: " << py::str(npversion) << "\n";
+    // std::cout << "numpy version: " << nb::str(npversion) << "\n";
 
     // The Python global interpreter lock (GIL)
     //   The bindings that initialize and evolve a simulation release the GIL, see WarpX.cpp.
@@ -113,18 +113,18 @@ PYBIND11_MODULE(PYWARPX_MODULE_NAME, m) {
     //   for the code that it reaches from the two bindings above and that uses the Python
     //   interpreter: callbacks and in situ libraries.
     warpx::python::SetGILHooks(
-        [] () -> void* { return new py::gil_scoped_acquire; },
-        [] (void* state) { delete static_cast<py::gil_scoped_acquire*>(state); }
+        [] () -> void* { return new nb::gil_scoped_acquire; },
+        [] (void* state) { delete static_cast<nb::gil_scoped_acquire*>(state); }
     );
 
     m.def("amrex_init",
-        [](const py::list args) {
+        [](const nb::list& args) {
             amrex::Vector<std::string> cargs;
             amrex::Vector<char*> argv;
 
             // Populate the "command line"
             for (const auto& v: args)
-                cargs.push_back(v.cast<std::string>());
+                cargs.push_back(nb::cast<std::string>(v));
             for (auto& v: cargs)
                 argv.push_back(&v[0]);
             int argc = argv.size();
@@ -138,7 +138,7 @@ PYBIND11_MODULE(PYWARPX_MODULE_NAME, m) {
             const bool build_parm_parse = (cargs.size() > 1);
             // TODO: handle version with MPI
             return warpx::initialization::amrex_init(argc, tmp, build_parm_parse);
-        }, py::return_value_policy::reference,
+        }, nb::rv_policy::reference,
         "Initialize AMReX library");
     m.def("amrex_finalize", [] () { amrex::Finalize(); },
         "Close out the amrex related data");
@@ -150,5 +150,5 @@ PYBIND11_MODULE(PYWARPX_MODULE_NAME, m) {
     // Expose the python callback function installation and removal functions
     m.def("add_python_callback", &InstallPythonCallback);
     m.def("remove_python_callback", &ClearPythonCallback);
-    m.def("execute_python_callback", &ExecutePythonCallback, py::arg("name"));
+    m.def("execute_python_callback", &ExecutePythonCallback, nb::arg("name"));
 }

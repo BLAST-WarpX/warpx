@@ -169,10 +169,10 @@ class CMakeBuild(build_ext):
             cmake_args.append("-DWarpX_pyamrex_src=" + WARPX_PYAMREX_SRC)
         if WARPX_PYAMREX_INTERNAL:
             cmake_args.append("-DWarpX_pyamrex_internal=" + WARPX_PYAMREX_INTERNAL)
-        if WARPX_PYBIND11_SRC:
-            cmake_args.append("-DWarpX_pybind11_src=" + WARPX_PYBIND11_SRC)
-        if WARPX_PYBIND11_INTERNAL:
-            cmake_args.append("-DWarpX_pybind11_internal=" + WARPX_PYBIND11_INTERNAL)
+        if WARPX_NANOBIND_SRC:
+            cmake_args.append("-DWarpX_nanobind_src=" + WARPX_NANOBIND_SRC)
+        if WARPX_NANOBIND_INTERNAL:
+            cmake_args.append("-DWarpX_nanobind_internal=" + WARPX_NANOBIND_INTERNAL)
         if WARPX_CCACHE_PROGRAM is not None:
             cmake_args.append("-DCCACHE_PROGRAM=" + WARPX_CCACHE_PROGRAM)
 
@@ -256,8 +256,8 @@ WARPX_PICSAR_SRC = env.pop("WARPX_PICSAR_SRC", "")
 WARPX_PICSAR_INTERNAL = env.pop("WARPX_PICSAR_INTERNAL", "ON")
 WARPX_PYAMREX_SRC = env.pop("WARPX_PYAMREX_SRC", "")
 WARPX_PYAMREX_INTERNAL = env.pop("WARPX_PYAMREX_INTERNAL", "ON")
-WARPX_PYBIND11_SRC = env.pop("WARPX_PYBIND11_SRC", "")
-WARPX_PYBIND11_INTERNAL = env.pop("WARPX_PYBIND11_INTERNAL", "ON")
+WARPX_NANOBIND_SRC = env.pop("WARPX_NANOBIND_SRC", "")
+WARPX_NANOBIND_INTERNAL = env.pop("WARPX_NANOBIND_INTERNAL", "ON")
 WARPX_CCACHE_PROGRAM = env.pop("WARPX_CCACHE_PROGRAM", None)
 
 for key in env.keys():

@@ -9,7 +9,7 @@ For simplicity, WarpX :ref:`compilation with CMake <install-build-cmake>` by def
 * `PICSAR <https://github.com/ECP-WarpX/picsar>`__
 * `openPMD-api <https://github.com/openPMD/openPMD-api>`__
 * `pyAMReX <https://github.com/AMReX-Codes/pyamrex>`__
-* `pybind11 <https://github.com/pybind/pybind11>`__
+* `nanobind <https://github.com/wjakob/nanobind>`__
 
 on-the-fly, which is called a *superbuild*.
 
@@ -40,7 +40,7 @@ For instance, clone these dependencies to ``$HOME/src``:
    git clone https://github.com/ToruNiina/toml11.git
    git clone https://github.com/ECP-WarpX/picsar.git
    git clone https://github.com/AMReX-Codes/pyamrex.git
-   git clone https://github.com/pybind/pybind11.git
+   git clone --recurse-submodules https://github.com/wjakob/nanobind.git
 
 Now modify the dependencies as needed in their source locations, update sources if you cloned them earlier, etc.
 When building WarpX, :ref:`the following CMake flags <install-build-options>` will use the respective local sources:
@@ -57,7 +57,7 @@ When building WarpX, :ref:`the following CMake flags <install-build-options>` wi
      -DWarpX_openpmd_src=$HOME/src/openPMD-api  \
      -DWarpX_picsar_src=$HOME/src/picsar        \
      -DWarpX_pyamrex_src=$HOME/src/pyamrex      \
-     -DWarpX_pybind11_src=$HOME/src/pybind11    \
+     -DWarpX_nanobind_src=$HOME/src/nanobind    \
      -DopenPMD_catch_src=$HOME/src/catch2       \
      -DopenPMD_json_src=$HOME/src/json          \
      -DopenPMD_toml11_src=$HOME/src/toml11
@@ -90,7 +90,7 @@ WarpX supports this with :ref:`the following CMake flags <install-build-options>
      -DWarpX_openpmd_internal=OFF  \
      -DWarpX_picsar_internal=OFF   \
      -DWarpX_pyamrex_internal=OFF  \
-     -DWarpX_pybind11_internal=OFF
+     -DWarpX_nanobind_internal=OFF
 
    cmake --build build -j 8
    cmake --build build -j 8 --target pip_install
@@ -103,8 +103,9 @@ As a background, this is also the workflow how WarpX is built in :ref:`package m
 Faster Python Builds
 --------------------
 
-The Python bindings of WarpX and AMReX (pyAMReX) use `pybind11 <https://pybind11.readthedocs.io>`__.
-Since pybind11 relies heavily on `C++ metaprogramming <https://pybind11.readthedocs.io/en/stable/faq.html#how-can-i-create-smaller-binaries>`__, speeding up the generated binding code requires that we perform a `link-time optimization (LTO) <https://pybind11.readthedocs.io/en/stable/compiling.html#pybind11-add-module>`__ step, also known as `interprocedural optimization (IPO) <https://en.wikipedia.org/wiki/Interprocedural_optimization>`__.
+The Python bindings of WarpX and AMReX (pyAMReX) use `nanobind <https://nanobind.readthedocs.io>`__.
+By default, we perform a link-time optimization (LTO) step on them, also known as `interprocedural optimization (IPO) <https://en.wikipedia.org/wiki/Interprocedural_optimization>`__.
+This creates smaller and faster modules, but takes additional time to link.
 
 For fast local development cycles, one can skip LTO/IPO with the following flags:
 

@@ -10,36 +10,36 @@
 #include <WarpX.H>
 
 
-void init_WarpXParIter (py::module& m)
+void init_WarpXParIter (nb::module_& m)
 {
-    py::class_<
+    nb::class_<
         WarpXParIter, amrex::ParIterSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>
     >(m, "WarpXParIter")
-        .def(py::init<amrex::ParIterSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>::ContainerType&, int>(),
-            py::arg("particle_container"), py::arg("level"))
-        .def(py::init<amrex::ParIterSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>::ContainerType&, int, amrex::MFItInfo&>(),
-            py::arg("particle_container"), py::arg("level"),
-            py::arg("info"))
+        .def(nb::init<amrex::ParIterSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>::ContainerType&, int>(),
+            nb::arg("particle_container"), nb::arg("level"))
+        .def(nb::init<amrex::ParIterSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>::ContainerType&, int, amrex::MFItInfo&>(),
+            nb::arg("particle_container"), nb::arg("level"),
+            nb::arg("info"))
     ;
 }
 
-void init_WarpXParticleContainer (py::module& m)
+void init_WarpXParticleContainer (nb::module_& m)
 {
-    py::class_<
+    nb::class_<
         WarpXParticleContainer,
         amrex::ParticleContainerPureSoA<PIdx::nattribs, 0, amrex::PolymorphicArenaAllocator>
     > wpc (m, "WarpXParticleContainer");
     wpc
         .def("add_n_particles",
             [](WarpXParticleContainer& pc, int lev,
-                int n, py::array_t<double> &x,
-                py::array_t<double> &y,
-                py::array_t<double> &z,
-                py::array_t<double> &ux,
-                py::array_t<double> &uy,
-                py::array_t<double> &uz,
-                const int nattr_real, py::array_t<double> &attr_real,
-                const int nattr_int, py::array_t<int> &attr_int,
+                int n, ArrayLike<double> const & x,
+                ArrayLike<double> const & y,
+                ArrayLike<double> const & z,
+                ArrayLike<double> const & ux,
+                ArrayLike<double> const & uy,
+                ArrayLike<double> const & uz,
+                const int nattr_real, ArrayLike<double> const & attr_real,
+                const int nattr_int, ArrayLike<int> const & attr_int,
                 int uniqueparticles, int id
             ) {
                 amrex::Vector<amrex::ParticleReal> xp(x.data(), x.data() + n);
@@ -75,40 +75,40 @@ void init_WarpXParticleContainer (py::module& m)
                     nattr_int, iattr, uniqueparticles, id
                 );
             },
-            py::arg("lev"), py::arg("n"),
-            py::arg("x"), py::arg("y"), py::arg("z"),
-            py::arg("ux"), py::arg("uy"), py::arg("uz"),
-            py::arg("nattr_real"), py::arg("attr_real"),
-            py::arg("nattr_int"), py::arg("attr_int"),
-            py::arg("uniqueparticles"), py::arg("id")=-1
+            nb::arg("lev"), nb::arg("n"),
+            nb::arg("x"), nb::arg("y"), nb::arg("z"),
+            nb::arg("ux"), nb::arg("uy"), nb::arg("uz"),
+            nb::arg("nattr_real"), nb::arg("attr_real"),
+            nb::arg("nattr_int"), nb::arg("attr_int"),
+            nb::arg("uniqueparticles"), nb::arg("id")=-1
         )
         .def("get_comp_index",  // deprecated: use pyAMReX get_real_comp_index
             [](WarpXParticleContainer& pc, std::string comp_name)
             {
-                py::print("get_comp_index is deprecated. Use get_real_comp_index instead.");
+                nb::print("get_comp_index is deprecated. Use get_real_comp_index instead.");
                 return pc.GetRealCompIndex(comp_name);
             },
-            py::arg("comp_name")
+            nb::arg("comp_name")
         )
         .def("get_icomp_index",  // deprecated: use pyAMReX get_int_comp_index
             [](WarpXParticleContainer& pc, std::string comp_name)
             {
-                py::print("get_icomp_index is deprecated. Use get_int_comp_index instead.");
+                nb::print("get_icomp_index is deprecated. Use get_int_comp_index instead.");
                 return pc.GetIntCompIndex(comp_name);
             },
-            py::arg("comp_name")
+            nb::arg("comp_name")
         )
         .def("sum_particle_weight",
             &WarpXParticleContainer::sumParticleWeight,
-            py::arg("local")
+            nb::arg("local")
         )
         .def("sum_particle_charge",
             &WarpXParticleContainer::sumParticleCharge,
-            py::arg("local")
+            nb::arg("local")
         )
         .def("sum_particle_energy",
             &WarpXParticleContainer::sumParticleEnergy,
-            py::arg("local")
+            nb::arg("local")
         )
         .def("deposit_charge",
             [](WarpXParticleContainer& pc,
@@ -125,7 +125,7 @@ void init_WarpXParticleContainer (py::module& m)
                     pc.DepositCharge(pti, wp, ion_lev, rho, 0, 0, np, 0, lev, lev);
                 }
             },
-            py::arg("rho"), py::arg("lev"),
+            nb::arg("rho"), nb::arg("lev"),
             R"pbdoc(Deposit the raw particle charge into ``rho`` (adding to its current values).
 
 This does not sum guard cells or apply boundary conditions (see ``sync_rho``).
@@ -145,7 +145,7 @@ lev: int
             {
                 return pc.GetChargeDensityOnLevel(lev, local, finalize);
             },
-            py::arg("lev"), py::arg("local"), py::arg("finalize") = true,
+            nb::arg("lev"), nb::arg("local"), nb::arg("finalize") = true,
             R"pbdoc(Deposit the charge density of this species into a new MultiFab on level ``lev``.
 
 No filter is applied, and contributions from other mesh refinement levels are not included.
@@ -176,7 +176,7 @@ MultiFab
                 // Apply boundary conditions to current, then apply volume scaling
                 warpx.FinalizeJOnLevel(lev, current[0], current[1], current[2], PatchType::fine);
             },
-            py::arg("mf_name"), py::arg("lev"), py::arg("dt"), py::arg("relative_time"),
+            nb::arg("mf_name"), nb::arg("lev"), nb::arg("dt"), nb::arg("relative_time"),
             R"pbdoc(Deposit current density, sum guard values, and apply boundary conditions.
 In cylindrical and spherical geometries, also fold the current deposited at negative
 radius and apply the inverse radial volume scaling, so that the result on level ``lev``
@@ -202,19 +202,19 @@ relative_time: float
             {
                 return pc.GetNumberDensity(lev);
             },
-            py::arg("lev")
+            nb::arg("lev")
         )
         .def("set_do_not_push",
             [](WarpXParticleContainer& pc, bool flag) { pc.setDoNotPush(flag); },
-            py::arg("flag")
+            nb::arg("flag")
         )
         .def("set_do_not_gather",
             [](WarpXParticleContainer& pc, int flag) { pc.setDoNotGather(flag); },
-            py::arg("flag")
+            nb::arg("flag")
         )
         .def("set_do_not_deposit",
             [](WarpXParticleContainer& pc, int flag) { pc.setDoNotDeposit(flag); },
-            py::arg("flag")
+            nb::arg("flag")
         )
     ;
 }

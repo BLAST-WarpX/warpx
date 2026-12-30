@@ -15,7 +15,7 @@ Please see installation instructions below.
 and for Python bindings:
 
 - `pyAMReX <https://github.com/AMReX-Codes/pyamrex>`__: we automatically download and compile a copy of pyAMReX
-- `pybind11 <https://github.com/pybind/pybind11>`__: we automatically download and compile a copy of pybind11
+- `nanobind <https://github.com/wjakob/nanobind>`__: we automatically download and compile a copy of nanobind
 
 Optional dependencies include:
 

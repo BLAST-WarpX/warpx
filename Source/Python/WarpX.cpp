@@ -93,13 +93,14 @@ namespace detail
     }
 }
 
-void init_WarpX (py::module& m)
+void init_WarpX (nb::module_& m)
 {
     using ablastr::fields::Direction;
 
     // Expose the WarpX instance
     m.def("get_instance",
         [] () { return &WarpX::GetInstance(); },
+        nb::rv_policy::reference,
         "Return a reference to the WarpX object.");
 
     m.def("finalize", &WarpX::Finalize,
@@ -107,20 +108,21 @@ void init_WarpX (py::module& m)
 
     // WarpX is a singleton owned by the C++ side: its lifetime ends in
     // WarpX::Finalize (i.e. WarpX::ResetInstance), never when the last Python
-    // reference goes away. Without py::nodelete, pybind11's default
-    // return_value_policy for the raw pointer returned by get_instance below is
-    // take_ownership, and destroying the Python object would leave
-    // WarpX::m_instance dangling and WarpX::Finalize double-freeing it.
-    py::class_<WarpX, std::unique_ptr<WarpX, py::nodelete>> warpx(m, "WarpX");
+    // reference goes away. Thus, always return it with rv_policy::reference:
+    // nanobind's default for raw pointers is take_ownership, and destroying the
+    // Python object would leave WarpX::m_instance dangling and WarpX::Finalize
+    // double-freeing it.
+    nb::class_<WarpX> warpx(m, "WarpX");
     warpx
         // WarpX is a Singleton Class with a private constructor
         //   https://github.com/BLAST-WarpX/warpx/pull/4104
-        //   https://pybind11.readthedocs.io/en/stable/advanced/classes.html?highlight=singleton#custom-constructors
-        .def(py::init([]() {
-            return &WarpX::GetInstance();
-        }))
+        //   https://nanobind.readthedocs.io/en/latest/classes.html#customizing-python-object-creation
+        .def(nb::new_([]() { return &WarpX::GetInstance(); }),
+            nb::rv_policy::reference
+        )
         .def_static("get_instance",
             [] () { return &WarpX::GetInstance(); },
+            nb::rv_policy::reference,
             "Return a reference to the WarpX object."
         )
         .def_static("finalize", &WarpX::Finalize,
@@ -128,15 +130,15 @@ void init_WarpX (py::module& m)
         )
 
         .def("initialize_data", &WarpX::InitData,
-            py::call_guard<py::gil_scoped_release>(),
+            nb::call_guard<nb::gil_scoped_release>(),
             "Initializes the WarpX simulation"
         )
         .def("evolve", &WarpX::Evolve,
-            py::call_guard<py::gil_scoped_release>(),
+            nb::call_guard<nb::gil_scoped_release>(),
             "Evolve the simulation the specified number of steps"
         )
 
-        .def_property("omp_threads",
+        .def_prop_rw("omp_threads",
             [](WarpX & /* wx */){
                 return detail::get_or_throw<std::string>("amrex", "omp_threads");
             },
@@ -157,45 +159,45 @@ void init_WarpX (py::module& m)
         )
 
         // from amrex::AmrCore / amrex::AmrMesh
-        .def_property_readonly("max_level",
+        .def_prop_ro("max_level",
             [](WarpX const & wx){ return wx.maxLevel(); },
             "The maximum mesh-refinement level for the simulation."
         )
-        .def_property_readonly("finest_level",
+        .def_prop_ro("finest_level",
             [](WarpX const & wx){ return wx.finestLevel(); },
             "The currently finest level of mesh-refinement used. This is always less or equal to max_level."
         )
         .def("Geom",
             //[](WarpX const & wx, int const lev) { return wx.Geom(lev); },
-            py::overload_cast< int >(&WarpX::Geom, py::const_),
-            py::arg("lev")
+            nb::overload_cast< int >(&WarpX::Geom, nb::const_),
+            nb::arg("lev")
         )
         .def("DistributionMap",
             [](WarpX const & wx, int const lev) { return wx.DistributionMap(lev); },
-            //py::overload_cast< int >(&WarpX::DistributionMap, py::const_),
-            py::arg("lev")
+            //nb::overload_cast< int >(&WarpX::DistributionMap, nb::const_),
+            nb::arg("lev")
         )
         .def("boxArray",
             [](WarpX const & wx, int const lev) { return wx.boxArray(lev); },
-            //py::overload_cast< int >(&WarpX::boxArray, py::const_),
-            py::arg("lev")
+            //nb::overload_cast< int >(&WarpX::boxArray, nb::const_),
+            nb::arg("lev")
         )
         .def("multifab_register",&WarpX::GetMultiFabRegister,
-            py::return_value_policy::reference_internal)
+            nb::rv_policy::reference_internal)
 
         .def("multi_particle_container",
             [](WarpX& wx){ return &wx.GetPartContainer(); },
-            py::return_value_policy::reference_internal
+            nb::rv_policy::reference_internal
         )
         .def("get_particle_boundary_buffer",
             [](WarpX& wx){ return &wx.GetParticleBoundaryBuffer(); },
-            py::return_value_policy::reference_internal
+            nb::rv_policy::reference_internal
         )
 
         // Expose the implicit solver and the mass matrices deposition
         .def("implicit_solver",
             [](WarpX& wx){ return wx.get_pointer_ImplicitSolver(); },
-            py::return_value_policy::reference_internal,
+            nb::rv_policy::reference_internal,
             R"pbdoc(Return the implicit solver, or None when the evolve scheme is explicit)pbdoc"
         )
         .def("save_particles_at_implicit_step_start",
@@ -205,7 +207,7 @@ void init_WarpX (py::module& m)
         .def("deposit_mass_matrices",
             [](WarpX& wx, amrex::Real a_dt){
                 auto const* solver = wx.get_pointer_ImplicitSolver();
-                if (!solver) { throw py::value_error("deposit_mass_matrices requires an implicit solver"); }
+                if (!solver) { throw nb::value_error("deposit_mass_matrices requires an implicit solver"); }
                 auto options = solver->GetImplicitOptions();
                 options.field_time = wx.gett_new(0);
                 wx.DepositMassMatrices(a_dt, options);
@@ -221,7 +223,7 @@ void init_WarpX (py::module& m)
         // across boxes and mesh refinement levels
         .def("sync_current",
             [](WarpX& wx, const std::string& current_fp_string){ wx.SyncCurrent(current_fp_string); },
-            py::arg("current_fp_string"),
+            nb::arg("current_fp_string"),
             R"pbdoc(Synchronize a current-like vector field across boxes and mesh refinement levels.
 
 If current centering is used, first center ``current_fp_nodal`` onto this field.
@@ -254,17 +256,17 @@ density multiplied by the radial volume factor, not a physical charge density.)p
         // Expose functions to get the current simulation step and time
         .def("getistep",
             [](WarpX const & wx, int lev){ return wx.getistep(lev); },
-            py::arg("lev"),
+            nb::arg("lev"),
             "Get the current step on mesh-refinement level ``lev``."
         )
         .def("gett_new",
             [](WarpX const & wx, int lev){ return wx.gett_new(lev); },
-            py::arg("lev"),
+            nb::arg("lev"),
             "Get the current physical time on mesh-refinement level ``lev``."
         )
         .def("getdt",
             [](WarpX const & wx, int lev){ return wx.getdt(lev); },
-            py::arg("lev"),
+            nb::arg("lev"),
             "Get the current physical time step size on mesh-refinement level ``lev``."
         )
 
@@ -282,19 +284,19 @@ density multiplied by the radial volume factor, not a physical charge density.)p
                 if (potential_hi_z != "") wx.GetElectrostaticSolver().m_poisson_boundary_handler->potential_zhi_str = potential_hi_z;
                 wx.GetElectrostaticSolver().m_poisson_boundary_handler->BuildParsers();
             },
-            py::arg("potential_lo_x") = "",
-            py::arg("potential_hi_x") = "",
-            py::arg("potential_lo_y") = "",
-            py::arg("potential_hi_y") = "",
-            py::arg("potential_lo_z") = "",
-            py::arg("potential_hi_z") = "",
+            nb::arg("potential_lo_x") = "",
+            nb::arg("potential_hi_x") = "",
+            nb::arg("potential_lo_y") = "",
+            nb::arg("potential_hi_y") = "",
+            nb::arg("potential_lo_z") = "",
+            nb::arg("potential_hi_z") = "",
             "Sets the domain boundary potential string(s) and updates the function parser."
         )
         .def("set_potential_on_eb",
             [](WarpX& wx, std::string potential) {
                 wx.GetElectrostaticSolver().m_poisson_boundary_handler->setPotentialEB(potential);
             },
-            py::arg("potential"),
+            nb::arg("potential"),
             "Sets the EB potential string and updates the function parser."
         )
         .def("run_div_cleaner",
@@ -314,7 +316,7 @@ density multiplied by the radial volume factor, not a physical charge density.)p
             [](WarpX& wx, int substeps) {
                 wx.get_pointer_HybridPICModel()->m_substeps = substeps;
             },
-            py::arg("substeps"),
+            nb::arg("substeps"),
             "Sets the number of substeps to take in the hybrid solver."
         )
         .def("get_hybrid_pic_substeps",
@@ -327,7 +329,7 @@ density multiplied by the radial volume factor, not a physical charge density.)p
             [](WarpX& wx, amrex::Real n_floor) {
                 wx.get_pointer_HybridPICModel()->m_n_floor = n_floor;
             },
-            py::arg("n_floor"),
+            nb::arg("n_floor"),
             "Sets the density floor to use in the hybrid solver."
         )
         .def("get_hybrid_pic_density_floor",
