@@ -7,11 +7,11 @@ export SW_DIR=${WORKDIR}/sw/
 
 # required dependencies
 module purge
-module load cpe/25.09
+module load cpe/26.03
 module load craype-accel-amd-gfx90a craype-x86-trento
-module load rocm/6.4.3
 module load PrgEnv-amd
-module load cray-mpich/9.0.1
+module load amd/7.0.1 rocm/7.0.1  # versions must match; CPE 26.03 is built for ROCm 7.0
+module load cray-mpich/9.1.0
 module load develop
 module load cmake/4.4.3
 
@@ -30,12 +30,14 @@ export LD_LIBRARY_PATH=${SW_DIR}/adastra/gpu/boost-1.88.0/lib:${LD_LIBRARY_PATH}
 
 # optional: for openPMD support
 module load cray-hdf5-parallel
-export CMAKE_PREFIX_PATH=${SW_DIR}/adastra/gpu/c-blosc-2.23.0:$CMAKE_PREFIX_PATH
-export CMAKE_PREFIX_PATH=${SW_DIR}/adastra/gpu/adios2-2.10.2:$CMAKE_PREFIX_PATH
-export PATH=${SW_DIR}/adastra/gpu/adios2-2.10.2/bin:${PATH}
+export CMAKE_PREFIX_PATH=${SW_DIR}/adastra/gpu/c-blosc2-2.23.1:$CMAKE_PREFIX_PATH
+export CMAKE_PREFIX_PATH=${SW_DIR}/adastra/gpu/adios2-2.12.1:$CMAKE_PREFIX_PATH
+export LD_LIBRARY_PATH=${SW_DIR}/adastra/gpu/c-blosc2-2.23.1/lib64:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=${SW_DIR}/adastra/gpu/adios2-2.12.1/lib64:$LD_LIBRARY_PATH
+export PATH=${SW_DIR}/adastra/gpu/adios2-2.12.1/bin:${PATH}
 
 # optional: for Python bindings or libEnsemble
-module load cray-python/3.11.7
+module load cray-python/3.12.12
 
 if [ -d "${SW_DIR}/adastra/gpu/venvs/warpx-adastra" ]
 then

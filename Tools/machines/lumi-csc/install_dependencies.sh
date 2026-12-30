@@ -84,25 +84,28 @@ cmake -S ${SRC_DIR}/lapackpp                     \
 cmake --build ${build_dir}/lapackpp-lumi-gpu-build --target install --parallel 16
 rm -rf ${build_dir}/lapackpp-lumi-gpu-build
 
-# c-blosc (I/O compression, for openPMD)
-if [ -d ${SRC_DIR}/c-blosc ]
+# c-blosc2 (I/O compression, for openPMD)
+if [ -d ${SRC_DIR}/c-blosc2 ]
 then
-  cd ${SRC_DIR}/c-blosc
-  git fetch --prune
-  git checkout v1.21.1
+  cd ${SRC_DIR}/c-blosc2
+  git fetch --prune --tags
+  git checkout v2.23.1
   cd -
 else
-  git clone -b v1.21.1 https://github.com/Blosc/c-blosc.git ${SRC_DIR}/c-blosc
+  git clone -b v2.23.1 https://github.com/Blosc/c-blosc2.git ${SRC_DIR}/c-blosc2
 fi
-rm -rf ${build_dir}/c-blosc-lu-build
-cmake -S ${SRC_DIR}/c-blosc             \
-      -B ${build_dir}/c-blosc-lu-build  \
-      -DBUILD_TESTS=OFF                 \
-      -DBUILD_BENCHMARKS=OFF            \
-      -DDEACTIVATE_AVX2=OFF             \
-      -DCMAKE_INSTALL_PREFIX=${HOME}/sw/lumi/gpu/c-blosc-1.21.1
-cmake --build ${build_dir}/c-blosc-lu-build --target install --parallel 16
-rm -rf ${build_dir}/c-blosc-lu-build
+rm -rf ${build_dir}/c-blosc2-lu-build
+cmake -S ${SRC_DIR}/c-blosc2             \
+      -B ${build_dir}/c-blosc2-lu-build  \
+      -DBUILD_STATIC=OFF                 \
+      -DBUILD_TESTS=OFF                  \
+      -DBUILD_FUZZERS=OFF                \
+      -DBUILD_BENCHMARKS=OFF             \
+      -DBUILD_EXAMPLES=OFF               \
+      -DDEACTIVATE_AVX2=OFF              \
+      -DCMAKE_INSTALL_PREFIX=${SW_DIR}/c-blosc2-2.23.1
+cmake --build ${build_dir}/c-blosc2-lu-build --target install --parallel 16
+rm -rf ${build_dir}/c-blosc2-lu-build
 
 # HDF5 (for openPMD)
 if [ -d ${SRC_DIR}/hdf5 ]
@@ -127,21 +130,21 @@ rm -rf ${build_dir}/hdf5-lu-build
 if [ -d ${SRC_DIR}/adios2 ]
 then
   cd ${SRC_DIR}/adios2
-  git fetch --prune
-  git checkout v2.10.2
+  git fetch --prune --tags
+  git checkout v2.12.1
   cd -
 else
-  git clone -b v2.10.2 https://github.com/ornladios/ADIOS2.git ${SRC_DIR}/adios2
+  git clone -b v2.12.1 https://github.com/ornladios/ADIOS2.git ${SRC_DIR}/adios2
 fi
 rm -rf ${build_dir}/adios2-lu-build
 cmake -S ${SRC_DIR}/adios2             \
       -B ${build_dir}/adios2-lu-build  \
-      -DADIOS2_USE_Blosc=ON            \
+      -DADIOS2_USE_Blosc2=ON           \
       -DADIOS2_USE_Fortran=OFF         \
       -DADIOS2_USE_HDF5=OFF            \
       -DADIOS2_USE_Python=OFF          \
       -DADIOS2_USE_ZeroMQ=OFF          \
-      -DCMAKE_INSTALL_PREFIX=${HOME}/sw/lumi/gpu/adios2-2.10.2
+      -DCMAKE_INSTALL_PREFIX=${SW_DIR}/adios2-2.12.1
 cmake --build ${build_dir}/adios2-lu-build --target install -j 16
 rm -rf ${build_dir}/adios2-lu-build
 

@@ -15,7 +15,7 @@
 #endif
 
 // OLCFDEV-1655: Segfault during MPI_Init & in PMI_Allgather
-// https://docs.olcf.ornl.gov/systems/crusher_quick_start_guide.html#olcfdev-1655-occasional-seg-fault-during-mpi-init
+// https://docs.olcf.ornl.gov/systems/frontier_user_guide.html#olcfdev-1655-occasional-seg-fault-during-mpi-init
 #if defined(AMREX_USE_HIP)
 #include <hip/hip_runtime.h>
 #endif
@@ -49,7 +49,7 @@ namespace ablastr::parallelization
     mpi_init (int argc, char* argv[])
     {
         // OLCFDEV-1655: Segfault during MPI_Init & in PMI_Allgather
-        // https://docs.olcf.ornl.gov/systems/crusher_quick_start_guide.html#olcfdev-1655-occasional-seg-fault-during-mpi-init
+        // https://docs.olcf.ornl.gov/systems/frontier_user_guide.html#olcfdev-1655-occasional-seg-fault-during-mpi-init
 #if defined(AMREX_USE_HIP) && defined(AMREX_USE_MPI)
         hipError_t hip_ok = hipInit(0);
         if (hip_ok != hipSuccess) {

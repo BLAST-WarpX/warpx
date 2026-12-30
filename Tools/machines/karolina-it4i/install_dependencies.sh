@@ -24,13 +24,13 @@ fi
 # this might take about ~ 1 hour
 if [ ! -d "$WORK/spack" ]
 then
-    git clone -c feature.manyFiles=true -b v0.21.0 https://github.com/spack/spack.git $WORK/spack
+    git clone -c feature.manyFiles=true -b v1.2.3 https://github.com/spack/spack.git $WORK/spack
     source $WORK/spack/share/spack/setup-env.sh
 else
-    # If the directory exists, checkout v0.21.0 branch
+    # If the directory exists, checkout the v1.2.3 tag
     cd $WORK/spack
-    git checkout v0.21.0
-    git pull origin v0.21.0
+    git fetch origin tag v1.2.3
+    git checkout v1.2.3
     source $WORK/spack/share/spack/setup-env.sh
 
     # Delete spack env if present

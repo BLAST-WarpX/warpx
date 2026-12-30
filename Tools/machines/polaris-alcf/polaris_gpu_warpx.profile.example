@@ -1,44 +1,50 @@
 # Set the project name
 export proj=""  # change me!
 
-# swap to GNU programming environment (with gcc 13.2)
+# swap to GNU programming environment (with gcc 14.3)
 module load PrgEnv-gnu
+
+# the default darshan/3.5.0 links an MPI library that cray-mpich/9.1.0 does not provide:
+# executables built with it fail to start
+# https://docs.alcf.anl.gov/polaris/known-issues/#compiling-running-applications
+module unload darshan
 
 # swap to the Milan cray package
 module load craype-x86-milan
 
 # extra modules
 module use /soft/modulefiles
-module load spack-pe-gnu
+module load spack-pe-base
 
 # add cuda
-module load cuda/12.6
-module load cudatoolkit-standalone/12.6
+module load cuda/13.0  # must be loaded before craype-accel-nvidia80
+module load cudatoolkit-standalone/13.0.1
 module load craype-accel-nvidia80
 
 # required dependencies
 module load cmake
 
 # optional: for QED support with detailed tables
+module load spack-pe-gnu
 module load boost
 
 # optional: for openPMD and PSATD+RZ support
 module load cray-hdf5-parallel
-module load cray-libsci/25.03.0
-export CMAKE_PREFIX_PATH=/home/${USER}/sw/polaris/gpu/c-blosc-1.21.1:$CMAKE_PREFIX_PATH
-export CMAKE_PREFIX_PATH=/home/${USER}/sw/polaris/gpu/adios2-2.10.2:$CMAKE_PREFIX_PATH
+module load cray-libsci/26.03.0
+export CMAKE_PREFIX_PATH=/home/${USER}/sw/polaris/gpu/c-blosc2-2.23.1:$CMAKE_PREFIX_PATH
+export CMAKE_PREFIX_PATH=/home/${USER}/sw/polaris/gpu/adios2-2.12.1:$CMAKE_PREFIX_PATH
 export CMAKE_PREFIX_PATH=/home/${USER}/sw/polaris/gpu/blaspp-2024.05.31:$CMAKE_PREFIX_PATH
 export CMAKE_PREFIX_PATH=/home/${USER}/sw/polaris/gpu/lapackpp-2024.05.31:$CMAKE_PREFIX_PATH
 
-export LD_LIBRARY_PATH=/home/${USER}/sw/polaris/gpu/c-blosc-1.21.1/lib64:$LD_LIBRARY_PATH
-export LD_LIBRARY_PATH=/home/${USER}/sw/polaris/gpu/adios2-2.10.2/lib64:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=/home/${USER}/sw/polaris/gpu/c-blosc2-2.23.1/lib64:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=/home/${USER}/sw/polaris/gpu/adios2-2.12.1/lib64:$LD_LIBRARY_PATH
 export LD_LIBRARY_PATH=/home/${USER}/sw/polaris/gpu/blaspp-2024.05.31/lib64:$LD_LIBRARY_PATH
 export LD_LIBRARY_PATH=/home/${USER}/sw/polaris/gpu/lapackpp-2024.05.31/lib64:$LD_LIBRARY_PATH
 
-export PATH=/home/${USER}/sw/polaris/gpu/adios2-2.10.2/bin:${PATH}
+export PATH=/home/${USER}/sw/polaris/gpu/adios2-2.12.1/bin:${PATH}
 
 # optional: for Python bindings or libEnsemble
-module load cray-python/3.11.7
+module load cray-python/3.12.12
 
 if [ -d "/home/${USER}/sw/polaris/gpu/venvs/warpx" ]
 then
@@ -57,7 +63,8 @@ export CXXFLAGS="-march=znver3"
 export CFLAGS="-march=znver3"
 
 # compiler environment hints
-export CC=$(which gcc-12)
-export CXX=$(which g++-12)
+export CC=cc
+export CXX=CC
+export FC=ftn
 export CUDACXX=$(which nvcc)
-export CUDAHOSTCXX=${CXX}
+export CUDAHOSTCXX=CC

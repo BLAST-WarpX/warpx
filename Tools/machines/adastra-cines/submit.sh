@@ -10,14 +10,14 @@
 module purge
 
 # A CrayPE environment version
-module load cpe/25.09
+module load cpe/26.03
 # An architecture
 module load craype-accel-amd-gfx90a craype-x86-trento
 # A compiler to target the architecture
-module load rocm/6.4.3
 module load PrgEnv-amd
+module load amd/7.0.1 rocm/7.0.1
 # The MPI library
-module load cray-mpich/9.0.1
+module load cray-mpich/9.1.0
 
 date
 module list
