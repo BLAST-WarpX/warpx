@@ -4,7 +4,7 @@ string(JSON warpx_version GET "${dependencies_data}" version_warpx)
 
 # Preamble ####################################################################
 #
-cmake_minimum_required(VERSION 3.25.0)
+cmake_minimum_required(VERSION 3.25.2)
 project(WarpX VERSION ${warpx_version})
 
 include(${WarpX_SOURCE_DIR}/cmake/WarpXFunctions.cmake)
