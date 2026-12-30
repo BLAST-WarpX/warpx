@@ -4,22 +4,22 @@ spack:
   - openssl certs=system
   - pkgconfig
   - ccache
-  - cmake@3.26.5
-  - cuda@11.7.0
-  - openmpi@4.1.4 +atomics
+  - cmake@3.30
+  - cuda@12.4.0
+  - openmpi@4.1.6 +atomics
   - fftw
-  - hdf5@1.14.0
-  - adios2@2.9.2 ~mgard
+  - hdf5@1.14
+  - adios2@2.12.1 ~mgard
   - blaspp
   - lapackpp
-  - boost@1.81.0 +program_options +atomic ~python
-  - python@3.11.6
+  - boost@1.90.0 +program_options +atomic ~python
+  - python@3.12
   - py-pip
   - py-setuptools
   - py-wheel
   - py-cython
   - py-mpi4py
-  - py-numpy@1.24.2
+  - py-numpy
   - openpmd-api@0.17.0 +python
   - py-periodictable@1.5.0
   - py-h5py
@@ -27,52 +27,44 @@ spack:
 # - py-libensemble +nlopt
 
   packages:
-    openssh:
+    c:
+      require: [gcc@12.2.0]
+    cxx:
+      require: [gcc@12.2.0]
+    fortran:
+      require: [gcc@12.2.0]
+    gcc:
       externals:
-      - spec: openssh@7.4p1
-        prefix: /usr
-      buildable: False
+      - spec: gcc@12.2.0 languages='c,c++,fortran'
+        prefix: /apps/all/GCCcore/12.2.0
+        modules:
+        - GCCcore/12.2.0
+        extra_attributes:
+          compilers:
+            c: /apps/all/GCCcore/12.2.0/bin/gcc
+            cxx: /apps/all/GCCcore/12.2.0/bin/g++
+            fortran: /apps/all/GCCcore/12.2.0/bin/gfortran
+      buildable: false
     cuda:
       externals:
-      - spec: cuda@11.7.0
+      - spec: cuda@12.4.0
+        prefix: /apps/all/CUDA/12.4.0
         modules:
-        - CUDA/11.7.0
-      buildable: False
+        - CUDA/12.4.0
+      buildable: false
     mpi:
-      buildable: False
+      buildable: false
     openmpi:
       externals:
-      - spec: openmpi@4.1.4 +atomics +cuda %gcc@11.3.0
+      - spec: openmpi@4.1.6 +atomics +cuda
+        prefix: /apps/all/OpenMPI/4.1.6-GCC-12.2.0-CUDA-12.4.0
         modules:
-        - OpenMPI/4.1.4-GCC-11.3.0-CUDA-11.7.0
-    libfabric:
-      externals:
-      - spec: libfabric@1.15.1 %gcc@11.3.0
-        modules:
-        - libfabric/1.15.1-GCCcore-11.3.0
-      buildable: False
+        - OpenMPI/4.1.6-GCC-12.2.0-CUDA-12.4.0
     all:
       target: [zen3]
-      compiler: [gcc@11.3.0]
       variants: +mpi ~fortran +cuda cuda_arch=80
       providers:
-        mpi: [openmpi@4.1.4]
-        cuda: [cuda@11.7.0]
-
-  compilers:
-  - compiler:
-      modules: [GCCcore/11.3.0]
-      operating_system: centos7
-      paths:
-        cc: /apps/all/GCCcore/11.3.0/bin/gcc
-        cxx: /apps/all/GCCcore/11.3.0/bin/g++
-        f77: /apps/all/GCCcore/11.3.0/bin/gfortran
-        fc: /apps/all/GCCcore/11.3.0/bin/gfortran
-      spec: gcc@=11.3.0
-      target: x86_64
-      flags: {}
-      environment: {}
-      extra_rpaths: []
+        mpi: [openmpi@4.1.6]
 
   view: true
   concretizer:

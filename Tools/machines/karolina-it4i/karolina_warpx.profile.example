@@ -24,7 +24,7 @@ fi
 
 # load required modules
 module purge
-module load OpenMPI/4.1.4-GCC-11.3.0-CUDA-11.7.0
+module load OpenMPI/4.1.6-GCC-12.2.0-CUDA-12.4.0
 
 source $WORK/spack/share/spack/setup-env.sh && spack env activate warpx-karolina-cuda && {
     echo "Spack environment 'warpx-karolina-cuda' activated successfully."
