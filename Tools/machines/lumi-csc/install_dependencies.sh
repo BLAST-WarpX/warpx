@@ -100,6 +100,7 @@ cmake -S ${SRC_DIR}/c-blosc             \
       -DBUILD_TESTS=OFF                 \
       -DBUILD_BENCHMARKS=OFF            \
       -DDEACTIVATE_AVX2=OFF             \
+      -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       -DCMAKE_INSTALL_PREFIX=${HOME}/sw/lumi/gpu/c-blosc-1.21.1
 cmake --build ${build_dir}/c-blosc-lu-build --target install --parallel 16
 rm -rf ${build_dir}/c-blosc-lu-build
