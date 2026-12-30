@@ -10,7 +10,7 @@ build:
   os: ubuntu-24.04
   tools:
     python: "mambaforge-latest"
-    # python: "3.11"
+    # python: "3.12"
 
 sphinx:
   configuration: Docs/source/conf.py

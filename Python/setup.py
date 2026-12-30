@@ -79,6 +79,6 @@ setup(
     description="""Wrapper of WarpX""",
     package_data=package_data,
     install_requires=["numpy", f"picmistandard=={picmi_version}", "periodictable"],
-    python_requires=">=3.11",
+    python_requires=">=3.12",
     zip_safe=False,
 )
