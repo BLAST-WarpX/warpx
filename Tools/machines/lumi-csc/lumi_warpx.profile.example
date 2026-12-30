@@ -20,11 +20,13 @@ export LD_LIBRARY_PATH=${SW_DIR}/lapackpp-2024.05.31/lib64:$LD_LIBRARY_PATH
 module load Boost/1.90.0-cpeCray-26.03
 
 # optional: for openPMD support
-export CMAKE_PREFIX_PATH=${SW_DIR}/c-blosc-1.21.1:$CMAKE_PREFIX_PATH
+export CMAKE_PREFIX_PATH=${SW_DIR}/c-blosc2-2.23.1:$CMAKE_PREFIX_PATH
 export CMAKE_PREFIX_PATH=${SW_DIR}/hdf5-1.14.1.2:$CMAKE_PREFIX_PATH
-export CMAKE_PREFIX_PATH=${SW_DIR}/adios2-2.10.2:$CMAKE_PREFIX_PATH
+export CMAKE_PREFIX_PATH=${SW_DIR}/adios2-2.12.1:$CMAKE_PREFIX_PATH
+export LD_LIBRARY_PATH=${SW_DIR}/c-blosc2-2.23.1/lib64:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=${SW_DIR}/adios2-2.12.1/lib64:$LD_LIBRARY_PATH
 export PATH=${SW_DIR}/hdf5-1.14.1.2/bin:${PATH}
-export PATH=${SW_DIR}/adios2-2.10.2/bin:${PATH}
+export PATH=${SW_DIR}/adios2-2.12.1/bin:${PATH}
 
 # optional: for Python bindings or libEnsemble
 module load cray-python/3.12.12
