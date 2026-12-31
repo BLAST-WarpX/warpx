@@ -39,15 +39,18 @@
 #include <AMReX_FBI.H>
 #include <AMReX_FabArrayBase.H>
 #include <AMReX_Geometry.H>
+#include <AMReX_GpuAllocators.H>
 #include <AMReX_GpuControl.H>
 #include <AMReX_GpuDevice.H>
 #include <AMReX_GpuLaunch.H>
 #include <AMReX_GpuQualifiers.H>
 #include <AMReX_IndexType.H>
 #include <AMReX_MFIter.H>
+#include <AMReX_PODVector.H>
 #include <AMReX_ParmParse.H>
 #include <AMReX_RealVect.H>
 #include <AMReX_SPACE.H>
+#include <AMReX_TagParallelFor.H>
 #include <AMReX_VisMF.H>
 
 #include <algorithm>
@@ -63,8 +66,46 @@
 using namespace amrex;
 using warpx::fields::FieldType;
 
+namespace warpx::pml_detail
+{
+    struct PMLSaveRestoreTag
+    {
+        amrex::Array4<amrex::Real> arr;
+        amrex::Real* buf;
+        amrex::Box dbox;
+        [[nodiscard]] AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+        amrex::Box const& box () const noexcept { return dbox; }
+    };
+}
+
 namespace
 {
+    void AddDisjointBox (amrex::Vector<std::pair<int, amrex::BoxList>>& box_lists,
+                         const int dst_idx, const amrex::Box& bx)
+    {
+        amrex::BoxList* target = nullptr;
+        for (auto& entry : box_lists) {
+            if (entry.first == dst_idx) {
+                target = &entry.second;
+                break;
+            }
+        }
+        if (!target) {
+            box_lists.emplace_back(dst_idx, amrex::BoxList(bx));
+            return;
+        }
+        amrex::BoxList rem(bx);
+        for (const amrex::Box& existing : *target) {
+            amrex::BoxList next_rem;
+            for (const amrex::Box& r : rem) {
+                next_rem.join(amrex::boxDiff(r, existing));
+            }
+            rem = std::move(next_rem);
+            if (rem.isEmpty()) { return; }
+        }
+        target->join(std::move(rem));
+    }
+
     void FillLo (Sigma& sigma, Sigma& sigma_cumsum,
                         Sigma& sigma_star, Sigma& sigma_star_cumsum,
                         const int olo, const int ohi, const int glo, Real fac,
@@ -1181,34 +1222,56 @@ PML::Exchange (MultiFab& pml, MultiFab& reg, const Geometry& geom,
     const int ncp = pml.nComp();
     const auto& period = geom.periodicity();
 
-    // Create temporary MultiFab to copy to and from the PML
-    MultiFab tmpregmf(reg.boxArray(), reg.DistributionMap(), ncp, ngr);
-    tmpregmf.setVal(0.0);
+    const bool run_on_gpu =
+#ifdef AMREX_USE_GPU
+        Gpu::inLaunchRegion();
+#else
+        false;
+#endif
 
-    // Create the sum of the split fields, in the PML
-    MultiFab totpmlmf(pml.boxArray(), pml.DistributionMap(), 1, 0); // Allocate
-    MultiFab::LinComb(totpmlmf, 1.0, pml, 0, 1.0, pml, 1, 0, 1, 0); // Sum
-    if (ncp == 3) {
-        MultiFab::Add(totpmlmf,pml,2,0,1,0); // Sum the third split component
-    }
+    // Copy from the sum of PML split field to regular grid
+    if (do_pml_in_domain || ngr.max() > 0) {
+        // Create the sum of the split fields, in the PML
+        MultiFab totpmlmf(pml.boxArray(), pml.DistributionMap(), 1, 0); // Allocate
+#ifdef AMREX_USE_GPU
+        if (run_on_gpu) {
+            auto const& pml_ma = pml.const_arrays();
+            auto const& tot_ma = totpmlmf.arrays();
+            amrex::ParallelFor(totpmlmf, IntVect(0),
+                [=] AMREX_GPU_DEVICE (int box_no, int i, int j, int k) noexcept
+                {
+                    Real sum = pml_ma[box_no](i,j,k,0) + pml_ma[box_no](i,j,k,1);
+                    if (ncp == 3) {
+                        sum += pml_ma[box_no](i,j,k,2);
+                    }
+                    tot_ma[box_no](i,j,k,0) = sum;
+                });
+        } else
+#endif
+        {
+            MultiFab::LinComb(totpmlmf, 1.0_rt, pml, 0, 1.0_rt, pml, 1, 0, 1, 0); // Sum
+            if (ncp == 3) {
+                MultiFab::Add(totpmlmf, pml, 2, 0, 1, 0); // Sum the third split component
+            }
+        }
 
-    // Copy from the sum of PML split field to valid cells of regular grid
-    if (do_pml_in_domain){
-        // Valid cells of the PML and of the regular grid overlap
-        // Copy from valid cells of the PML to valid cells of the regular grid
-        ablastr::utils::communication::ParallelCopy(reg, totpmlmf, 0, 0, 1, IntVect(0), IntVect(0),
-                                                    WarpX::do_single_precision_comms,
-                                                    period);
-    } else {
-        // Valid cells of the PML only overlap with guard cells of regular grid
-        // (and outermost valid cell of the regular grid, for nodal direction)
-        // Copy from valid cells of PML to ghost cells of regular grid
-        // but avoid updating the outermost valid cell
-        if (ngr.max() > 0) {
+        if (do_pml_in_domain) {
+            // Valid cells of the PML and of the regular grid overlap
+            // Copy from valid cells of the PML to valid cells of the regular grid
+            ablastr::utils::communication::ParallelCopy(reg, totpmlmf, 0, 0, 1, IntVect(0), IntVect(0),
+                                                        WarpX::do_single_precision_comms,
+                                                        period);
+            amrex::Gpu::streamSynchronize();
+        } else if (WarpX::do_single_precision_comms) {
+            // When single-precision comms are enabled, ParallelCopy casts the entire
+            // destination MultiFab to float; use a 1-component temporary MultiFab so
+            // valid interior cells of `reg` are not truncated to single precision.
+            MultiFab tmpregmf(reg.boxArray(), reg.DistributionMap(), 1, ngr);
             MultiFab::Copy(tmpregmf, reg, 0, 0, 1, ngr);
             ablastr::utils::communication::ParallelCopy(tmpregmf, totpmlmf, 0, 0, 1, IntVect(0), ngr,
-                                   WarpX::do_single_precision_comms,
+                                                        WarpX::do_single_precision_comms,
                                                         period);
+            amrex::Gpu::streamSynchronize();
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (Gpu::notInLaunchRegion())
 #endif
@@ -1228,6 +1291,119 @@ PML::Exchange (MultiFab& pml, MultiFab& reg, const Geometry& geom,
                                        });
                 }
             }
+        } else {
+            // Valid cells of the PML only overlap with guard cells of regular grid
+            // (and outermost valid cell of the regular grid, for nodal direction).
+            // Save only the valid cells of `reg` (outermost nodal planes) that
+            // overlap `totpmlmf`, copy directly into `reg`, and restore them.
+            using warpx::pml_detail::PMLSaveRestoreTag;
+            const auto& cpc = reg.getCPC(ngr, totpmlmf, IntVect(0), period);
+            amrex::Vector<std::pair<int, BoxList>> disjoint_overlaps;
+            auto collect_overlaps = [&] (const FabArrayBase::CopyComTagsContainer& tags) {
+                for (const auto& tag : tags) {
+                    const Box overlap = tag.dbox & reg.box(tag.dstIndex);
+                    if (overlap.ok()) {
+                        AddDisjointBox(disjoint_overlaps, tag.dstIndex, overlap);
+                    }
+                }
+            };
+            if (cpc.m_LocTags) {
+                collect_overlaps(*cpc.m_LocTags);
+            }
+            if (cpc.m_RcvTags) {
+                for (const auto& kv : *cpc.m_RcvTags) {
+                    collect_overlaps(kv.second);
+                }
+            }
+
+            amrex::Long total_pts = 0;
+            for (const auto& [dst_idx, bl] : disjoint_overlaps) {
+                amrex::ignore_unused(dst_idx);
+                for (const Box& bx : bl) {
+                    total_pts += bx.numPts();
+                }
+            }
+
+            amrex::PODVector<Real, amrex::PolymorphicArenaAllocator<Real>> saved_vals(
+                amrex::PolymorphicArenaAllocator<Real>(
+                    run_on_gpu ? amrex::The_Async_Arena() : amrex::The_Cpu_Arena()));
+            amrex::Vector<PMLSaveRestoreTag> sr_tags;
+#ifdef AMREX_USE_GPU
+            amrex::TagVector<PMLSaveRestoreTag> sr_tv;
+#endif
+            if (total_pts > 0) {
+                saved_vals.resize(total_pts, amrex::GrowthStrategy::Exact);
+                Real* const saved_ptr = saved_vals.dataPtr();
+                amrex::Long offset = 0;
+                for (const auto& [dst_idx, bl] : disjoint_overlaps) {
+                    auto const arr = reg[dst_idx].array();
+                    for (const Box& bx : bl) {
+                        sr_tags.push_back(PMLSaveRestoreTag{arr, saved_ptr + offset, bx});
+                        offset += bx.numPts();
+                    }
+                }
+#ifdef AMREX_USE_GPU
+                if (run_on_gpu) {
+                    sr_tv.define(sr_tags);
+                    amrex::ParallelFor(sr_tv,
+                        [=] AMREX_GPU_DEVICE (int i, int j, int k, PMLSaveRestoreTag const& tag) noexcept
+                        {
+                            const auto lo = amrex::lbound(tag.dbox);
+                            const auto len = amrex::length(tag.dbox);
+                            const amrex::Long idx = (i - lo.x)
+                                + len.x * ((j - lo.y) + len.y * static_cast<amrex::Long>(k - lo.z));
+                            tag.buf[idx] = tag.arr(i, j, k, 0);
+                        });
+                } else
+#endif
+                {
+                    for (const auto& tag : sr_tags) {
+                        const auto lo = amrex::lbound(tag.dbox);
+                        const auto len = amrex::length(tag.dbox);
+                        amrex::LoopOnCpu(tag.dbox, [=] (int i, int j, int k) noexcept
+                        {
+                            const amrex::Long idx = (i - lo.x)
+                                + len.x * ((j - lo.y) + len.y * static_cast<amrex::Long>(k - lo.z));
+                            tag.buf[idx] = tag.arr(i, j, k, 0);
+                        });
+                    }
+                }
+            }
+
+            ablastr::utils::communication::ParallelCopy(reg, totpmlmf, 0, 0, 1, IntVect(0), ngr,
+                                                        WarpX::do_single_precision_comms,
+                                                        period);
+            // Ensure totpmlmf sum/copy kernels have completed on all ranks
+            // (including ranks with empty CPC) before totpmlmf exits scope.
+            amrex::Gpu::streamSynchronize();
+
+            if (total_pts > 0) {
+#ifdef AMREX_USE_GPU
+                if (run_on_gpu) {
+                    amrex::ParallelFor(sr_tv,
+                        [=] AMREX_GPU_DEVICE (int i, int j, int k, PMLSaveRestoreTag const& tag) noexcept
+                        {
+                            const auto lo = amrex::lbound(tag.dbox);
+                            const auto len = amrex::length(tag.dbox);
+                            const amrex::Long idx = (i - lo.x)
+                                + len.x * ((j - lo.y) + len.y * static_cast<amrex::Long>(k - lo.z));
+                            tag.arr(i, j, k, 0) = tag.buf[idx];
+                        });
+                } else
+#endif
+                {
+                    for (const auto& tag : sr_tags) {
+                        const auto lo = amrex::lbound(tag.dbox);
+                        const auto len = amrex::length(tag.dbox);
+                        amrex::LoopOnCpu(tag.dbox, [=] (int i, int j, int k) noexcept
+                        {
+                            const amrex::Long idx = (i - lo.x)
+                                + len.x * ((j - lo.y) + len.y * static_cast<amrex::Long>(k - lo.z));
+                            tag.arr(i, j, k, 0) = tag.buf[idx];
+                        });
+                    }
+                }
+            }
         }
     }
 
@@ -1235,18 +1411,67 @@ PML::Exchange (MultiFab& pml, MultiFab& reg, const Geometry& geom,
     // (and outermost valid cell in the nodal direction)
     // More specifically, copy from regular data to PML's first component
     // Zero out the second (and third) component
-    MultiFab::Copy(tmpregmf,reg,0,0,1,0); // Fill first component of tmpregmf
-    tmpregmf.setVal(0.0, 1, ncp-1, 0); // Zero out the second (and third) component
-    if (do_pml_in_domain){
+    if (do_pml_in_domain) {
+        // Create temporary MultiFab to avoid overwriting PML valid cells
+        MultiFab tmpregmf(reg.boxArray(), reg.DistributionMap(), ncp, IntVect(0));
+        MultiFab::Copy(tmpregmf, reg, 0, 0, 1, 0); // Fill first component of tmpregmf
+        tmpregmf.setVal(0.0_rt, 1, ncp - 1, 0); // Zero out the second (and third) component
         // Where valid cells of tmpregmf overlap with PML valid cells,
-        // copy the PML (this is order to avoid overwriting PML valid cells,
+        // copy the PML (this is in order to avoid overwriting PML valid cells,
         // in the next `ParallelCopy`)
         ablastr::utils::communication::ParallelCopy(tmpregmf, pml, 0, 0, ncp, IntVect(0), IntVect(0),
                                                     WarpX::do_single_precision_comms,
                                                     period);
+        ablastr::utils::communication::ParallelCopy(pml, tmpregmf, 0, 0, ncp, IntVect(0), ngp,
+                                                    WarpX::do_single_precision_comms, period);
+    } else {
+        ablastr::utils::communication::ParallelCopy(pml, reg, 0, 0, 1, IntVect(0), ngp,
+                                                    WarpX::do_single_precision_comms, period);
+        if (ncp > 1) {
+            const auto& cpc_to_pml = pml.getCPC(ngp, reg, IntVect(0), period);
+            amrex::Vector<std::pair<int, BoxList>> disjoint_zero;
+            auto collect_zero = [&] (const FabArrayBase::CopyComTagsContainer& tags) {
+                for (const auto& tag : tags) {
+                    AddDisjointBox(disjoint_zero, tag.dstIndex, tag.dbox);
+                }
+            };
+            if (cpc_to_pml.m_LocTags) {
+                collect_zero(*cpc_to_pml.m_LocTags);
+            }
+            if (cpc_to_pml.m_RcvTags) {
+                for (const auto& kv : *cpc_to_pml.m_RcvTags) {
+                    collect_zero(kv.second);
+                }
+            }
+            amrex::Vector<amrex::Array4BoxTag<Real>> zero_box_tags;
+            for (const auto& [dst_idx, bl] : disjoint_zero) {
+                auto const arr = pml[dst_idx].array();
+                for (const Box& bx : bl) {
+                    zero_box_tags.push_back(amrex::Array4BoxTag<Real>{arr, bx});
+                }
+            }
+            if (!zero_box_tags.empty()) {
+#ifdef AMREX_USE_GPU
+                if (run_on_gpu) {
+                    amrex::ParallelFor(zero_box_tags, ncp - 1,
+                        [=] AMREX_GPU_DEVICE (int i, int j, int k, int n, amrex::Array4BoxTag<Real> const& tag) noexcept
+                        {
+                            tag.dfab(i, j, k, n + 1) = 0.0_rt;
+                        });
+                } else
+#endif
+                {
+                    for (const auto& tag : zero_box_tags) {
+                        amrex::LoopOnCpu(tag.dbox, ncp - 1,
+                            [=] (int i, int j, int k, int n) noexcept
+                            {
+                                tag.dfab(i, j, k, n + 1) = 0.0_rt;
+                            });
+                    }
+                }
+            }
+        }
     }
-    ablastr::utils::communication::ParallelCopy(pml, tmpregmf, 0, 0, ncp, IntVect(0), ngp,
-                                                WarpX::do_single_precision_comms, period);
 }
 
 
