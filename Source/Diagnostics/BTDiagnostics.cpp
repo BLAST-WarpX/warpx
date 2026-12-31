@@ -53,6 +53,17 @@ using warpx::fields::FieldType;
 namespace
 {
     constexpr int permission_flag_rwxrxrx = 0755;
+
+#ifdef WARPX_DIM_RZ
+    const amrex::Vector< std::string > BTD_varnames_supported = {"Er", "Et", "Ez",
+                                                                 "Br", "Bt", "Bz",
+                                                                 "Jr", "Jt", "Jz", "jr", "jt", "jz", "rho"};
+#else
+    const amrex::Vector< std::string > BTD_varnames_supported = {"Ex", "Ey", "Ez",
+                                                                 "Bx", "By", "Bz",
+                                                                 "Jx", "Jy", "Jz", "jx", "jy", "jz", "rho"};
+#endif
+
 }
 
 BTDiagnostics::BTDiagnostics (int i, const std::string& name, DiagTypes diag_type)
@@ -268,15 +279,6 @@ BTDiagnostics::ReadParameters ()
         "For back-transformed diagnostics, user should specify either dz_snapshots_lab or dt_snapshots_lab");
 
     utils::parser::queryWithParser(pp_diag_name, "buffer_size", m_buffer_size);
-#ifdef WARPX_DIM_RZ
-    const amrex::Vector< std::string > BTD_varnames_supported = {"Er", "Et", "Ez",
-                                                           "Br", "Bt", "Bz",
-                                                           "jr", "jt", "jz", "rho"};
-#else
-    const amrex::Vector< std::string > BTD_varnames_supported = {"Ex", "Ey", "Ez",
-                                                           "Bx", "By", "Bz",
-                                                           "jx", "jy", "jz", "rho"};
-#endif
 
     for (const auto& var : m_varnames) {
         WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
@@ -284,8 +286,8 @@ BTDiagnostics::ReadParameters ()
             "Input error: field variable " + var + " in " + m_diag_name
             + ".fields_to_plot is not supported for BackTransformed diagnostics."
             + " Currently supported field variables for BackTransformed diagnostics "
-            + "include Ex, Ey, Ez, Bx, By, Bz, jx, jy, jz, and rho in Cartesian coordinates and "
-            + "Er, Et, Ez, Br, Bt, Bz, jr, jt, jz, and rho in cylindrical (RZ coordinates)");
+            + "include Ex, Ey, Ez, Bx, By, Bz, Jx, Jy, Jz, and rho in Cartesian coordinates and "
+            + "Er, Et, Ez, Br, Bt, Bz, Jr, Jt, Jz, and rho in cylindrical (RZ coordinates)");
     }
 
     const bool particle_fields_to_plot_specified = pp_diag_name.queryarr("particle_fields_to_plot", m_pfield_varnames);
@@ -576,7 +578,7 @@ BTDiagnostics::InitializeFieldFunctors (int lev)
 
     // Define all cell-centered functors required to compute cell-centere data
     // Fill vector of cell-center functors for all field-components, namely,
-    // Ex, Ey, Ez, Bx, By, Bz, jx, jy, jz, and rho are included in the
+    // Ex, Ey, Ez, Bx, By, Bz, Jx, Jy, Jz, and rho are included in the
     // cell-center functors for BackTransform Diags
     const auto m_cell_center_functors_at_lev_size = static_cast<int>(
         m_cell_center_functors.at(lev).size());
@@ -593,11 +595,14 @@ BTDiagnostics::InitializeFieldFunctors (int lev)
             m_cell_center_functors[lev][comp] = std::make_unique<CellCenterFunctor>(fields.get(FieldType::Bfield_aux, Direction{1}, lev), lev, m_crse_ratio);
         } else if ( m_cellcenter_varnames[comp] == "Bz" ){
             m_cell_center_functors[lev][comp] = std::make_unique<CellCenterFunctor>(fields.get(FieldType::Bfield_aux, Direction{2}, lev), lev, m_crse_ratio);
-        } else if ( m_cellcenter_varnames[comp] == "jx" ){
+        } else if ( m_cellcenter_varnames[comp] == "jx" or
+                    m_cellcenter_varnames[comp] == "Jx" ){
             m_cell_center_functors[lev][comp] = std::make_unique<CellCenterFunctor>(fields.get(FieldType::current_fp,Direction{0}, lev), lev, m_crse_ratio);
-        } else if ( m_cellcenter_varnames[comp] == "jy" ){
+        } else if ( m_cellcenter_varnames[comp] == "jy" or
+                    m_cellcenter_varnames[comp] == "Jy" ){
             m_cell_center_functors[lev][comp] = std::make_unique<CellCenterFunctor>(fields.get(FieldType::current_fp,Direction{1}, lev), lev, m_crse_ratio);
-        } else if ( m_cellcenter_varnames[comp] == "jz" ){
+        } else if ( m_cellcenter_varnames[comp] == "jz" or
+                    m_cellcenter_varnames[comp] == "Jz" ){
             m_cell_center_functors[lev][comp] = std::make_unique<CellCenterFunctor>(fields.get(FieldType::current_fp,Direction{2}, lev), lev, m_crse_ratio);
         } else if ( m_cellcenter_varnames[comp] == "rho" ){
             m_cell_center_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio);
@@ -630,16 +635,9 @@ BTDiagnostics::UpdateVarnamesForRZopenPMD ()
         const auto m_varnames_fields_size = static_cast<int>(m_varnames_fields.size());
         for (int comp=0; comp<m_varnames_fields_size; comp++)
         {
-            if (m_varnames_fields[comp] == "Er") {  AddRZModesToOutputNames(std::string("Er"), ncomp, false); }
-            if (m_varnames_fields[comp] == "Et") {  AddRZModesToOutputNames(std::string("Et"), ncomp, false); }
-            if (m_varnames_fields[comp] == "Ez") {  AddRZModesToOutputNames(std::string("Ez"), ncomp, false); }
-            if (m_varnames_fields[comp] == "Br") {  AddRZModesToOutputNames(std::string("Br"), ncomp, false); }
-            if (m_varnames_fields[comp] == "Bt") {  AddRZModesToOutputNames(std::string("Bt"), ncomp, false); }
-            if (m_varnames_fields[comp] == "Bz") {  AddRZModesToOutputNames(std::string("Bz"), ncomp, false); }
-            if (m_varnames_fields[comp] == "jr") {  AddRZModesToOutputNames(std::string("jr"), ncomp, false); }
-            if (m_varnames_fields[comp] == "jt") {  AddRZModesToOutputNames(std::string("jt"), ncomp, false); }
-            if (m_varnames_fields[comp] == "jz") {  AddRZModesToOutputNames(std::string("jz"), ncomp, false); }
-            if (m_varnames_fields[comp] == "rho") { AddRZModesToOutputNames(std::string("rho"),ncomp, false); }
+            if (utils::algorithms::is_in(BTD_varnames_supported, m_varnames_fields[comp])) {
+                AddRZModesToOutputNames(m_varnames_fields[comp], ncomp, false);
+            }
         }
     }
 
@@ -653,16 +651,9 @@ BTDiagnostics::UpdateVarnamesForRZopenPMD ()
         const auto m_cellcenter_varnames_fields_size = static_cast<int>(m_cellcenter_varnames_fields.size());
         for (int comp=0; comp<m_cellcenter_varnames_fields_size; comp++)
         {
-            if ( m_cellcenter_varnames_fields[comp] == "Er" ) { AddRZModesToOutputNames(std::string("Er"), ncomp, true); }
-            if ( m_cellcenter_varnames_fields[comp] == "Et" ) { AddRZModesToOutputNames(std::string("Et"), ncomp, true); }
-            if ( m_cellcenter_varnames_fields[comp] == "Ez" ) { AddRZModesToOutputNames(std::string("Ez"), ncomp, true); }
-            if ( m_cellcenter_varnames_fields[comp] == "Br" ) { AddRZModesToOutputNames(std::string("Br"), ncomp, true); }
-            if ( m_cellcenter_varnames_fields[comp] == "Bt" ) { AddRZModesToOutputNames(std::string("Bt"), ncomp, true); }
-            if ( m_cellcenter_varnames_fields[comp] == "Bz" ) { AddRZModesToOutputNames(std::string("Bz"), ncomp, true); }
-            if ( m_cellcenter_varnames_fields[comp] == "jr" ) { AddRZModesToOutputNames(std::string("jr"), ncomp, true); }
-            if ( m_cellcenter_varnames_fields[comp] == "jt" ) { AddRZModesToOutputNames(std::string("jt"), ncomp, true); }
-            if ( m_cellcenter_varnames_fields[comp] == "jz" ) { AddRZModesToOutputNames(std::string("jz"), ncomp, true); }
-            if ( m_cellcenter_varnames_fields[comp] == "rho" ) { AddRZModesToOutputNames(std::string("rho"), ncomp, true); }
+            if (utils::algorithms::is_in(BTD_varnames_supported, m_cellcenter_varnames_fields[comp])) {
+                AddRZModesToOutputNames(m_cellcenter_varnames_fields[comp], ncomp, true);
+            }
         }
     }
 
@@ -714,11 +705,14 @@ BTDiagnostics::InitializeFieldFunctorsRZopenPMD (int lev)
             m_cell_center_functors[lev][comp] = std::make_unique<CellCenterFunctor>(fields.get(FieldType::Bfield_aux, Direction::theta, lev), lev, m_crse_ratio, false, ncomp);
         } else if ( m_cellcenter_varnames_fields[comp] == "Bz" ){
             m_cell_center_functors[lev][comp] = std::make_unique<CellCenterFunctor>(fields.get(FieldType::Bfield_aux, Direction::z, lev), lev, m_crse_ratio, false, ncomp);
-        } else if ( m_cellcenter_varnames_fields[comp] == "jr" ){
+        } else if ( m_cellcenter_varnames_fields[comp] == "jr" or
+                    m_cellcenter_varnames_fields[comp] == "Jr" ){
             m_cell_center_functors[lev][comp] = std::make_unique<CellCenterFunctor>(fields.get(FieldType::current_fp, Direction::r, lev), lev, m_crse_ratio, false, ncomp);
-        } else if ( m_cellcenter_varnames_fields[comp] == "jt" ){
+        } else if ( m_cellcenter_varnames_fields[comp] == "jt" or
+                    m_cellcenter_varnames_fields[comp] == "Jt" ){
             m_cell_center_functors[lev][comp] = std::make_unique<CellCenterFunctor>(fields.get(FieldType::current_fp, Direction::theta, lev), lev, m_crse_ratio, false, ncomp);
-        } else if ( m_cellcenter_varnames_fields[comp] == "jz" ){
+        } else if ( m_cellcenter_varnames_fields[comp] == "jz" or
+                    m_cellcenter_varnames_fields[comp] == "Jz" ){
             m_cell_center_functors[lev][comp] = std::make_unique<CellCenterFunctor>(fields.get(FieldType::current_fp, Direction::z, lev), lev, m_crse_ratio, false, ncomp);
         } else if ( m_cellcenter_varnames_fields[comp] == "rho" ){
             m_cell_center_functors[lev][comp] = std::make_unique<RhoFunctor>(lev, m_crse_ratio, false, -1, false, ncomp);
