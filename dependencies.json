@@ -6,7 +6,7 @@
     "version_nanobind_min": "v3.1.0",
     "version_picmi": "0.36.0",
     "commit_amrex": "4666385d4db8ab8a469ce5421884b69adc7689d7",
-    "commit_pyamrex": "7d939a31fcc653d422797da7ccb8c2723c15bbec",
+    "commit_pyamrex": "b30b8eca2d132bc416843a8f8d6fed6ebabee7aa",
     "commit_picsar": "26.10",
     "commit_nanobind": "v3.1.0",
     "commit_picmi": "0.36.0"
