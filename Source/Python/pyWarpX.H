@@ -9,6 +9,8 @@
 #ifndef WARPX_PYWARPX_H_
 #define WARPX_PYWARPX_H_
 
+#include <cstdio>  // nanobind 3.1.0 misses this include
+
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/array.h>

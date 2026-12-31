@@ -543,6 +543,9 @@ endif()
 foreach(NB_LIB IN ITEMS nanobind-static nanobind-static-abi3)
     if(TARGET ${NB_LIB} AND NOT MSVC)
         target_compile_options(${NB_LIB} PRIVATE -Wno-error)
+        # nanobind 3.1.0 misses this include with libc++, remove with the next release:
+        # https://github.com/wjakob/nanobind/issues/1438
+        target_compile_options(${NB_LIB} PRIVATE "SHELL:-include cstdio")
     endif()
 endforeach()
 
