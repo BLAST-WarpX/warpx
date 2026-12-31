@@ -32,8 +32,9 @@ class CopyPreBuild(build):
         # call superclass
         build.run(self)
 
-        # matches: warpx_pybind_(1d|2d|rz|3d). ... .(so|pyd)
-        re_libprefix = re.compile(r"warpx_pybind_..\..*\.(?:so|pyd)")
+        # matches: warpx_pybind_(1d|2d|rz|3d)[. ...].(so|pyd)
+        #   on Windows, stable ABI modules have no further suffix
+        re_libprefix = re.compile(r"warpx_pybind_..\.(?:.*\.)?(?:so|pyd)$")
         libs_found = []
         for lib_name in os.listdir(PYWARPX_LIB_DIR):
             if re_libprefix.match(lib_name):
@@ -57,7 +58,7 @@ class CopyPreBuild(build):
 
 class CMakeExtension(Extension):
     def __init__(self, name, sourcedir=""):
-        Extension.__init__(self, name, sources=[])
+        Extension.__init__(self, name, sources=[], py_limited_api=bool(PY_LIMITED_API))
         self.sourcedir = os.path.abspath(sourcedir)
 
 
@@ -69,14 +70,14 @@ class CMakeBuild(build_ext):
             out = subprocess.check_output(["cmake", "--version"])
         except OSError:
             raise RuntimeError(
-                "CMake 3.25.0+ must be installed to build the following "
+                "CMake 3.26.0+ must be installed to build the following "
                 + "extensions: "
                 + ", ".join(e.name for e in self.extensions)
             )
 
         cmake_version = parse(re.search(r"version\s*([\d.]+)", out.decode()).group(1))
-        if cmake_version < parse("3.25.0"):
-            raise RuntimeError("CMake >= 3.25.0 is required")
+        if cmake_version < parse("3.26.0"):
+            raise RuntimeError("CMake >= 3.26.0 is required")
 
         for ext in self.extensions:
             self.build_extension(ext)
@@ -106,6 +107,7 @@ class CMakeBuild(build_ext):
             "-DPython_FIND_STRATEGY=LOCATION",
             "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=" + os.path.join(extdir, "pywarpx"),
             "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=" + extdir,
+            "-DCMAKE_PYTHON_OUTPUT_DIRECTORY=" + extdir,
             "-DWarpX_DIMS=" + dims,
             "-DWarpX_APP:BOOL=OFF",
             ## variants
@@ -119,6 +121,7 @@ class CMakeBuild(build_ext):
             "-DWarpX_FFT:BOOL=" + WARPX_FFT,
             "-DWarpX_PYTHON:BOOL=ON",
             "-DWarpX_PYTHON_IPO:BOOL=" + WARPX_PYTHON_IPO,
+            "-DWarpX_PYTHON_ABI=" + WARPX_PYTHON_ABI,
             "-DWarpX_QED:BOOL=" + WARPX_QED,
             "-DWarpX_QED_TABLE_GEN:BOOL=" + WARPX_QED_TABLE_GEN,
             ## dependency control (developers & package managers)
@@ -169,19 +172,22 @@ class CMakeBuild(build_ext):
             cmake_args.append("-DWarpX_pyamrex_src=" + WARPX_PYAMREX_SRC)
         if WARPX_PYAMREX_INTERNAL:
             cmake_args.append("-DWarpX_pyamrex_internal=" + WARPX_PYAMREX_INTERNAL)
-        if WARPX_PYBIND11_SRC:
-            cmake_args.append("-DWarpX_pybind11_src=" + WARPX_PYBIND11_SRC)
-        if WARPX_PYBIND11_INTERNAL:
-            cmake_args.append("-DWarpX_pybind11_internal=" + WARPX_PYBIND11_INTERNAL)
+        if WARPX_NANOBIND_SRC:
+            cmake_args.append("-DWarpX_nanobind_src=" + WARPX_NANOBIND_SRC)
+        if WARPX_NANOBIND_INTERNAL:
+            cmake_args.append("-DWarpX_nanobind_internal=" + WARPX_NANOBIND_INTERNAL)
         if WARPX_CCACHE_PROGRAM is not None:
             cmake_args.append("-DCCACHE_PROGRAM=" + WARPX_CCACHE_PROGRAM)
 
         if sys.platform == "darwin":
-            cmake_args.append("-DCMAKE_INSTALL_RPATH=@loader_path")
+            cmake_args.append(
+                "-DCMAKE_INSTALL_RPATH=@loader_path;@loader_path/../../pywarpx"
+            )
         else:
             # values: linux*, aix, freebsd, ...
             #   just as well win32 & cygwin (although Windows has no RPaths)
-            cmake_args.append("-DCMAKE_INSTALL_RPATH=$ORIGIN")
+            #   amrex/space*d/ modules: the AMReX library is in pywarpx/
+            cmake_args.append("-DCMAKE_INSTALL_RPATH=$ORIGIN;$ORIGIN/../../pywarpx")
 
         cfg = "Debug" if self.debug else "Release"
         build_args = ["--config", cfg]
@@ -221,6 +227,17 @@ PYWARPX_LIB_DIR = os.environ.get("PYWARPX_LIB_DIR")
 WARPX_PYTHON_IPO = os.environ.get("WARPX_PYTHON_IPO", "ON")
 
 env = os.environ.copy()
+
+# Python ABI of the extension modules (see CMake option WarpX_PYTHON_ABI)
+#   STABLE:  one wheel for Python 3.12 and newer
+#   VERSION: only for the Python version of the build
+WARPX_PYTHON_ABI = env.pop("WARPX_PYTHON_ABI", "STABLE").upper()
+#   STABLE is not available for free-threaded Python and WebAssembly (Pyodide)
+is_wasm = sysconfig.get_platform().startswith("emscripten")
+if is_wasm or sysconfig.get_config_var("Py_GIL_DISABLED"):
+    WARPX_PYTHON_ABI = "VERSION"
+PY_LIMITED_API = "cp312" if WARPX_PYTHON_ABI == "STABLE" else False
+
 # ... build WarpX libraries with CMake
 #   note: changed default for SHARED, MPI, TESTING and EXAMPLES
 #   note: we use all-uppercase variable names for environment control to be
@@ -256,8 +273,8 @@ WARPX_PICSAR_SRC = env.pop("WARPX_PICSAR_SRC", "")
 WARPX_PICSAR_INTERNAL = env.pop("WARPX_PICSAR_INTERNAL", "ON")
 WARPX_PYAMREX_SRC = env.pop("WARPX_PYAMREX_SRC", "")
 WARPX_PYAMREX_INTERNAL = env.pop("WARPX_PYAMREX_INTERNAL", "ON")
-WARPX_PYBIND11_SRC = env.pop("WARPX_PYBIND11_SRC", "")
-WARPX_PYBIND11_INTERNAL = env.pop("WARPX_PYBIND11_INTERNAL", "ON")
+WARPX_NANOBIND_SRC = env.pop("WARPX_NANOBIND_SRC", "")
+WARPX_NANOBIND_INTERNAL = env.pop("WARPX_NANOBIND_INTERNAL", "ON")
 WARPX_CCACHE_PROGRAM = env.pop("WARPX_CCACHE_PROGRAM", None)
 
 for key in env.keys():
@@ -343,9 +360,10 @@ setup(
     # CMake: self-built as extension module
     ext_modules=cxx_modules,
     cmdclass=cmdclass,
+    options={"bdist_wheel": {"py_limited_api": PY_LIMITED_API}},
     # scripts=['warpx_1d', 'warpx_2d', 'warpx_rz', 'warpx_3d'],
     zip_safe=False,
-    python_requires=">=3.11",
+    python_requires=">=3.12",
     # tests_require=['pytest'],
     install_requires=install_requires,
     # see: src/bindings/python/cli
@@ -374,7 +392,6 @@ setup(
         "Topic :: Scientific/Engineering :: Physics",
         "Programming Language :: C++",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",

@@ -16,13 +16,13 @@
 #include <AMReX_REAL.H>
 
 
-void init_MultiParticleContainer (py::module& m)
+void init_MultiParticleContainer (nb::module_& m)
 {
-    py::class_<MultiParticleContainer>(m, "MultiParticleContainer")
+    nb::class_<MultiParticleContainer>(m, "MultiParticleContainer")
         .def("get",
             &MultiParticleContainer::GetParticleContainerFromName,
-            py::arg("name"),
-            py::return_value_policy::reference_internal
+            nb::arg("name"),
+            nb::rv_policy::reference_internal
         )
 
         .def("set_plasma_lens_strength",
@@ -37,7 +37,7 @@ void init_MultiParticleContainer (py::module& m)
                                        mpc.d_repeated_plasma_lens_strengths_B.begin());
                  amrex::Gpu::synchronize();
              },
-             py::arg("i_lens"), py::arg("strength_E"), py::arg("strength_B"),
+             nb::arg("i_lens"), nb::arg("strength_E"), nb::arg("strength_B"),
              R"pbdoc(Set the strength of the `i_lens`-th lens
 Parameters
 ----------
@@ -51,7 +51,7 @@ strength_E, strength_B: floats
             [](MultiParticleContainer& mpc, int lev, bool local, bool finalize) {
                 return mpc.GetChargeDensityOnLevel(lev, local, finalize);
             },
-            py::arg("lev"), py::arg("local"), py::arg("finalize") = true
+            nb::arg("lev"), nb::arg("local"), nb::arg("finalize") = true
         )
 
         .def("deposit_current",
@@ -83,7 +83,7 @@ strength_E, strength_B: floats
                 warpx.SyncCurrent("current_fp");
                 warpx.FinalizeJ();
             },
-            py::arg("dt"), py::arg("relative_time"),
+            nb::arg("dt"), nb::arg("relative_time"),
             R"pbdoc(Deposit the current density of all species into ``current_fp`` on all levels.
 
 The previous values of ``current_fp`` are overwritten. As in a regular time step,
@@ -115,9 +115,9 @@ relative_time: float
             {
                 mpc.PushP(lev, dt, Ex, Ey, Ez, Bx, By, Bz, MomentumPushType::Full);
             },
-            py::arg("lev"), py::arg("dt"),
-            py::arg("Ex"), py::arg("Ey"), py::arg("Ez"),
-            py::arg("Bx"), py::arg("By"), py::arg("Bz"),
+            nb::arg("lev"), nb::arg("dt"),
+            nb::arg("Ex"), nb::arg("Ey"), nb::arg("Ez"),
+            nb::arg("Bx"), nb::arg("By"), nb::arg("Bz"),
             R"pbdoc(Push the momentum of the particles of all species by a full step)pbdoc"
         )
     ;

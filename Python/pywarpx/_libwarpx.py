@@ -1,10 +1,10 @@
 # Copyright 2017-2022 The WarpX Community
 #
 # This file is part of WarpX. It defines the wrapper functions that directly
-# call the underlying compiled routines through pybind11.
+# call the underlying compiled routines through nanobind.
 #
 # NOTE: We will reduce the libwarpx.py level of abstraction eventually!
-# Please add new functionality directly to pybind11-bound modules
+# Please add new functionality directly to nanobind-bound modules
 # and call them via sim.extension.libwarpx_so. ... and sim.extension.Config and
 # sim.extension.warpx. ... from user code.
 #
@@ -74,7 +74,7 @@ class LibWarpX:
     def load_library(self):
         if "libwarpx_so" in self.__dict__:
             raise RuntimeError(
-                "Invalid attempt to load the pybind11 bindings library multiple times. "
+                "Invalid attempt to load the nanobind bindings library multiple times. "
                 "Note that multiple AMReX/WarpX geometries cannot be loaded yet into the same Python process. "
                 "Please write separate scripts for each geometry."
             )
@@ -85,7 +85,7 @@ class LibWarpX:
             _dims = str(geometry.dims)
         except AttributeError:
             raise Exception(
-                "The shared object could not be loaded. The geometry must be setup before the WarpX pybind11 module can be accessed. The geometry determines which version of the shared object to load."
+                "The shared object could not be loaded. The geometry must be setup before the WarpX nanobind module can be accessed. The geometry determines which version of the shared object to load."
             )
 
         if _dims == "RZ":
@@ -130,14 +130,15 @@ class LibWarpX:
                 self.dim = 3
 
             self.Config = self.libwarpx_so.Config
-        except ImportError:
+        except ImportError as e:
             raise Exception(
-                f"Dimensionality '{self.geometry_dim}' was not compiled in this Python install. Please recompile with -DWarpX_DIMS={_dims}"
-            )
+                f"Could not load the WarpX module for dimensionality '{self.geometry_dim}': {e}\n"
+                f"If it was not compiled in this Python install, please recompile with -DWarpX_DIMS={_dims}"
+            ) from e
 
         self.__version__ = self.libwarpx_so.__version__
 
-        # Extend pybind11 types in libwarpx_so (and pyAMReX) with pure Python
+        # Extend nanobind types in libwarpx_so (and pyAMReX) with pure Python
         from .extensions.MultiFab import register_warpx_MultiFab_extension
         from .extensions.MultiFabRegister import (
             register_warpx_MultiFabRegister_extension,

@@ -125,7 +125,7 @@ Commits should limit any formatting changes of unchanged code.
 - `Source/Initialization/` — initial conditions, external fields
 - `Source/Laser/` — laser injection
 - `Source/ablastr/` — abstraction layer shared with other codes
-- `Source/Python/` — pybind11 bindings
+- `Source/Python/` — nanobind bindings
 - `Python/pywarpx/` — Python/PICMI interface
 - `Examples/` — test cases and physics applications
 

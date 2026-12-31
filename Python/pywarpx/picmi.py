@@ -3801,7 +3801,7 @@ class Simulation(picmistandard.PICMI_Simulation):
 
     This is the low-level bridge from a PICMI input script to the live C++ WarpX
     instance. It is most useful for interactive runs (stepping the simulation from
-    Python), where it exposes the running simulation state and the pybind11-bound API.
+    Python), where it exposes the running simulation state and the nanobind-bound API.
 
     Commonly used entry points:
 
@@ -3812,7 +3812,7 @@ class Simulation(picmistandard.PICMI_Simulation):
       ``sim.extension.warpx.set_potential_on_eb("2.")`` (set the embedded-boundary potential).
     - ``extension.amr`` -- the AMReX adaptive mesh-refinement core object.
     - ``extension.getNProcs()`` -- the number of MPI processes.
-    - ``extension.libwarpx_so`` -- the raw pybind11 module for direct access to the
+    - ``extension.libwarpx_so`` -- the raw nanobind module for direct access to the
       compiled bindings.
 
     Field and particle data are usually accessed more conveniently through the

@@ -11,7 +11,7 @@ function(find_pyamrex)
         include(FetchContent)
     endif()
 
-    # transitive control for AMReX & pybind11 superbuild
+    # transitive control for AMReX & nanobind superbuild
     #   note: if we do superbuilds, we want the same AMReX commit for
     #           AMReX->ABLASTR->WarpX and
     #           AMReX->pyAMReX->pyWarpX
@@ -19,8 +19,8 @@ function(find_pyamrex)
     #         ABLASTR.cmake
     set(pyAMReX_amrex_internal ${WarpX_amrex_internal} CACHE BOOL
         "Download & build AMReX" FORCE)
-    set(pyAMReX_pybind11_internal ${WarpX_pybind11_internal} CACHE BOOL
-        "Download & build AMReX" FORCE)
+    set(pyAMReX_nanobind_internal ${WarpX_nanobind_internal} CACHE BOOL
+        "Download & build nanobind" FORCE)
 
     if(WarpX_amrex_src)
         set(pyAMReX_amrex_src ${WarpX_amrex_src} CACHE PATH
@@ -38,6 +38,10 @@ function(find_pyamrex)
 
     if(WarpX_pyamrex_internal OR WarpX_pyamrex_src)
         set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+
+        # shared types need the same Python ABI
+        set(pyAMReX_PYTHON_ABI ${WarpX_PYTHON_ABI} CACHE STRING
+            "Python ABI of the pyAMReX bindings" FORCE)
 
         # save compile time
         set(pyAMReX_CODES "WarpX" CACHE INTERNAL "Fine-tune the pre-compiled particle containers for downstream codes")
@@ -67,6 +71,11 @@ function(find_pyamrex)
         # TODO: MPI control
         find_package(pyAMReX ${pyamrex_version} CONFIG REQUIRED COMPONENTS CODES_WarpX)
         message(STATUS "pyAMReX: Found version '${pyAMReX_VERSION}'")
+        # nanobind shares types only between modules with the same Python ABI
+        if(NOT pyAMReX_PYTHON_ABI STREQUAL WarpX_PYTHON_ABI)
+            message(FATAL_ERROR "The installed pyAMReX uses pyAMReX_PYTHON_ABI='${pyAMReX_PYTHON_ABI}', "
+                "but WarpX_PYTHON_ABI is '${WarpX_PYTHON_ABI}'. Use the same value for both.")
+        endif()
     endif()
 endfunction()
 
@@ -77,7 +86,7 @@ set(WarpX_pyamrex_src ""
 
 # Git fetcher
 option(WarpX_pyamrex_internal "Download & build pyAMReX" ON)
-set(WarpX_pyamrex_repo "https://github.com/AMReX-Codes/pyamrex.git"
+set(WarpX_pyamrex_repo "https://github.com/BenWibking/pyamrex.git"
     CACHE STRING
     "Repository URI to pull and build pyamrex from if(WarpX_pyamrex_internal)")
 

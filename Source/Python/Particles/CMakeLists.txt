@@ -7,7 +7,7 @@ foreach(D IN LISTS WarpX_DIMS)
     if(WarpX_PYTHON)
         target_sources(pyWarpX_${SD}
           PRIVATE
-            # pybind11
+            # nanobind
             ParticleBoundaryBuffer.cpp
             MultiParticleContainer.cpp
             WarpXParticleContainer.cpp

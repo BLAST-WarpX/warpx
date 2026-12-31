@@ -186,7 +186,7 @@ function(warpx_set_compile_warnings tgt)
         # or, on Debian 9 with Clang 6.0,
         #   export LD_PRELOAD=/usr/lib/llvm-6.0/lib/clang/6.0.0/lib/linux/libclang_rt.asan-x86_64.so:
         #                     /usr/lib/llvm-6.0/lib/clang/6.0.0/lib/linux/libclang_rt.ubsan_minimal-x86_64.so
-        # at runtime when used with symbol-hidden code (e.g., pybind11 module).
+        # at runtime when used with symbol-hidden code (e.g., nanobind module).
         target_compile_options(${tgt} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Woverloaded-virtual -Wextra-semi -Wunreachable-code)
     elseif ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "AppleClang")
         target_compile_options(${tgt} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Woverloaded-virtual -Wextra-semi -Wunreachable-code)
@@ -217,6 +217,27 @@ function(warpx_enable_IPO all_targets_list)
         endforeach()
     else()
         message(FATAL_ERROR "Interprocedural optimization is not available, set WarpX_IPO=OFF")
+    endif()
+endfunction()
+
+
+# Enable interprocedural optimization (IPO) where it is useful by default:
+# in optimized builds of host code and if the compiler supports it.
+#
+# Not used with CUDA, because this would enable device LTO.
+#
+function(warpx_enable_IPO_default tgt)
+    if(WarpX_COMPUTE STREQUAL CUDA)
+        return()
+    endif()
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT is_IPO_available LANGUAGES CXX)
+    if(is_IPO_available)
+        set_target_properties(${tgt} PROPERTIES
+            INTERPROCEDURAL_OPTIMIZATION_RELEASE ON
+            INTERPROCEDURAL_OPTIMIZATION_MINSIZEREL ON)
+    else()
+        message(STATUS "Interprocedural optimization is not available")
     endif()
 endfunction()
 
@@ -532,6 +553,22 @@ function(get_source_version NAME SOURCE_DIR)
 endfunction ()
 
 
+# Remove a Python module that an earlier build with the other Python ABI left in the output
+# directory. Python would load the outdated file, because it prefers modules that are built
+# for exactly its version, or it would become part of a wheel.
+#
+function(warpx_remove_other_abi_module target module_name)
+    get_target_property(MODULE_DIR ${target} LIBRARY_OUTPUT_DIRECTORY)
+    get_target_property(MODULE_SUFFIX ${target} SUFFIX)
+    # set by nanobind: file name endings for one Python version and for the stable ABI
+    foreach(OTHER_SUFFIX IN ITEMS "${NB_SUFFIX}" "${NB_SUFFIX_S}")
+        if(OTHER_SUFFIX AND NOT OTHER_SUFFIX STREQUAL MODULE_SUFFIX)
+            file(REMOVE "${MODULE_DIR}/${module_name}${OTHER_SUFFIX}")
+        endif()
+    endforeach()
+endfunction()
+
+
 # Prints a summary of WarpX options at the end of the CMake configuration
 #
 function(warpx_print_summary)
@@ -592,6 +629,7 @@ function(warpx_print_summary)
     message("    FFT Solvers: ${WarpX_FFT}")
     message("    PYTHON: ${WarpX_PYTHON}")
     if(WarpX_PYTHON)
+        message("    PYTHON ABI: ${WarpX_PYTHON_ABI}")
         message("    PYTHON IPO: ${WarpX_PYTHON_IPO}")
     endif()
     message("    OPENPMD: ${WarpX_OPENPMD}")

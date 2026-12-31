@@ -4,7 +4,7 @@ string(JSON warpx_version GET "${dependencies_data}" version_warpx)
 
 # Preamble ####################################################################
 #
-cmake_minimum_required(VERSION 3.25.0)
+cmake_minimum_required(VERSION 3.26.0)
 project(WarpX VERSION ${warpx_version})
 
 include(${WarpX_SOURCE_DIR}/cmake/WarpXFunctions.cmake)
@@ -137,6 +137,17 @@ mark_as_advanced(WarpX_MPI_THREAD_MULTIPLE)
 
 option(WarpX_amrex_internal                    "Download & build AMReX" ON)
 
+# Python ABI of the bindings. Modules that share types (pyAMReX, WarpX, ImpactX) must
+# use the same choice.
+set(WarpX_PYTHON_ABI_VALUES STABLE VERSION)
+set(WarpX_PYTHON_ABI STABLE CACHE STRING
+    "Python ABI: STABLE (one build for Python 3.12 and newer) or VERSION (only for the Python version of the build)")
+set_property(CACHE WarpX_PYTHON_ABI PROPERTY STRINGS ${WarpX_PYTHON_ABI_VALUES})
+if(NOT WarpX_PYTHON_ABI IN_LIST WarpX_PYTHON_ABI_VALUES)
+    message(FATAL_ERROR "WarpX_PYTHON_ABI=${WarpX_PYTHON_ABI} is not allowed."
+            " Must be one of ${WarpX_PYTHON_ABI_VALUES}")
+endif()
+
 # change the default build type to Release (or RelWithDebInfo) instead of Debug
 set_default_build_type("Release")
 
@@ -250,15 +261,27 @@ endif()
 
 # Python
 if(WarpX_PYTHON)
-    find_package(Python 3.8 COMPONENTS Interpreter Development.Module REQUIRED)
+    find_package(Python 3.12 COMPONENTS Interpreter Development.Module REQUIRED)
+    set(_WarpX_NB_ARGS NB_STATIC)
+    if(WarpX_PYTHON_ABI STREQUAL STABLE)
+        if(EMSCRIPTEN OR Python_SOABI MATCHES "[0-9]td?-")
+            message(STATUS "WarpX_PYTHON_ABI=STABLE is not available for WebAssembly and free-threaded Python: using VERSION")
+            set(WarpX_PYTHON_ABI VERSION)
+        else()
+            # note: repeat the version, because CMake otherwise rejects the
+            #       Python_FIND_VERSION_EXACT that setup.py sets
+            find_package(Python 3.12 COMPONENTS Interpreter Development.Module Development.SABIModule REQUIRED)
+            list(APPEND _WarpX_NB_ARGS STABLE_ABI)
+        endif()
+    endif()
 
     # default installation directories: Python
     warpx_set_default_install_dirs_python()
 
-    # pybind11
-    #   builds pybind11 from git (default), form local source or
+    # nanobind
+    #   builds nanobind from git (default), from local source or
     #   finds an existing install
-    include(${WarpX_SOURCE_DIR}/cmake/dependencies/pybind11.cmake)
+    include(${WarpX_SOURCE_DIR}/cmake/dependencies/nanobind.cmake)
 
     # pyAMReX
     include(${WarpX_SOURCE_DIR}/cmake/dependencies/pyAMReX.cmake)
@@ -364,7 +387,11 @@ foreach(D IN LISTS WarpX_DIMS)
 
     # build Python module (this is always a shared library)
     if(WarpX_PYTHON)
-        add_library(pyWarpX_${SD} MODULE Source/Python/pyWarpX.cpp)
+        #   NOMINSIZE: keep the optimization level of the build type
+        nanobind_add_module(pyWarpX_${SD}
+            ${_WarpX_NB_ARGS} NB_SUPPRESS_WARNINGS NOMINSIZE
+            Source/Python/pyWarpX.cpp
+        )
         add_library(WarpX::pyWarpX_${SD} ALIAS pyWarpX_${SD})
         target_link_libraries(pyWarpX_${SD} PUBLIC lib_${SD})
         set(_BUILDINFO_SRC pyWarpX_${SD})
@@ -372,11 +399,11 @@ foreach(D IN LISTS WarpX_DIMS)
 
         # set Python module properties
         set_target_properties(pyWarpX_${SD} PROPERTIES
-            # hide symbols for combining multiple pybind11 modules downstream & for
+            # hide symbols for combining multiple nanobind modules downstream & for
             # reduced binary size
             CXX_VISIBILITY_PRESET "hidden"
             CUDA_VISIBILITY_PRESET "hidden"
-            # name of the pybind-generated python module, which is wrapped in another
+            # historical name of the python module, which is wrapped in another
             # fluffy front-end modules, so we can extend it with pure Python
             ARCHIVE_OUTPUT_NAME warpx_pybind_${SD}
             LIBRARY_OUTPUT_NAME warpx_pybind_${SD}
@@ -424,12 +451,8 @@ foreach(D IN LISTS WarpX_DIMS)
         if(EMSCRIPTEN)
             set_target_properties(pyWarpX_${SD} PROPERTIES
                 PREFIX "")
-        else()
-            pybind11_extension(pyWarpX_${SD})
         endif()
-        if(NOT MSVC AND NOT ${CMAKE_BUILD_TYPE} MATCHES Debug|RelWithDebInfo)
-            pybind11_strip(pyWarpX_${SD})
-        endif()
+        warpx_remove_other_abi_module(pyWarpX_${SD} warpx_pybind_${SD})
     endif()
 
     if(WarpX_LIB)
@@ -515,6 +538,17 @@ if(WarpX_QED_TOOLS)
     add_subdirectory(Tools/QedTablesUtils)
 endif()
 
+# CI passes strict warning flags through CXXFLAGS, which also reach the nanobind
+# runtime library. Do not fail on warnings in this third-party code.
+foreach(NB_LIB IN ITEMS nanobind-static nanobind-static-abi3)
+    if(TARGET ${NB_LIB} AND NOT MSVC)
+        target_compile_options(${NB_LIB} PRIVATE -Wno-error)
+        # nanobind 3.1.0 misses this include with libc++, remove with the next release:
+        # https://github.com/wjakob/nanobind/issues/1438
+        target_compile_options(${NB_LIB} PRIVATE "SHELL:-include cstdio")
+    endif()
+endforeach()
+
 # Interprocedural optimization (IPO) / Link-Time Optimization (LTO)
 if(WarpX_IPO)
     warpx_enable_IPO("${_ALL_TARGETS}")
@@ -552,14 +586,11 @@ foreach(D IN LISTS WarpX_DIMS)
     endif()
 
     if(WarpX_PYTHON)
-        target_link_libraries(pyWarpX_${SD} PRIVATE pybind11::module pybind11::windows_extras)
         if(WarpX_PYTHON_IPO)
             if(DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
                 warpx_enable_IPO(pyWarpX_${SD})
             else()
-                # conditionally defined target in pybind11
-                # https://github.com/pybind/pybind11/blob/v3.0.0/tools/pybind11Common.cmake#L420-L426
-                target_link_libraries(pyWarpX_${SD} PRIVATE pybind11::lto)
+                warpx_enable_IPO_default(pyWarpX_${SD})
             endif()
         endif()
     endif()
@@ -802,7 +833,7 @@ if(WarpX_PYTHON)
     add_custom_target(${WarpX_CUSTOM_TARGET_PREFIX}pip_wheel
         ${CMAKE_COMMAND} -E rm -f -r warpx-whl
         COMMAND
-            ${CMAKE_COMMAND} -E env PYWARPX_LIB_DIR=$<TARGET_FILE_DIR:pyWarpX_${WarpX_DIMS_LAST}>
+            ${CMAKE_COMMAND} -E env PYWARPX_LIB_DIR=$<TARGET_FILE_DIR:pyWarpX_${WarpX_DIMS_LAST}> WARPX_PYTHON_ABI=${WarpX_PYTHON_ABI}
                 ${Python_EXECUTABLE} -m pip ${PY_PIP_OPTIONS} wheel --no-build-isolation --no-deps --wheel-dir=warpx-whl "${WarpX_SOURCE_DIR}"
         COMMAND_EXPAND_LISTS VERBATIM
         WORKING_DIRECTORY

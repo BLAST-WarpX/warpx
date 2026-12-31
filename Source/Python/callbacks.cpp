@@ -51,9 +51,9 @@ void ExecutePythonCallback ( const std::string& name )
             // future note:
             // if we want to rethrow/raise exceptions from Python callbacks through here (C++) and
             // back the managing Python interpreter, we first need to discard and clear
-            // out the Python error in py::error_already_set. Otherwise, MPI-runs will hang
+            // out the Python error in nb::python_error. Otherwise, MPI-runs will hang
             // (and Python will be in continued error state).
-            // https://pybind11.readthedocs.io/en/stable/advanced/exceptions.html#handling-unraisable-exceptions
+            // https://nanobind.readthedocs.io/en/latest/exceptions.html#handling-unraisable-exceptions
         }
     }
 }

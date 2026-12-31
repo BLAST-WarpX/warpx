@@ -108,14 +108,14 @@ The following documentation is available through Context7:
 - **openPMD-viewer**: `context7.com/openpmd/openpmd-viewer <https://context7.com/openpmd/openpmd-viewer>`__
 - **PICSAR-QED**: `context7.com/ecp-warpx/picsar <https://context7.com/ecp-warpx/picsar>`__
 - **PICMI**: `context7.com/picmi-standard/picmi <https://context7.com/picmi-standard/picmi>`__
-- **pybind11**: `context7.com/pybind/pybind11 <https://context7.com/pybind/pybind11>`__
+- **nanobind**: `context7.com/wjakob/nanobind <https://context7.com/wjakob/nanobind>`__
 
 When Context7 connected, the assistant can look up any of those when needed:
-AMReX data structures (e.g., ``MultiFab``, ``ParticleContainer``, ``Geometry``), pyAMReX and pybind11 binding patterns, and openPMD I/O APIs directly, which is especially helpful when working, for instance, on:
+AMReX data structures (e.g., ``MultiFab``, ``ParticleContainer``, ``Geometry``), pyAMReX and nanobind binding patterns, and openPMD I/O APIs directly, which is especially helpful when working, for instance, on:
 
 - Field solver implementations that use AMReX mesh data structures
 - Particle routines built on ``amrex::ParticleContainer``
-- Python bindings that wrap C++ classes via pybind11 and pyAMReX
+- Python bindings that wrap C++ classes via nanobind and pyAMReX
 - I/O and diagnostic code that interacts with AMReX plotfiles or openPMD
 
 For instructions on configuring Context7 as an MCP server in your coding assistant (Claude Code, Cursor, VS Code, Windsurf, Codex CLI, and others), see the `Context7 client documentation <https://context7.com/docs/resources/all-clients>`__ and the :ref:`ai_input_design` page.
