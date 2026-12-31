@@ -4516,42 +4516,27 @@ class FieldDiagnostic(picmistandard.PICMI_FieldDiagnostic, WarpXDiagnosticBase):
         fields_to_plot = set()
 
         if pywarpx.geometry.dims == "RZ":
-            E_fields_list = ["Er", "Et", "Ez"]
-            B_fields_list = ["Br", "Bt", "Bz"]
             J_fields_list = ["Jr", "Jt", "Jz"]
             J_displacement_fields_list = [
                 "Jr_displacement",
                 "Jt_displacement",
                 "Jz_displacement",
             ]
-            A_fields_list = ["Ar", "At", "Az"]
         else:
-            E_fields_list = ["Ex", "Ey", "Ez"]
-            B_fields_list = ["Bx", "By", "Bz"]
             J_fields_list = ["Jx", "Jy", "Jz"]
             J_displacement_fields_list = [
                 "Jx_displacement",
                 "Jy_displacement",
                 "Jz_displacement",
             ]
-            A_fields_list = ["Ax", "Ay", "Az"]
         if self.data_list is not None:
             for dataname in self.data_list:
-                if dataname == "E":
-                    for field_name in E_fields_list:
-                        fields_to_plot.add(field_name)
-                elif dataname == "B":
-                    for field_name in B_fields_list:
-                        fields_to_plot.add(field_name)
-                elif dataname == "J":
+                if dataname == "J":
                     for field_name in J_fields_list:
                         fields_to_plot.add(field_name.lower())
                 elif dataname == "J_displacement":
                     for field_name in J_displacement_fields_list:
                         fields_to_plot.add(field_name.lower())
-                elif dataname == "A":
-                    for field_name in A_fields_list:
-                        fields_to_plot.add(field_name)
                 elif dataname in J_fields_list:
                     fields_to_plot.add(dataname.lower())
                 elif dataname in J_displacement_fields_list:
@@ -4996,15 +4981,8 @@ class LabFrameFieldDiagnostic(
             J_fields_list = ["Jx", "Jy", "Jz"]
         if self.data_list is not None:
             for dataname in self.data_list:
-                if dataname == "E":
-                    for field_name in E_fields_list:
-                        fields_to_plot.add(field_name)
-                elif dataname == "B":
-                    for field_name in B_fields_list:
-                        fields_to_plot.add(field_name)
-                elif dataname == "J":
-                    for field_name in J_fields_list:
-                        fields_to_plot.add(field_name.lower())
+                if dataname in ["E", "B", "J"]:
+                    fields_to_plot.add(dataname)
                 elif dataname in E_fields_list:
                     fields_to_plot.add(dataname)
                 elif dataname in B_fields_list:

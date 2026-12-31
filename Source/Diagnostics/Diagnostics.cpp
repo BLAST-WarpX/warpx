@@ -45,6 +45,39 @@ Diagnostics::Diagnostics (int i, std::string name, DiagTypes diag_type)
 
 Diagnostics::~Diagnostics () = default;
 
+void
+Diagnostics::ExpandVarnamesFields ()
+{
+
+#if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER)
+    std::vector<std::string> dir_names = {"r", "t", "z"};
+#elif defined(WARPX_DIM_RSPHERE)
+    std::vector<std::string> dir_names = {"r", "t", "p"};
+#else
+    std::vector<std::string> dir_names = {"x", "y", "z"};
+#endif
+
+    amrex::Vector< std::string > varnames_fields_copy(m_varnames_fields);
+
+    m_varnames_fields.clear();
+
+    const std::vector<std::string> fields_to_expand = {"J", "E", "B", "A"};
+
+    for (std::string & field : varnames_fields_copy) {
+        if (utils::algorithms::is_in(fields_to_expand, field)) {
+            for (std::string dir : dir_names) {
+                m_varnames_fields.push_back(field + dir);
+            }
+        } else if (field == "J_displacement") {
+            for (std::string dir : dir_names) {
+                m_varnames_fields.push_back("J" + dir + "_displacement");
+            }
+        } else {
+            m_varnames_fields.push_back(field);
+        }
+    }
+}
+
 bool
 Diagnostics::BaseReadParameters ()
 {
@@ -76,20 +109,14 @@ Diagnostics::BaseReadParameters ()
     // Query list of grid fields to write to output
     const bool varnames_specified = pp_diag_name.queryarr("fields_to_plot", m_varnames_fields);
     if (!varnames_specified){
-        if( dims == "RZ" || dims == "RCYLINDER") {
-            m_varnames_fields = {"Er", "Et", "Ez", "Br", "Bt", "Bz", "jr", "jt", "jz"};
-        }
-        else if( dims == "RSPHERE") {
-            m_varnames_fields = {"Er", "Et", "Ep", "Br", "Bt", "Bp", "jr", "jt", "jp"};
-        }
-        else {
-            m_varnames_fields = {"Ex", "Ey", "Ez", "Bx", "By", "Bz", "jx", "jy", "jz"};
-        }
+        m_varnames_fields = {"E", "B", "J"};
     }
 
     amrex::Vector< std::string > additional_varnames_fields;
     pp_diag_name.queryarr("additional_fields_to_plot", additional_varnames_fields);
     m_varnames_fields.insert(m_varnames_fields.end(), additional_varnames_fields.begin(), additional_varnames_fields.end());
+
+    ExpandVarnamesFields();
 
     // Sanity check if user requests to plot phi
     if (utils::algorithms::is_in(m_varnames_fields, "phi") && (

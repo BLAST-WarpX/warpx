@@ -192,6 +192,8 @@ public:
 protected:
     /** Read Parameters of the base Diagnostics class */
     bool BaseReadParameters ();
+    /** Expand the m_varnames_fields **/
+    void ExpandVarnamesFields ();
     /** Whether to output a message when diagnostics are output */
     int m_verbose = 2;
     /** Initialize member variables of the base Diagnostics class. */
