@@ -1,12 +1,12 @@
 {
-    "version_warpx": "26.12",
-    "version_amrex": "26.12",
+    "version_warpx": "27.01",
+    "version_amrex": "27.01",
     "version_pyamrex": "26.12",
     "version_picsar": "26.10",
     "version_pybind11_min": "v3.0.0",
     "version_picmi": "0.36.0",
-    "commit_amrex": "4666385d4db8ab8a469ce5421884b69adc7689d7",
-    "commit_pyamrex": "b3becfef63ed9c365ca7943736c9527c74178acd",
+    "commit_amrex": "27.01",
+    "commit_pyamrex": "26.12",
     "commit_picsar": "26.10",
     "commit_pybind11": "v3.1.0",
     "commit_picmi": "0.36.0"
